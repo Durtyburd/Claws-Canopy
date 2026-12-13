@@ -63,7 +63,9 @@ namespace ClawCanopy.EditorTools
                 else if (command == "creature-scales") CreatureScaleLibrary.EnsureDefaults();
                 else if (command == "scale-previews") CreatureScalePreview.CaptureAll();
                 else if (command == "remove-camp") SuppliedAssetRosterBuilder.RemoveRejectedCamp();
+                else if (command == "supplied-vegetation") SuppliedAssetRosterBuilder.ApplyPerimeter(true);
                 else if (command == "forest-border") SuppliedAssetRosterBuilder.ApplyPerimeter();
+                else if (command == "forest-hero") ForestHeroEnvironmentBuilder.Apply();
                 else if (command == "supplied-creatures") SuppliedAssetRosterBuilder.Build();
                 else if (command == "supplied-roster-check") SuppliedRosterValidation.InspectAndCapture();
                 else if (command == "forest-build") BuildForest();

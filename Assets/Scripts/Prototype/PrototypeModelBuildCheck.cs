@@ -140,7 +140,7 @@ namespace ClawCanopy.Prototype
             }
             var camp = GameObject.Find("Supplied camp compound");
             Require(camp == null, "Rejected camp.glb compound is still present in the packaged forest");
-            var border = GameObject.Find("Generated Forest Perimeter");
+            var border = GameObject.Find("Distant redwoods");
             Require(border != null, "Forest tree/jungle border missing from the package");
             Require(border.GetComponentsInChildren<Collider>().Length == 0 && border.GetComponentsInChildren<Light>().Length == 0,
                 "Distant visual border unexpectedly adds physics or lights");

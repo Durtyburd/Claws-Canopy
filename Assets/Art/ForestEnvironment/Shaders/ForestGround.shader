@@ -70,7 +70,7 @@ Shader "ClawCanopy/ForestGround"
             half3 grass = lerp(_BaseColor.rgb, _PatchColor.rgb,
                 smoothstep(0.33, 0.76, variation) * 0.64);
             float worn = ValueNoise(xz * 0.075 + 83.4);
-            grass = lerp(grass, _SoilColor.rgb, smoothstep(0.76, 0.89, worn) * 0.24);
+            grass = lerp(grass, _SoilColor.rgb, smoothstep(0.55, 0.83, worn) * 0.68);
             grass *= 0.90 + 0.18 * variation;
             grass *= lerp(half3(1,1,1), SAMPLE_TEXTURE2D(_GrassTex, sampler_GrassTex, xz / 5.0).rgb * 2.0h, _TextureInfluence);
 
@@ -78,19 +78,22 @@ Shader "ClawCanopy/ForestGround"
             // Axis.w=1 means the road runs along world X, so world Z measures its across-road distance.
             float across = lerp(xz.x - _RoadAxis.x, xz.y - _RoadAxis.y, saturate(_RoadAxis.w));
             float halfWidth = max(_RoadAxis.z, 1.0);
-            float coreHalfWidth = max(0.2, halfWidth - 1.5);
+            // Vary only the painted shoulder. Preserve the physical haul corridor and wide yard.
+            float shoulder = (mid - 0.5) * 1.4 + (broad - 0.5) * 1.8;
+            float edge = halfWidth > 12.0 ? halfWidth : clamp(halfWidth * 0.72 + shoulder, 2.6, halfWidth);
+            float coreHalfWidth = max(0.2, edge - 1.65);
             float absAcross = abs(across);
-            float roadBlend = 1.0 - smoothstep(coreHalfWidth, halfWidth, absAcross);
+            float roadBlend = 1.0 - smoothstep(coreHalfWidth, edge, absAcross);
             float roadNoise = ValueNoise(xz * 0.32 + 12.8);
             half3 road = _SoilColor.rgb * (0.91 + 0.16 * roadNoise);
             road *= lerp(half3(1,1,1), SAMPLE_TEXTURE2D(_SoilTex, sampler_SoilTex, xz / 15.0).rgb * 2.0h, _TextureInfluence);
 
             // Packed twin tire marks with a thin grass seam keep the road readable at night.
-            float trackDistance = abs(absAcross - coreHalfWidth * 0.48);
+            float trackDistance = abs(absAcross - (1.05 + 0.25 * shoulder));
             float tracks = 1.0 - smoothstep(0.12, 0.24, trackDistance);
             road *= 1.0 - tracks * 0.22;
             float centerGrass = 1.0 - smoothstep(0.075, 0.19, absAcross);
-            road = lerp(road, grass, centerGrass * 0.82);
+            road = lerp(road, grass, centerGrass * smoothstep(0.38, 0.75, roadNoise) * 0.58);
             half3 color = _SurfaceKind > 0.5 ? lerp(grass, road, roadBlend) : grass;
 
             // Sparse fine pebbles are camera-faded to avoid distant shimmer and dense stippling.

@@ -61,6 +61,8 @@ namespace ClawCanopy.Prototype
                 if (cam.GetComponentInParent<PrototypePlayer>() == null) cam.gameObject.SetActive(false);
             var view = new GameObject("Local player view");
             view.transform.SetParent(transform, false);
+            // ForestInstances follows the active local view after the lobby camera is disabled.
+            view.tag = "MainCamera";
             _camera = view.AddComponent<Camera>(); _camera.nearClipPlane = 0.08f; _camera.farClipPlane = 250;
             // The default procedural sky is daylight even in a dark scene. The test yard is a night expedition.
             _camera.clearFlags = CameraClearFlags.SolidColor; _camera.backgroundColor = new Color(0.009f, 0.014f, 0.024f);

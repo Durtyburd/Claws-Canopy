@@ -18,6 +18,9 @@ PROFILES={
 PROFILES['supplied-assets-verify']=PROFILES['supplied-assets'][4:]
 PROFILES['visual-refresh']=['supplied-creatures','forest-hunts','remove-camp','forest-border','supplied-roster-check','forest-smoke','forest-audit','forest-build','assets-check']
 PROFILES['border-polish']=['forest-border','forest-audit','forest-build','assets-check']
+PROFILES['environment']=['supplied-vegetation','forest-smoke','forest-audit','forest-build','environment-check']
+PROFILES['environment-package']=['forest-build','environment-check']
+PROFILES['environment-check']=['environment-check']
 PLAY={'smoke','forest-smoke','loaded-smoke'}
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def status(profile,state,step,start,steps,message=''):
@@ -96,12 +99,13 @@ def unity(command,profile,start,steps):
      return
   time.sleep(.5)
  raise TimeoutError(f'Timed out after {timeout}s waiting for {command}; see {STATUS}')
-def model_check(profile,start,steps,all_assets=False):
- exe=ROOT/'Builds/RecoveryPrototype/ClawCanopyPrototype.exe'; result=ROOT/'Builds/RecoveryPrototype/ModelChecks/result.txt'
+def model_check(profile,start,steps,all_assets=False,environment=False):
+ exe=ROOT/'Builds/RecoveryPrototype/ClawCanopyPrototype.exe'; result=exe.parent/('EnvironmentChecks' if environment else 'ModelChecks')/'result.txt'
  if not exe.is_file():raise FileNotFoundError('Missing packaged model-check executable: '+str(exe))
  stamp=time.time_ns(); log=(VALID/'model-check-process.log').open('w',encoding='utf-8')
- status(profile,'running','model-check',start,steps,'Launching packaged model check.')
- proc=subprocess.Popen([str(exe),'-csdev','-cs-assets-check' if all_assets else '-cs-model-check'],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
+ status(profile,'running','environment-check' if environment else 'assets-check' if all_assets else 'model-check',start,steps,'Launching packaged check.')
+ flag='-cs-environment-check' if environment else '-cs-assets-check' if all_assets else '-cs-model-check'
+ proc=subprocess.Popen([str(exe),'-csdev',flag],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
  try:
   try:code=proc.wait(timeout=60)
   except subprocess.TimeoutExpired as e:
@@ -118,7 +122,9 @@ def model_check(profile,start,steps,all_assets=False):
  if code!=0 or not line.upper().startswith('PASS'):raise RuntimeError(f'Model check failed (exit {code}): {line}')
  artifacts=[]
  captures=[('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]
- if all_assets:
+ if environment:
+  captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
+ elif all_assets:
   captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
   captures += [('forest-base.png','standalone-forest-base')]
   captures += [('forest-border-north.png','standalone-forest-border-north'),('forest-border-west.png','standalone-forest-border-west')]
@@ -136,7 +142,7 @@ def run(profile):
   item={'command':command,'state':'running','started_utc':now()};steps.append(item);status(profile,'running',command,start,steps)
   print(f'[{now()}] {profile}: {command}',flush=True)
   try:
-   if command in {'model-check','assets-check'}:item['artifacts']=model_check(profile,start,steps,command=='assets-check')
+   if command in {'model-check','assets-check','environment-check'}:item['artifacts']=model_check(profile,start,steps,command=='assets-check',command=='environment-check')
    else:unity(command,profile,start,steps)
    item.update(state='passed',finished_utc=now()); print(f'[{now()}] PASS {command}',flush=True); status(profile,'running',command,start,steps)
   except Exception as e:

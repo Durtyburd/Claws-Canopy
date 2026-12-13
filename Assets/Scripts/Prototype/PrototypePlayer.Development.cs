@@ -78,6 +78,13 @@ namespace ClawCanopy.Prototype
             debugMessage = ApplyDevelopmentAction(action) ? "Applied." : "Blocked: check clearance, capacity, seat state or base location.";
         }
 
+        /// <summary>Sets the flashlight mode for an explicitly authorized local-host development inspection.</summary>
+        public bool SetDevelopmentFlashlight(bool white)
+        {
+            if (!MayUseDevelopmentTools || !IsAlive) return false;
+            whiteLight = white; charge = 100; return true;
+        }
+
         /// <summary>Stages a finite local-host flight inspection view, clearing network interpolation; never available in normal play.</summary>
         public bool StageDevelopmentView(Vector3 position, Vector3 lookAt)
         {

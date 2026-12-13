@@ -71,7 +71,7 @@ namespace ClawCanopy.EditorTools
         }
 
         /// <summary>Authors the distant tree/jungle ring, persisting its owned meshes and saved scene while preserving the source yard.</summary>
-        public static void ApplyPerimeter()
+        public static void ApplyPerimeter(bool supplied = false)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode first.");
             Scene previous = SceneManager.GetActiveScene();
@@ -81,7 +81,15 @@ namespace ClawCanopy.EditorTools
             if (opened) scene = EditorSceneManager.OpenScene(LoggingForestBlockoutBuilder.ScenePath, OpenSceneMode.Additive);
             try
             {
-                SceneManager.SetActiveScene(scene); ForestPerimeterBuilder.Apply();
+                SceneManager.SetActiveScene(scene);
+                if (supplied)
+                {
+                    SuppliedVegetationWorldBuilder.Apply();
+                    var forest = GameObject.Find("Approved redwood and fern forest");
+                    ForestHeroEnvironmentBuilder.PlantVerge(scene, forest.transform);
+                    forest.AddComponent<ClawCanopy.Prototype.ForestInstances>().Bake();
+                }
+                else ForestPerimeterBuilder.Apply();
                 AssetDatabase.SaveAssets(); EditorSceneManager.SaveScene(scene);
             }
             finally

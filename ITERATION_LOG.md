@@ -61,3 +61,8 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked: six accepted models now have prototype gameplay use; distinct network definitions, four-species pose/startup/death checks, forest recovery, rebuilt Windows player and camp-exclusion/border-persistence probe passed. Coordinator taskboard separates imported, integrated, tested, packaged and art acceptance.
 - Failed: import status understated missing scene integration; material conversion lost glTF textures, named L/R axes were unsafe, Unity fake-null skipped a camp collider, and shiny border materials looked artificial. Iguanodon running feet still deform.
 - Adjustment: canonical regeneration reapplies supplied skins, preserve source shader contracts, derive limb sides from posed joints, inspect actual screenshots separately from numerical PASS, and keep unresolved art work open. Rejected camp is preserved as source and excluded from play.
+
+## 2026-12-13 — Supplied forest
+- Worked — Windows environment check and host route/recovery passed with instanced redwoods and ferns.
+- Failed visually — bright grass, flat roads, repeated trunks and a pink object remain visible.
+- Adjustment — review grass palette, lighting, edge variation and materials before expanding coverage.

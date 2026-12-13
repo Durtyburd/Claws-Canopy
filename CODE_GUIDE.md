@@ -129,3 +129,7 @@ PrototypeDeliveryBay owns the runtime art anchor, truck interlock and one-shot l
 ### River visibility
 
 ForestRiverBanks joins the static terrain collision edges to the channel on scene setup. ForestGround blends damp soil by height and noise. RiverNightView runs on the local camera, caches the scene settings and restores them on disconnect. Eye height controls immersion. The replicated hunt clock drives cloud cover. FieldTorch draws the camera-mounted lamp and follows beam power, lens and focus. Its material has a faint emission so it stays visible without a world light.
+
+### Field menu
+
+PrototypePlayer routes Escape to FieldMenu unless the development panel owns focus. The menu uses a 1280 by 720 reference layout, the live PrototypeRun ledger and the local network roster. PlayerPrefs stores master volume and look sensitivity. Only the local player stops sending movement and interaction input. Disconnect is confirmed with a separate click, then dispatched from Update.

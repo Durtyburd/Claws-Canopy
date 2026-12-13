@@ -44,6 +44,7 @@ namespace ClawCanopy.Prototype
         public int QuotaCredit => quotaCredit;
         public int QuotaTarget => quotaTarget;
         public int Day => day;
+        public int NightsPerQuota => daysPerQuota;
         public int Cycle => cycle;
         public float SecondsRemaining => secondsRemaining;
         public bool IsNightActive => isNightActive;

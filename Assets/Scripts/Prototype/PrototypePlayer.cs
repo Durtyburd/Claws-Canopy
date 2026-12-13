@@ -38,6 +38,16 @@ namespace ClawCanopy.Prototype
         private Light _remoteLight;
         private RiverNightView _weather;
         private FieldTorch _torch;
+        private FieldMenu _menu;
+        internal FieldMenu Menu => _menu;
+
+        private void SetFieldCursor()
+        {
+            _cursorLocked = !_menu.Open;
+            Cursor.lockState = _cursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !_cursorLocked;
+            if (_cursorLocked) PlayerPrefs.Save();
+        }
         internal RiverNightView Weather => _weather;
 
         public override void OnStopLocalPlayer()
@@ -92,6 +102,7 @@ namespace ClawCanopy.Prototype
             foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
             _weather = new RiverNightView(_camera);
             _torch = new FieldTorch(view.transform);
+            _menu = new FieldMenu();
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
             if (Debug.isDebugBuild)
                 Debug.Log("Prototype local input: keyboard=" + (Keyboard.current != null ? Keyboard.current.name : "missing") +
@@ -103,16 +114,24 @@ namespace ClawCanopy.Prototype
         {
             if (!isLocalPlayer || Keyboard.current == null || Mouse.current == null) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
-            bool consumedEscape = UpdateDevelopmentControls();
-            if (kb.escapeKey.wasPressedThisFrame && !consumedEscape)
+            if (_menu.Open)
             {
-                _cursorLocked = !_cursorLocked;
-                Cursor.lockState = _cursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
-                Cursor.visible = !_cursorLocked;
+                _menu.HandleKeys(kb,Session);
+                if (!_menu.Open) { SetFieldCursor(); return; }
+            }
+            else
+            {
+                bool consumedEscape = UpdateDevelopmentControls();
+                if (kb.escapeKey.wasPressedThisFrame && !consumedEscape && !_debugMenu)
+                {
+                    _menu.Toggle();
+                    SetFieldCursor();
+                    _sendTimer = 0;
+                }
             }
             if (_cursorLocked)
             {
-                Vector2 look = mouse.delta.ReadValue() * 0.12f;
+                Vector2 look = mouse.delta.ReadValue() * _menu.Sensitivity;
                 _yaw += look.x; _pitch = Mathf.Clamp(_pitch - look.y, -80, 80);
             }
             _sendTimer -= Time.deltaTime;
@@ -123,7 +142,7 @@ namespace ClawCanopy.Prototype
                     (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0)) : Vector2.zero;
                 CmdInput(movement, _yaw, _pitch, _cursorLocked && kb.leftShiftKey.isPressed,
                     _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed,
-                    _cursorLocked && kb.vKey.isPressed, kb.spaceKey.isPressed, _cursorLocked && kb.eKey.isPressed);
+                    _cursorLocked && kb.vKey.isPressed, !_cursorLocked || kb.spaceKey.isPressed, _cursorLocked && kb.eKey.isPressed);
                 if (DevelopmentCheatsEnabled && debugFlight)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }
@@ -529,7 +548,14 @@ namespace ClawCanopy.Prototype
 
         private void OnGUI()
         {
-            if (!isLocalPlayer || PrototypeEnvironmentBuildCheck.HideInspectionHud) return;
+            if (!isLocalPlayer || _menu == null) return;
+            if (_menu.Open)
+            {
+                _menu.Draw(Session ? Session.Run : null);
+                if (!_menu.Open) SetFieldCursor();
+                return;
+            }
+            if (PrototypeEnvironmentBuildCheck.HideInspectionHud) return;
             GUI.color = Color.white;
             GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
             var run = Session != null ? Session.Run : null;
@@ -544,7 +570,7 @@ namespace ClawCanopy.Prototype
             GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");
             GUILayout.Label("Hold V, aim close at a downed body, then turn away and walk to drag; release V to let go.");
             if (IsDragging || _dragHeld) GUILayout.Label("Drag: " + DragStatus);
-            GUILayout.Label("Mouse shoot | Space truck brake | Esc cursor");
+            GUILayout.Label("Mouse shoot | Space truck brake | Esc field menu");
             GUILayout.Label(InShip ? "Orbital store | N deploy | J charge | B $40 health" : "J service at base | E sit in pod | Hold E on overhead screen");
             if (DevelopmentCheatsEnabled) GUILayout.Label("F5 cheats | Double Space fly | Flight: Space up, Ctrl down, Shift fast");
             PrototypeWinch displayWinch = _winch;

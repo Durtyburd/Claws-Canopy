@@ -4,7 +4,7 @@ Updated 2026-12-13. This is the single authoritative taskboard for current owner
 
 ## Interface studies and fire assets
 
-[Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The game still uses its existing escape behavior. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
+[Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The selected logging crew design now opens on Escape. Crew list and quota use the session state. Contracts and voice are pending. Check mouse and keyboard interaction against a second player. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
 
 ## River and lighting — December 13
 

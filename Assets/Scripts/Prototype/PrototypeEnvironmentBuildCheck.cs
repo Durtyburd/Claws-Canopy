@@ -273,6 +273,14 @@ namespace ClawCanopy.Prototype
                 ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-focus-"+angle+".png"));
                 yield return new WaitForSeconds(0.45f);
             }
+            // Check the actual local UI with live campaign totals over the ridge.
+            Require(player.StageBeamFocus(0.5f),"Cannot reset the lens");
+            player.Menu.Toggle();
+            yield return new WaitForSeconds(0.65f);
+            Require(player.Menu.Open && manager.Run.IsNightActive,"Field menu or live timer missing");
+            ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-field-menu.png"));
+            yield return new WaitForSeconds(0.5f);
+            player.Menu.Toggle();
             // Neutral inspection is explicitly labelled and is never saved into the playable scene.
             _neutral = true;
             RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.52f, 0.56f, 0.6f);

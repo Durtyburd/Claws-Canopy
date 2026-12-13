@@ -33,7 +33,8 @@ Follow the main road from camp to the split redwood. Turn left at the west loggi
 | E on the red cargo button | Launch unloaded bodies after the truck clears the square. Anyone still on the pad dies. |
 | J at base | Prototype free flashlight/truck charge and nearby truck repair |
 | B on the ship | Prototype $40 healing purchase; not the final upgrade system |
-| Escape | Release/relock cursor |
+| Escape | Toggle the field menu or return from a submenu. The hunt clock continues, including when hosting alone. |
+| Arrow keys and Enter | Highlight and open a field menu entry. Use the mouse to adjust volume or sensitivity and to confirm leaving. |
 | F5 (development host) | Spawn/cheat menu: targets/corpses, healing, god mode, charge/repair and recovery |
 | Double-tap Space on foot (development host) | Toggle flight; WASD/look, Space up, Ctrl down, Shift faster |
 

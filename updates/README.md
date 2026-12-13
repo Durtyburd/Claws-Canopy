@@ -1,5 +1,7 @@
 # Screenshot updates
 
+- [Field menu](2026-12-13_22-01-55_UTC_standalone-environment-field-menu.png) from the Windows host after one pad launch. The real quota, crew count and remaining time are displayed.
+
 - [Interactive pause concepts](../Docs/PauseMenus.html) show three UI studies on a Windows ridge capture. The crew, contract and quota values are examples. These controls only affect the preview.
 
 - [Pachycephalosaurus](2026-12-13_pachy-blender.png) is a Blender inspection render of the supplied model. [Windows review](../Docs/ForestReview.md) includes the ship, pod, pad, river and night controls.

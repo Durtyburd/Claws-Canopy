@@ -101,3 +101,8 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked — sourcing the bank edges from the ground collider preserved the actual terrain height.
 - Failed — the initial orbital capture showed default Unity materials rendering pink in Windows.
 - Adjusted — use explicit URP materials, inspect the packaged build and retain matched off/on views.
+
+### Pause layout, 2026-12-13
+- Worked — the same forest view in three interactive previews made the preferred direction clear.
+- Failed — the first stacked title pushed the quota meter into the footer.
+- Adjusted — keep the two-line heading and reserve separate rows for quota and keys.

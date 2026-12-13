@@ -242,7 +242,11 @@ Shader "ClawCanopy/ForestGround"
                 inputData.shadowMask = half4(1.0h, 1.0h, 1.0h, 1.0h);
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
-                color.rgb = MixFog(color.rgb, input.fogFactor);
+                // Soft sky floor on exposed dirt keeps the route legible through cloud cover.
+                // Exclude underwater banks and let distance fog swallow the far road.
+                half dirtSky = step(0.5h,_SurfaceKind) * smoothstep(-0.4,0.0,input.positionWS.y);
+                half3 reflected = half3(0.0019h,0.0023h,0.0031h) + surfaceData.albedo*0.011h;
+                color.rgb = MixFog(max(color.rgb,reflected*dirtSky), input.fogFactor);
                 return color;
             }
             ENDHLSL

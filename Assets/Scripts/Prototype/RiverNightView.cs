@@ -10,7 +10,7 @@ namespace ClawCanopy.Prototype
         private readonly Light _moon;
         private readonly float _moonPower, _airDensity, _far;
         private readonly Color _sky, _ambient, _background;
-        private float _wet, _dark;
+        private float _wet, _dark = -1;
         private static readonly int SkyFade = Shader.PropertyToID("_ForestSkyFade");
         internal bool PreviewDarkness;
         internal float Immersion => _wet;
@@ -54,21 +54,31 @@ namespace ClawCanopy.Prototype
             Apply(wet,dark);
         }
 
-        internal void Restore() => Apply(0,0);
+        internal void Restore()
+        {
+            Shader.SetGlobalFloat(SkyFade,0);
+            if (_moon) _moon.intensity=_moonPower;
+            RenderSettings.ambientLight=_ambient;
+            RenderSettings.fogColor=_sky;
+            RenderSettings.fogDensity=_airDensity;
+            if (_view) { _view.backgroundColor=_background; _view.farClipPlane=_far; }
+        }
 
         private void Apply(float wet,float dark)
         {
             _wet=wet;
             _dark=dark;
-            float shade=Mathf.Max(wet,dark);
-            Shader.SetGlobalFloat(SkyFade,shade);
-            if (_moon) _moon.intensity=_moonPower*(1-shade);
-            RenderSettings.ambientLight=Color.Lerp(_ambient,Color.black,shade);
-            Color air=Color.Lerp(_sky,Color.black,dark);
+            // Clouds dim direct light while cool skylight still separates tree silhouettes.
+            // Local flashlight input never changes the shared night illumination.
+            Shader.SetGlobalFloat(SkyFade,Mathf.Max(wet,dark*0.45f));
+            if (_moon) _moon.intensity=_moonPower*(1-dark*0.46f)*(1-wet);
+            Color fill=Color.Lerp(new Color(.078f,.095f,.128f),new Color(.057f,.075f,.105f),dark);
+            RenderSettings.ambientLight=Color.Lerp(fill,Color.black,wet);
+            Color air=Color.Lerp(new Color(.071f,.098f,.134f),new Color(.049f,.072f,.102f),dark);
             RenderSettings.fogColor=Color.Lerp(air,new Color(0.002f,0.009f,0.012f),wet);
             RenderSettings.fogDensity=Mathf.Lerp(_airDensity,0.72f,wet*wet);
             if (!_view) return;
-            _view.backgroundColor=shade==0 ? _background : RenderSettings.fogColor;
+            _view.backgroundColor=RenderSettings.fogColor;
             // A physical cutoff also hides emissive signs and objects ignoring fog.
             _view.farClipPlane=1f/Mathf.Lerp(1f/_far,1f/3.2f,wet*wet);
         }

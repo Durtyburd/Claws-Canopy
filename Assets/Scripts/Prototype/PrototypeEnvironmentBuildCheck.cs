@@ -112,6 +112,24 @@ namespace ClawCanopy.Prototype
                 yield return new WaitForSeconds(0.4f);
                 Require(File.Exists(Path.Combine(_output, names[i])), "Capture was not written: " + names[i]);
             }
+            // Capture the understory and worn loop with the same beam and exposure as gameplay.
+            var floorViews = new[] {
+                (label: "grove", feet: new Vector3(6.1f,0.34f,16), aim: new Vector3(15,0.75f,19)),
+                (label: "north-loop", feet: new Vector3(1.4f,0.24f,98), aim: new Vector3(-0.8f,0.68f,112)),
+                (label: "bank", feet: new Vector3(5.1f,0.2f,56), aim: new Vector3(9,0.7f,64)),
+                (label: "trail-hud", feet: new Vector3(0,0.18f,17), aim: new Vector3(0,1,32))
+            };
+            foreach (var view in floorViews)
+            {
+                HideInspectionHud = view.label != "trail-hud";
+                Require(player.StageDevelopmentView(view.feet,view.aim), "Cannot stage " + view.label);
+                yield return new WaitForSeconds(0.7f);
+                string file = Path.Combine(_output, "environment-" + view.label + ".png");
+                ScreenCapture.CaptureScreenshot(file);
+                yield return new WaitForSeconds(0.4f);
+                Require(File.Exists(file), "Missing floor capture " + file);
+            }
+            HideInspectionHud = true;
             // Capture the new access tiers from the junction and the parked driver's side.
             foreach (int x in new[] { -12, -44 })
             {

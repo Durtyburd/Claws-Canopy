@@ -105,6 +105,7 @@ namespace ClawCanopy.EditorTools
                 groups.Add(new ForestMeadow.Cell { center = new Vector3(pair.Key.x*16+8,0,pair.Key.y*16+8),
                     sites = pair.Value.ToArray() });
             meadow.cells = groups.ToArray();
+            ForestFloorBuilder.Bake(parent,terrain,stones,meadow);
             if (patches < 2) throw new System.InvalidOperationException("Insufficient grass cover.");
             Debug.Log($"Forest meadow baked {patches} tall patches across {groups.Count} cells.");
         }

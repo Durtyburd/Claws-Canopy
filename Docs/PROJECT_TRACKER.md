@@ -2,6 +2,12 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Forest floor and old logging loop · December 13
+
+The existing return loop connects camp, west bridge, north logging road, east bridge and return road. ForestFloorBuilder now plants the shoulders and fragments of the centre strip while preserving the wheel paths. The bake adds 90,317 verge grass clumps, 22,406 broadleaf plants, 3,564 small ferns, 8,655 creeping plants and 19,843 leaf clusters. These are authored counts across the map. Camera distance and frustum tests control how many cells submit draws. The separate 50 hiding patches remain intact.
+
+The first Windows review showed an abrupt clearing around logs and the river camera faced a trunk. The follow-up adds low growth near obstacles and moves the camera. Review [the matched views](ForestReview.md) for remaining transitions. The environment owner should address road junction seams, straight banks and abrupt distant foliage transitions next. The performance owner still needs to measure frame times with a loaded truck.
+
 ## Forest checkpoint · December 13, west spur
 
 - The host test drove the revised truck across both bridges and along the west spur to the log barrier. A separate scripted walk dragged an articulated raptor through the gap, then tested release and expired input. The winch test restages the cargo at the truck. Loaded turning, remote co-op and a continuous recovery still need playtesting.

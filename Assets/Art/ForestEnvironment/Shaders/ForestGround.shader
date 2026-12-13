@@ -90,7 +90,7 @@ Shader "ClawCanopy/ForestGround"
             float shoulderNoise = ValueNoise(xz * 0.63 + 44.2);
             float shoulder = (mid - 0.5) * 0.65 + (shoulderNoise - 0.5) * 0.85;
             // Six-metre total dirt paint on the usual twelve-metre corridor leaves lush shoulders.
-            float trailEdge = min(halfWidth - 0.15, max(1.25, halfWidth * 0.56 + shoulder));
+            float trailEdge = min(halfWidth - 0.15, max(1.25, halfWidth * 0.49 + shoulder * 1.34));
             float edge = lerp(halfWidth, trailEdge, isTrail);
             float coreHalfWidth = max(0.2, edge - lerp(0.65, 1.05, isTrail));
             float roadBlend = 1.0 - smoothstep(coreHalfWidth, edge, absAcross);
@@ -111,9 +111,9 @@ Shader "ClawCanopy/ForestGround"
             float trackWidth = 0.11 + roadNoise * 0.065;
             float tracks = (1.0 - smoothstep(trackWidth, trackWidth + 0.12, trackDistance)) * isTrail;
             float trackWear = 0.35 + 0.65 * smoothstep(0.25, 0.7, ValueNoise(float2(along * 0.28, trailAcross * 0.6)));
-            road *= 1.0 - tracks * trackWear * 0.31;
-            float centerGrass = 1.0 - smoothstep(0.12, 0.44, absAcross);
-            road = lerp(road, grass, centerGrass * smoothstep(0.35, 0.72, roadNoise) * 0.62 * isTrail);
+            road *= 1.0 - tracks * trackWear * 0.39;
+            float centerGrass = 1.0 - smoothstep(0.17, 0.62, absAcross);
+            road = lerp(road, grass, centerGrass * smoothstep(0.22, 0.70, roadNoise) * 0.82 * isTrail);
             // Small grass incursions break the boundary without cutting across the clear driving center.
             float edgeIntrusion = smoothstep(coreHalfWidth * 0.75, edge, absAcross)
                 * smoothstep(0.46, 0.74, shoulderNoise) * 0.36 * isTrail;

@@ -128,7 +128,7 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
   captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
   captures += [(f'environment-split-{mode}.png',f'standalone-environment-split-{mode}') for mode in ('dark','lit')]
   captures += [(f'environment-west-{view}.png',f'standalone-environment-west-{view}') for view in ('road','gate')]
-  captures.append(('environment-bend.png','standalone-environment-bend'))
+  captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud')]
  elif all_assets:
   captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
   captures += [('forest-base.png','standalone-forest-base')]

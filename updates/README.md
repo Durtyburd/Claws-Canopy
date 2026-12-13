@@ -34,3 +34,7 @@ Dated PNGs will be added at meaningful visual/playable checkpoints, with one sho
 ## December 13 · west spur and redwood scale
 
 The latest nine Windows captures are paired with the art references in [Forest review](../Docs/ForestReview.md). Start with the camp road, then compare the west approach, foot gate, split grove with and without the light, and river bend. The neutral-light shot is for material inspection. These are staged host views with the HUD hidden.
+
+## December 13 · regrowth on the logging loop
+
+The 13 views in [Forest review](../Docs/ForestReview.md) include the north loop, grove floor, south bank and a development HUD view. These are staged Windows host captures. Only the neutral inspection uses brighter lighting.

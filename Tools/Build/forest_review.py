@@ -6,6 +6,10 @@ VIEWS = {
     "night-trail": ("Logging road", "01_ForestTrail.jpg", "Check the bend, shoulder heights and open truck lane."),
     "night-ferns": ("Forest floor", "03_DenseGroundcover.jpg", "Check mixed clumps between the road and tree roots."),
     "night-river": ("River crossing", "04_TerrainAndCanopy.jpg", "Look for distinct banks, crossing and distant ridge."),
+    "grove": ("Split grove floor", "03_DenseGroundcover.jpg", "Check the transition from grass to broad leaves and fern clusters."),
+    "north-loop": ("North logging loop", "01_ForestTrail.jpg", "Can you follow the worn tracks through regrowth?"),
+    "bank": ("South bank", "03_DenseGroundcover.jpg", "Check the slope, plant roots and visible river approach."),
+    "trail-hud": ("Driver approach on foot", "01_ForestTrail.jpg", "Check the open road and silhouettes with the prototype HUD."),
     "neutral-inspection": ("Inspection lighting", "02_GrassAndRuins.jpg", "Check material colours, scale and repetition."),
 }
 
@@ -44,7 +48,7 @@ def review(paths):
             f"| ![Off](../updates/{pair[0].name}) | ![On](../updates/{pair[1].name}) |", ""])
         for shot in pair:
             lines.append(shot.stem + " — " + inspect(shot))
-    west = sorted((ROOT / p for p in paths if "environment-west-" in str(p)), reverse=True)
+    west = sorted((ROOT / p for p in paths if "environment-west-" in str(p)), key=lambda p: p.name.endswith("-gate.png"))
     if len(west) == 2:
         lines.extend(["", "## Western logging spur", "", "| Narrow drive | Walk-in entrance |", "|---|---|",
             f"| ![Drive](../updates/{west[0].name}) | ![Gate](../updates/{west[1].name}) |", ""])

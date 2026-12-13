@@ -41,6 +41,7 @@ namespace ClawCanopy.Prototype
         private float _lastInputTime;
         private PhysicsMaterial _slidingContactMaterial;
         private bool _grounded;
+        public float BrushResistance { get; private set; }
         private readonly RaycastHit[] _groundHits = new RaycastHit[12];
 
         public Transform Seat => seat != null ? seat : transform;
@@ -132,7 +133,15 @@ namespace ClawCanopy.Prototype
             Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             float speed = Vector3.Dot(velocity, forward);
-            float limit = throttle >= 0f ? topSpeed : reverseSpeed;
+            // Rolling resistance rises across the verge. Keep low-speed torque for
+            // reversing out, without abruptly clamping a fast truck at the road edge.
+            float limit = Mathf.Lerp(throttle >= 0f ? topSpeed : reverseSpeed,
+                throttle >= 0f ? 4f : 3f, BrushResistance);
+            if (BrushResistance > 0f)
+            {
+                var horizontal = Vector3.ProjectOnPlane(velocity,Vector3.up);
+                _body.AddForce(-horizontal * (1.65f * BrushResistance),ForceMode.Acceleration);
+            }
             if (Mathf.Abs(speed) < limit || Mathf.Sign(throttle) != Mathf.Sign(speed))
                 _body.AddForce(forward * (throttle * acceleration), ForceMode.Acceleration);
 
@@ -155,12 +164,19 @@ namespace ClawCanopy.Prototype
             // or uneven terrain must not put the ray origin inside the ground and suppress all driving.
             int count = Physics.RaycastNonAlloc(transform.position + Vector3.up * 1.25f, Vector3.down,
                 _groundHits, 3.2f, groundLayers, QueryTriggerInteraction.Ignore);
+            int closest = -1;
             for (int i = 0; i < count; i++)
             {
                 Transform hit = _groundHits[i].collider.transform;
-                if (!hit.IsChildOf(transform) && Vector3.Dot(_groundHits[i].normal, Vector3.up) > 0.4f) return true;
+                if (hit.IsChildOf(transform) || _groundHits[i].normal.y <= 0.4f) continue;
+                if (closest < 0 || _groundHits[i].distance < _groundHits[closest].distance) closest=i;
             }
-            return false;
+            BrushResistance = 0;
+            if (closest < 0) return false;
+            var contact = _groundHits[closest];
+            if (contact.collider.TryGetComponent<ForestDrivingSurface>(out var surface))
+                BrushResistance = surface.Resistance(contact);
+            return true;
         }
 
         /// <summary>Add battery units at a validated charging station. Negative/nonfinite amounts are ignored.</summary>

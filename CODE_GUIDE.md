@@ -111,3 +111,13 @@ ForestHeroEnvironmentBuilder grades from the saved southern baseline before the 
 Run `python Tools/Build/checkpoint.py environment` with Unity open. SuppliedVegetationWorldBuilder fits the GLBs and preserves gameplay colliders. ForestInstances.Bake records world transforms for three levels per species. Rebuild after moving vegetation. The local camera drives distance grouping every two metres and GPU instancing every frame. Ordinary LOD renderers remain available on hardware without instancing. The packaged check verifies submission and captures images. Measure frame times separately.
 
 ForestMeadowBuilder bakes gameplay grass volumes first. ForestFloorBuilder adds decorative verge grass, broad leaves and small supplied ferns using the same terrain and obstacle bounds. ForestMeadow submits camera-facing cells within each layer's distance budget. Keep the bend function and width in ForestFloorBuilder aligned with ForestGround.shader and recheck both bridges after edits. Decorative layers never grant stealth.
+
+ForestRidgeRoad owns the alignment of the three northern road strips and the grading of NorthTerrain from its baseline. UV1 on those strips carries signed lateral metres and a negative marker. ForestGround, ForestFloorBuilder and ForestDrivingSurface consume that alignment for the tracks, planting and rolling resistance. The truck uses the nearest ground contact to distinguish the road from buried soil. ForestRouteValidation tests the loop, the climb and an off-road clearing.
+
+ForestMeadowBuilder fits real grass volumes around routes, trunks and rocks. The second northern raptor starts in a nearby large bed when available. PrototypeHuntTarget samples sight and PrototypeGrass checks whether each proposed turn and step fits the same patch. RecoveryPlayValidation uses a host observer to test crouching and stalking.
+
+### Adjustable flashlight and forest surfaces
+
+PrototypePlayer owns F power, middle-click lens selection and scroll focus. Only a changed focus byte is sent to the host. Each viewer eases its cone locally. The development check stages three settings and requires intermediate frames before each capture.
+
+ForestGroundArt starts with PT_Ground_Grass_Green_01. ForestFloorBuilder assigns LeafyGrass to terrain and road materials during the supplied vegetation bake. BladeGradient shades the separate blade geometry. ForestInstances keeps both redwood models in separate detail batches. Change cover footprints in ForestMeadowBuilder and validate crouching and stalking with the forest smoke test.

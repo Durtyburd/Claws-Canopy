@@ -6,6 +6,12 @@ VIEWS = {
     "night-trail": ("Logging road", "01_ForestTrail.jpg", "Check the bend, shoulder heights and open truck lane."),
     "night-ferns": ("Forest floor", "03_DenseGroundcover.jpg", "Check mixed clumps between the road and tree roots."),
     "night-river": ("River crossing", "04_TerrainAndCanopy.jpg", "Look for distinct banks, crossing and distant ridge."),
+    "ridge-neutral": ("Mixed redwoods in neutral inspection light", "01_ForestTrail.jpg", "Compare the two supplied models along the climb."),
+    "ridge-rise": ("Ridge ascent", "01_ForestTrail.jpg", "Follow the curve uphill between redwoods."),
+    "ridge-fall": ("Ridge descent", "01_ForestTrail.jpg", "Check visibility beyond the crest."),
+    "east-bend": ("Eastern climb", "01_ForestTrail.jpg", "Check the approach from the bridge."),
+    "ridge-overview": ("Elevated alignment inspection", "04_TerrainAndCanopy.jpg", "Check the contours from above."),
+    "ambush": ("Ambush bed", "03_DenseGroundcover.jpg", "Check the edge of the actual concealment patch."),
     "grove": ("Split grove floor", "03_DenseGroundcover.jpg", "Check the transition from grass to broad leaves and fern clusters."),
     "north-loop": ("North logging loop", "01_ForestTrail.jpg", "Can you follow the worn tracks through regrowth?"),
     "bank": ("South bank", "03_DenseGroundcover.jpg", "Check the slope, plant roots and visible river approach."),
@@ -59,6 +65,16 @@ def review(paths):
             lines.extend(["", "## River grove", "", "| Riverbank | Redwood concept |", "|---|---|",
                           f"| ![Grove](../updates/{Path(path).name}) | ![Concept](ArtReferences/RedwoodForestConcept.jpg) |",
                           "", inspect(ROOT / path), ""])
+    beams = [next((Path(p).name for p in paths if str(p).endswith(f"-beam-{mode}.png")),None)
+             for mode in ("off","red","white")]
+    if all(beams):
+        lines.extend(["", "## Flashlight comparison", "", "| Off | Red | White |", "|---|---|---|",
+                      "| " + " | ".join(f"![Beam](../updates/{name})" for name in beams) + " |", ""])
+    focus = [next((Path(p).name for p in paths if str(p).endswith(f"-focus-{angle}.png")),None)
+             for angle in ("wide","medium","narrow")]
+    if all(focus):
+        lines.extend(["", "## Beam focus", "", "| Wide | Medium | Narrow |", "|---|---|---|",
+                      "| " + " | ".join(f"![Focus](../updates/{name})" for name in focus) + " |", ""])
     target = ROOT / "Docs/ForestReview.md"
     temp = target.with_suffix(".md.tmp")
     temp.write_text("\n".join(lines), encoding="utf-8")

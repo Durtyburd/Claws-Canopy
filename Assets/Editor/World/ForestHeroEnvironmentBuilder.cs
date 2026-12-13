@@ -113,13 +113,15 @@ namespace ClawCanopy.EditorTools
         public static void ShapeTrail(Scene scene)
         {
             ForestRoadBasins.Bake(scene);
+            ForestRidgeRoad.Bake(scene);
             GradeVerge(TerrainColliders(scene));
             Physics.SyncTransforms();
             SetNightFill(scene);
+            RenderSettings.reflectionIntensity = 0.06f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.095f, 0.15f, 0.19f);
-            RenderSettings.fogDensity = 0.0115f;
+            RenderSettings.fogColor = new Color(0.034f, 0.056f, 0.078f);
+            RenderSettings.fogDensity = 0.019f;
         }
 
         /// <summary>Short grass forms decorative patches around the southern trail.
@@ -345,9 +347,9 @@ namespace ClawCanopy.EditorTools
         }
         private static void SetNightFill(Scene scene)
         {
-            RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.15f, 0.185f, 0.235f); RenderSettings.ambientIntensity = 1;
+            RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = new Color(0.032f, 0.043f, 0.063f); RenderSettings.ambientIntensity = 1;
             foreach (var root in scene.GetRootGameObjects()) foreach (var light in root.GetComponentsInChildren<Light>())
-                if (light.type == LightType.Directional) { light.intensity = 0.48f; light.color = new Color(0.62f, 0.74f, 0.94f); }
+                if (light.type == LightType.Directional) { light.intensity = 0.048f; light.color = new Color(0.62f, 0.74f, 0.94f); }
         }
     }
 }

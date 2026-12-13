@@ -43,6 +43,30 @@ namespace ClawCanopy.EditorTools
 
         internal static void Bake(Transform root, Collider[] terrain, List<Bounds> stones, ForestMeadow meadow)
         {
+            // Keep the source terrain and all vendor materials unchanged.
+            var turf = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder+"LeafyGrass.jpg");
+            if (!turf) throw new System.InvalidOperationException("Import LeafyGrass.jpg before grading.");
+            foreach (var materialId in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Art/ForestEnvironment/Materials"}))
+            {
+                var material=AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(materialId));
+                if (!material || material.shader.name!="ClawCanopy/ForestGround") continue;
+                material.SetTexture("_GrassTex",turf);
+                EditorUtility.SetDirty(material);
+            }
+            const string palettePath=Folder+"BladeGradient.asset";
+            var gradient=AssetDatabase.LoadAssetAtPath<Texture2D>(palettePath);
+            if (!gradient)
+            {
+                gradient=new Texture2D(16,1,TextureFormat.RGBA32,false) {name="Blade gradient",wrapMode=TextureWrapMode.Clamp};
+                AssetDatabase.CreateAsset(gradient,palettePath);
+            }
+            for (int i=0;i<16;i++) gradient.SetPixel(i,0,Color.Lerp(
+                new Color(0.39f,0.49f,0.37f),new Color(1,0.96f,0.79f),i/15f));
+            gradient.Apply();
+            EditorUtility.SetDirty(gradient);
+            var bladeMaterial=Palette("Bracken",new Color(0.43f,0.59f,0.24f));
+            bladeMaterial.SetTexture("_BaseMap",gradient);
+            meadow.sedge=bladeMaterial;
             var roads = new List<MeshCollider>();
             foreach (var obj in root.gameObject.scene.GetRootGameObjects())
             foreach (var road in obj.GetComponentsInChildren<MeshCollider>())
@@ -82,12 +106,18 @@ namespace ClawCanopy.EditorTools
                     // Same meander as ForestGround so the tyre marks remain bare.
                     float bend = Mathf.Sin(along*0.027f+0.8f)*0.52f + Mathf.Sin(along*0.061f-0.4f)*0.24f;
                     float d = Mathf.Abs(across-bend);
-                    float edge = Mathf.Min(b.extents.x,b.extents.z)*0.5f;
+                    bool curved = ForestRidgeRoad.Curved(road.name);
+                    if (curved)
+                    {
+                        Vector3 centre = ForestRidgeRoad.Centre(road.name,along);
+                        d = Mathf.Abs((alongX ? z-centre.z : x-centre.x)-bend);
+                    }
+                    float edge = curved ? 4 : Mathf.Min(b.extents.x,b.extents.z)*0.5f;
                     float t = Mathf.InverseLerp(edge-1.35f,edge+0.95f,d);
                     if (t < verge)
                     {
                         verge = t;
-                        middle = d<0.31f && p.y>b.max.y-0.006f && !road.name.Contains("turnout");
+                        middle = d<0.31f && (curved || p.y>b.max.y-0.006f) && !road.name.Contains("turnout");
                     }
                 }
                 float clear = ForestMeadowBuilder.Clearance(stones,p);
@@ -111,17 +141,19 @@ namespace ClawCanopy.EditorTools
                 }
                 float amount = Mathf.Clamp01(verge * clear * (0.4f+patch));
                 if (Next()<amount)
-                    grass.Plant(p,(0.14f+lush*0.48f+Next()*0.16f)*amount);
+                    grass.Plant(p,(0.18f+lush*0.84f+Next()*0.21f)*amount);
                 if (amount<0.49f) continue;
-                if (patch>0.51f && Next()<0.52f)
-                    leaves.Plant(p,(0.32f+Next()*0.54f)*amount);
-                if (verge>0.8f && clear>0.8f && lush>0.47f && patch>0.53f && Next()<0.19f)
-                    ferns.Plant(p,0.5f+Next()*0.72f);
+                if (patch>0.42f && Next()<0.58f)
+                    leaves.Plant(p,(0.51f+Next()*0.84f)*amount);
+                if (verge>0.8f && clear>0.8f && lush>0.39f && patch>0.49f && Next()<0.22f)
+                    ferns.Plant(p,0.7f+Next()*0.99f);
             }
             litter.Save(root,"Fallen leaves",LeafFall(),Palette("Rust",new Color(0.53f,0.325f,0.14f)),31,1);
             var rosette = Rosette();
             fringe.Save(root,"Low creeping groundcover",rosette,Palette("Moss",new Color(0.47f,0.55f,0.19f)),42,1.4f);
-            grass.Save(root,"Fine verge grass",meadow.fan,Palette("Verge",new Color(0.55f,0.65f,0.25f)),54,1.15f);
+            var vergeMaterial=Palette("Verge",new Color(0.47f,0.59f,0.24f));
+            vergeMaterial.SetTexture("_BaseMap",gradient);
+            grass.Save(root,"Fine verge grass",meadow.fan,vergeMaterial,54,1.15f);
             leaves.Save(root,"Sorrel colonies",rosette,Palette("Sorrel",new Color(0.38f,0.61f,0.21f)),55,1.12f);
             // Reuse the supplied fern's lightweight mesh for the numerous small plants.
             foreach (var group in root.GetComponentsInChildren<LODGroup>())

@@ -28,3 +28,7 @@ Track the saved-scene inventory in `ForestPerformance.md`; distinguish that from
 ## Visual perimeter â€” December 13
 
 The user requires a dense visual border of trees and jungle/undergrowth. The first implementation combines bounded distant silhouettes outside the existing terrain, with matte reddish trunks, dark green crowns raised on redwoods, and low vegetation. Existing foreground assets remain. This is a first blockout pass; vary the silhouettes, improve terrain joins and forest-floor coverage in later art iterations. No distant per-tree collision/lights are added. The supplied camp asset was rejected and must not appear in the playable scene.
+
+## Forest floor source · 2026-12-13
+
+[Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni, Poly Haven. [CC0 asset license](https://polyhaven.com/license), commercial use permitted without attribution. The [1K diffuse JPEG](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg) is saved unchanged at `Assets/Art/Vegetation/LeafyGrass.jpg`. SHA-256 `CFA40BC9D9417D1852DB8753A8D5917F110C40101179F63543C382E39BC05E4A`. The ground shader tints the image in world space. The upright grass geometry and blade gradient are project-generated.

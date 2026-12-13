@@ -2,7 +2,17 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
-## Forest floor and old logging loop · December 13
+## Northern ridge, stalking and light · December 13
+
+Three northern strips follow ForestRidgeRoad, with grades up to 3.15 m above the junction and bends up to 8.4 m from the former straight route. Existing bridge and turnout connections remain. The host drove an unloaded truck up the ridge and back down to the next junction. Full throttle on the forest soil probe reached 3.18 m/s. A loaded circuit and remote co-op still need testing.
+
+The new bake has 38 large ambush beds and 49 smaller crouching pockets. One northern raptor starts in cover. A host test verified crouching concealment and a stalking advance inside vegetation. Dinosaurs still need to seek cover deliberately. The Iguanodon exception allows waiting in small patches while exposed parts remain visible.
+
+The original split landmark stays in place. The second user-supplied GLB is archived at `SourceArt/Vegetation/Originals/redwood2.glb` and imported in 3,461, 1,800 and 700 triangle versions. The two redwood models have separate render batches at each detail level.
+
+The darker night keeps the road visible in silhouette. F switches power, middle click selects the lens and scrolling up concentrates the light. See [Windows comparisons](ForestReview.md) for staged beam settings. Physical mouse input and a second networked player still need a hands-on check.
+
+## Earlier forest floor and old logging loop · December 13
 
 The existing return loop connects camp, west bridge, north logging road, east bridge and return road. ForestFloorBuilder now plants the shoulders and fragments of the centre strip while preserving the wheel paths. The bake adds 90,317 verge grass clumps, 22,406 broadleaf plants, 3,564 small ferns, 8,655 creeping plants and 19,843 leaf clusters. These are authored counts across the map. Camera distance and frustum tests control how many cells submit draws. The separate 50 hiding patches remain intact.
 

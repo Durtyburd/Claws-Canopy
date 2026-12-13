@@ -26,6 +26,10 @@ namespace ClawCanopy.Prototype
         private PerceptionMemory _memory;
         private bool _seesTarget;
         private float _breakCoverUntil;
+        private PrototypeGrass _shelter;
+        private Vector3? _stalkPoint;
+        private const float StalkSpeed = 0.65f; // Metres per second, well below pursuit speed.
+        private const float StalkTurnRate = 55f; // Degrees per second.
         public bool WaitingInCover { get; private set; }
         public bool IsDead => dead;
         public float MaxHealth => maxHealth;
@@ -84,24 +88,32 @@ namespace ClawCanopy.Prototype
                     if (!player.IsAlive || range >= nearest || !HasSight(player)) continue;
                     nearest = range; seen = player;
                 }
-                // Hold still in real foliage. Approach within five metres or direct
+                // Stalk inside real foliage. Approach within five metres or direct
                 // damage flushes the animal. Foliage never disables its mesh or hitbox.
-                WaitingInCover = Time.time >= _breakCoverUntil && PrototypeGrass.CanAmbush(_cargo);
+                _shelter = Time.time >= _breakCoverUntil ? PrototypeGrass.FindAmbushPatch(_cargo) : null;
+                WaitingInCover = _shelter != null;
                 if (WaitingInCover && seen != null && nearest <= 5f)
                 {
                     _provoked = true;
                     WaitingInCover = false;
                     _breakCoverUntil = Time.time + 5;
                 }
-                if (!_provoked || WaitingInCover) return;
-                if (seen != null)
+                // Store a sight sample, never the hidden player's live location. A missed
+                // perception tick clears the sample and immediately stops the stalk.
+                _stalkPoint = WaitingInCover && seen != null ? seen.transform.position : (Vector3?)null;
+                if (!WaitingInCover && _provoked && seen != null)
                 {
                     if (_target != seen) _memory.Clear();
                     _target = seen; _seesTarget = true;
                     _memory.SetSight(seen.transform.position, Time.time);
                 }
             }
-            if (!_provoked || WaitingInCover || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds)) return;
+            if (WaitingInCover)
+            {
+                if (_stalkPoint.HasValue && _shelter != null) StalkInCover(_stalkPoint.Value);
+                return;
+            }
+            if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds)) return;
             // Never refresh a pursuit destination from the live hidden target Transform.
             Vector3 delta = _memory.LastKnownPosition - transform.position; delta.y = 0;
             if (delta.sqrMagnitude > 2.5f * 2.5f)
@@ -116,6 +128,29 @@ namespace ClawCanopy.Prototype
                 _target.ReceiveImpact(18, delta.normalized * 8 + Vector3.up * 3);
             }
             if (delta.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(delta);
+        }
+
+        /// <summary>Server movement stays in one patch. Test turning separately because a
+        /// long tail can leave cover even when the animal has not moved its feet.</summary>
+        private void StalkInCover(Vector3 lastSeen)
+        {
+            Vector3 feet = transform.position;
+            Vector3 direction = lastSeen - feet;
+            direction.y = 0;
+            if (direction.sqrMagnitude <= 0.01f) return;
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            var facing = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction), StalkTurnRate * dt);
+            var forward = facing * Vector3.forward;
+            if (!_shelter.ContainsPose(_cargo, feet, forward)) return;
+            transform.rotation = facing;
+            if (Vector3.Dot(forward, direction.normalized) < 0.9f) return;
+
+            Vector3 stride = forward * (StalkSpeed * dt);
+            if (!_shelter.ContainsPose(_cargo, feet + stride, forward)) return;
+            _controller.Move(stride + Vector3.down * (9f * dt));
+            // Collision response can deflect a planned step. Never retain the concealment
+            // state outside its actual volume or resize the visible body to make it fit.
+            WaitingInCover = _shelter.ContainsPose(_cargo, transform.position, forward);
         }
 
         [ClientRpc]

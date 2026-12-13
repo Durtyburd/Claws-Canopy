@@ -35,6 +35,13 @@ namespace ClawCanopy.Prototype
 #if UNITY_EDITOR
         private bool _fixtureOwnsMovement;
         public void SetFixtureMovement(bool active) => _fixtureOwnsMovement = active;
+        // Exercise the real Mirror command on the local host during validation.
+        public void StageLampKey(bool lens) => CmdLamp(lens);
+        public void StageCoverPose(bool crouching)
+        {
+            if (!_fixtureOwnsMovement || !MayUseDevelopmentTools) throw new InvalidOperationException("Host fixture only");
+            ReceiveMovement(Vector2.zero,0,0,false,crouching,false,false,false);
+        }
 
         /// <summary>Feed each simulated physics step to the server input handler.
         /// The local Mirror queue only flushes on rendered frames, which can span many physics ticks.</summary>
@@ -91,11 +98,22 @@ namespace ClawCanopy.Prototype
             debugMessage = ApplyDevelopmentAction(action) ? "Applied." : "Blocked: check clearance, capacity, seat state or base location.";
         }
 
+        /// <summary>Drive the ordinary focus interpolation for fixed camera comparisons.</summary>
+        public bool StageBeamFocus(float setting)
+        {
+            if (!MayUseDevelopmentTools || !float.IsFinite(setting)) return false;
+            RequestFocus(Mathf.Clamp01(setting));
+            return true;
+        }
+        public float DisplayedFocus => _focus;
+        public bool BeamFocusReached(float setting) =>
+            Mathf.Abs(beamSetting/255f-setting)<0.01f && Mathf.Abs(_focus-setting)<0.015f;
+
         /// <summary>Sets the flashlight mode for an explicitly authorized local-host development inspection.</summary>
         public bool SetDevelopmentFlashlight(bool white, bool powered = true)
         {
             if (!MayUseDevelopmentTools || !IsAlive) return false;
-            whiteLight = white; charge = powered ? 100 : 0; return true;
+            whiteLight = white; lightPowered = powered; return true;
         }
 
         /// <summary>Stages a finite local-host flight inspection view, clearing network interpolation; never available in normal play.</summary>

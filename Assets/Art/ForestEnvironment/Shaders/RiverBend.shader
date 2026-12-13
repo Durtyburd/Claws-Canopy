@@ -29,7 +29,7 @@ Shader "ClawCanopy/RiverBend"
                 half glint = smoothstep(1.19,1.53,wave) * (0.5 + 0.5*sin(p.x*3.9-t));
                 half grazing = pow(1.0 - saturate(GetWorldSpaceNormalizeViewDir(i.world).y), 4);
                 half3 c = lerp(half3(0.009,0.032,0.036), half3(0.045,0.09,0.12), grazing);
-                return half4(MixFog(c + glint * half3(0.13,0.19,0.23), i.fog),1);
+                return half4(MixFog(c * 0.11h + glint * half3(0.024,0.035,0.05), i.fog),1);
             }
             ENDHLSL
         }

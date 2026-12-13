@@ -18,7 +18,9 @@ Follow the main road from camp to the split redwood. Turn left at the west loggi
 | Shift | Sprint |
 | Hold V | Grab a nearby carcass, turn away and walk to pull it. Release to drop the grip. |
 | Hold C | Low crouch; stand only when overhead space is clear |
-| F | Red/white flashlight |
+| F | Toggle flashlight power, preserving lens and battery while off |
+| Middle click | Switch red/white, even with power off |
+| Scroll wheel | Up narrows the beam for reach. Down widens it for close work. The setting eases smoothly and persists when powered off. |
 | Left mouse | Prototype hitscan weapon, during an active expedition |
 | E | Enter/exit aimed truck, or hook an aimed dead target within cable range |
 | Hold R near truck | Reel the hooked body; truck must be stopped |

@@ -1,5 +1,7 @@
 # Screenshot updates
 
+- December 13 evening forest pass. [Windows captures](../Docs/ForestReview.md) cover the northern grade, mixed redwoods, hiding grass and flashlight settings. Neutral inspection raises the lighting for art review only.
+
 - `2026-12-13_10-40-46_standalone-supplied-models.png`: inspected actual Windows build capture with the supplied live raptor and soldier art. The crew is a visual fixture, not a remote client. Uses normal night lighting; the developer model probe stages the view.
 - `2026-12-13_10-40-48_standalone-supplied-ragdoll.png`: same actual Windows probe after raptor death and articulation. Packaged model check passed; remote co-op/input and full player ragdoll scope remain open.
 - `2026-12-13_10-27-35_forest-recovery.png`: inspected actual host recovery capture with supplied crew/raptor visual fixtures beside the truck. Fixtures do not establish multiplayer acceptance. Host recovery and both-size physics checks passed.

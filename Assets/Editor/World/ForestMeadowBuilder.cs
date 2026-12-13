@@ -67,35 +67,70 @@ namespace ClawCanopy.EditorTools
             {
                 if (!Soil(x + Jitter(), z + Jitter(), out var p)) continue;
                 float noise = Mathf.PerlinNoise(p.x * 0.09f + 35,p.z * 0.09f + 10);
-                float h = (0.15f + noise * 0.58f + Jitter() * 0.15f) * Clearance(stones,p);
+                float h = (0.26f + noise * 0.95f + Jitter() * 0.24f) * Clearance(stones,p);
                 if (h > 0.1f) Plant(p,h);
             }
-            // Only create a concealment volume when every sample fits the terrain.
-            int patches = 0;
-            var sites = new List<Vector3>();
-            for (int x = -130; x < 140; x += 17)
-            for (int z = -18; z < 162; z += 16)
+            // Reject tree bases separately from rocks. A leaning redwood's full bounds
+            // include the distant crown, while only its foot can obstruct a hiding spot.
+            var trunks = new List<Bounds>();
+            foreach (var trunk in parent.GetComponentsInChildren<CapsuleCollider>())
             {
-                float cx = x + Jitter()*7, cz = z + Jitter()*7;
-                if (!Soil(cx,cz,out var center)) continue;
-                int radius = patches % 3 == 1 ? 3 : 6;
-                float height = radius == 3 ? 1.48f : 2.48f;
+                if (trunk.isTrigger || !trunk.enabled || trunk.bounds.size.y < 20) continue;
+                float diameter = 2 * trunk.radius * Mathf.Max(trunk.transform.lossyScale.x, trunk.transform.lossyScale.z);
+                trunks.Add(new Bounds(trunk.transform.position, new Vector3(diameter,1,diameter)));
+            }
+
+            // Jitter one centre per 12 m cell. Try a 3 m crouching pocket when a
+            // 6 m ambush bed would overlap a slope, road, trunk or obstacle apron.
+            int patches = 0, ambushBeds = 0;
+            var sites = new List<Vector3>(169);
+            bool FitsBed(Vector3 center, int side)
+            {
                 sites.Clear();
-                bool clear = true;
-                for (int i = -radius; i <= radius && clear; i++)
-                for (int j = -radius; j <= radius; j++)
+                foreach (var trunk in trunks)
+                    if (Mathf.Abs(center.x-trunk.center.x) < trunk.extents.x + side*0.5f &&
+                        Mathf.Abs(center.z-trunk.center.z) < trunk.extents.z + side*0.5f) return false;
+                for (int i = -side; i <= side; i++)
+                for (int j = -side; j <= side; j++)
                 {
-                    if (!Soil(cx+i*0.5f,cz+j*0.5f,out var p) || Mathf.Abs(p.y-center.y)>0.28f || Clearance(stones,p)<1)
-                    { clear=false; break; }
+                    if (!Soil(center.x+i*0.5f,center.z+j*0.5f,out var p) ||
+                        Mathf.Abs(p.y-center.y)>0.28f || Clearance(stones,p)<1) return false;
                     sites.Add(p);
                 }
-                if (!clear) continue;
+                return true;
+            }
+            for (int x = -136; x <= 136; x += 12)
+            for (int z = -20; z <= 160; z += 12)
+            {
+                float cx = x + Jitter()*5.5f, cz = z + Jitter()*5.5f;
+                if (!Soil(cx,cz,out var center)) continue;
+                int side = FitsBed(center,6) ? 6 : 3;
+                if (side == 3 && !FitsBed(center,3)) continue;
+                if (side == 6) ambushBeds++;
+                float height = side == 3 ? 1.48f : 2.48f;
                 foreach (var p in sites) Plant(p, height * (1.04f + Jitter()*0.18f));
+
+                // Only the dense core grants stealth. Surround it with irregular,
+                // progressively shorter tufts so the trigger outline is hard to see.
+                int extent = side + 4;
+                for (int i = -extent; i <= extent; i++)
+                for (int j = -extent; j <= extent; j++)
+                {
+                    if (Mathf.Abs(i)<=side && Mathf.Abs(j)<=side) continue;
+                    float dx = i*0.5f + Jitter()*0.36f, dz = j*0.5f + Jitter()*0.36f;
+                    if (!Soil(cx+dx,cz+dz,out var p)) continue;
+                    float distance = new Vector2(Mathf.Max(0,Mathf.Abs(dx)-side*0.5f),
+                        Mathf.Max(0,Mathf.Abs(dz)-side*0.5f)).magnitude;
+                    float spread = 0.75f + 1.65f*Mathf.PerlinNoise(p.x*0.39f+70,p.z*0.39f+30);
+                    float fade = Mathf.SmoothStep(1,0,distance/spread);
+                    float h = (0.22f + fade*height*0.65f) * Clearance(stones,p);
+                    if (fade>0.05f && h>0.15f) Plant(p,h);
+                }
                 var patch = new GameObject("Tall grass " + ++patches);
                 patch.transform.SetParent(parent,false);
                 patch.transform.position = center;
                 var box = patch.AddComponent<BoxCollider>();
-                box.size = new Vector3(radius,height,radius);
+                box.size = new Vector3(side,height,side);
                 box.center = Vector3.up * height * 0.5f;
                 box.isTrigger = true;
                 patch.AddComponent<PrototypeGrass>();
@@ -106,8 +141,27 @@ namespace ClawCanopy.EditorTools
                     sites = pair.Value.ToArray() });
             meadow.cells = groups.ToArray();
             ForestFloorBuilder.Bake(parent,terrain,stones,meadow);
+            // Start one northern raptor in the closest usable bed to its clearing.
+            // Keep the walk-in pocket and the other hunt starts unchanged.
+            var hunt=GameObject.Find("Forest hunt locations/Small hunt 2");
+            float nearest=18f;
+            if (hunt)
+            {
+                foreach (var grass in parent.GetComponentsInChildren<PrototypeGrass>())
+                {
+                    var volume=grass.GetComponent<BoxCollider>();
+                    if (!volume || volume.size.x<6) continue;
+                    var site=grass.transform.position;
+                    float d=Vector3.Distance(site,new Vector3(-60,0,109));
+                    if (d>=nearest || Physics.CheckCapsule(site+Vector3.up*0.75f,site+Vector3.up*1.4f,
+                        0.55f,~0,QueryTriggerInteraction.Ignore)) continue;
+                    nearest=d;
+                    hunt.transform.position=site+Vector3.up*0.15f;
+                }
+            }
             if (patches < 2) throw new System.InvalidOperationException("Insufficient grass cover.");
-            Debug.Log($"Forest meadow baked {patches} tall patches across {groups.Count} cells.");
+            Debug.Log($"Forest meadow baked {patches} tall patches across {groups.Count} cells. " +
+                $"{ambushBeds} large ambush beds and {patches-ambushBeds} crouching pockets.");
         }
 
         // One shared tuft instead of storing tens of thousands of duplicated blade meshes.
@@ -116,19 +170,29 @@ namespace ClawCanopy.EditorTools
             const string path = "Assets/Art/Vegetation/MeadowFan.asset";
             var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (!mesh) { mesh = new Mesh { name = "Meadow tuft" }; AssetDatabase.CreateAsset(mesh,path); }
-            var v = new Vector3[72];
-            var indices = new int[v.Length];
-            for (int i = 0; i < v.Length; i += 3)
+            // Bend blades outward at the joint. Root shading and warmer tips keep
+            // tall tufts from reading as identical spikes under the flashlight.
+            var v = new Vector3[18*5];
+            var uv = new Vector2[v.Length];
+            var indices = new List<int>(18*9);
+            for (int blade=0;blade<18;blade++)
             {
-                float a = (i/3) * 2.4f;
-                var radial = new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
-                var foot = radial * (0.06f + (i%7)*0.065f);
-                var width = new Vector3(-radial.z,0,radial.x) * (0.045f + (i%5)*0.009f);
-                v[i] = foot - width; v[i+1] = foot + width;
-                v[i+2] = foot + radial * 0.18f + Vector3.up * (0.65f + (i%8)*0.05f);
-                indices[i]=i; indices[i+1]=i+1; indices[i+2]=i+2;
+                int i=blade*5;
+                float a=blade*2.4f;
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                var foot=radial*(0.045f+(blade%7)*0.071f);
+                var width=Vector3.Cross(Vector3.up,radial)*(0.034f+(blade%5)*0.009f);
+                float h=0.56f+((blade*5)%9)*0.055f;
+                var joint=foot+Vector3.up*(h*0.63f)+radial*0.077f;
+                v[i]=foot-width; v[i+1]=foot+width;
+                v[i+2]=joint-width*0.68f; v[i+3]=joint+width*0.68f;
+                v[i+4]=foot+radial*(0.18f+0.34f*(1-h))+Vector3.up*h;
+                uv[i]=uv[i+1]=Vector2.zero;
+                uv[i+2]=uv[i+3]=new Vector2(0.55f,0);
+                uv[i+4]=new Vector2(0.77f+0.07f*(blade%4),0);
+                indices.AddRange(new[]{i,i+2,i+1,i+1,i+2,i+3,i+2,i+4,i+3});
             }
-            mesh.Clear(); mesh.vertices=v; mesh.triangles=indices;
+            mesh.Clear(); mesh.vertices=v; mesh.uv=uv; mesh.SetTriangles(indices,0);
             mesh.RecalculateNormals(); mesh.RecalculateBounds(); EditorUtility.SetDirty(mesh);
             return mesh;
         }

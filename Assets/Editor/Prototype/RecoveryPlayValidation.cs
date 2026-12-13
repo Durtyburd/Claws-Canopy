@@ -68,6 +68,25 @@ namespace ClawCanopy.EditorTools
             if (!player.IsAtBase) { Finish("Player spawned outside base"); yield break; }
             string perceptionFailure = CheckSightAndMemory(player);
             if (perceptionFailure != null) { Finish(perceptionFailure); yield break; }
+            // Default red, off and white must have distinct stealth and energy costs.
+            float redVisibility = player.Visibility;
+            player.StageLampKey(false);
+            yield return new WaitForSeconds(0.18f);
+            float savedCharge = player.FlashlightCharge;
+            float darkVisibility = player.Visibility;
+            player.StageLampKey(true);
+            yield return new WaitForSeconds(0.45f);
+            if (player.BeamActive || player.FlashlightCharge != savedCharge || darkVisibility >= redVisibility)
+            { Finish("Off lamp consumed charge or lens change enabled light"); yield break; }
+            player.StageLampKey(false);
+            yield return new WaitForSeconds(0.5f);
+            if (!player.BeamActive || player.FlashlightCharge >= savedCharge || player.Visibility<=redVisibility)
+            { Finish("White beam did not resume with higher exposure"); yield break; }
+            player.StageLampKey(true);
+            yield return new WaitForSeconds(0.18f);
+            if (Mathf.Abs(player.Visibility-redVisibility)>0.001f)
+            { Finish("Red lens exposure not restored"); yield break; }
+            Debug.Log("Host flashlight power, charge and red/white exposure passed.");
             manager.BeginOrEndNight(player);
             yield return new WaitForSeconds(0.5f);
             var crewVisual = player.GetComponentInChildren<PrototypeCrewVisual>(true);
@@ -106,6 +125,37 @@ namespace ClawCanopy.EditorTools
             SessionState.SetBool(Key + ".animated", animatedTargets > 0);
             if (SessionState.GetBool(Key + ".forest", false))
             {
+                // Check a real crouching pocket and a naturally sheltered northern
+                // raptor. Only the observer is repositioned for these two probes.
+                var control = player.GetComponent<CharacterController>();
+                var home = player.transform.position;
+                void Observer(Vector3 at, bool crouch)
+                {
+                    control.enabled = false;
+                    player.transform.position = at;
+                    control.enabled = true;
+                    player.StageCoverPose(crouch);
+                }
+                player.SetFixtureMovement(true);
+                var pocket = System.Array.Find(UnityEngine.Object.FindObjectsByType<PrototypeGrass>(FindObjectsSortMode.None),
+                    g => g.name.StartsWith("Tall grass ") && g.GetComponent<BoxCollider>().size.x<4);
+                if (!pocket) { Finish("No crouching pocket"); yield break; }
+                Observer(pocket.transform.position + Vector3.up*0.18f,true);
+                yield return new WaitForSeconds(0.48f);
+                if (player.Visibility>0.15f) { Finish("Crouching pocket did not conceal host: "+player.Visibility); yield break; }
+                var hidden = System.Array.Find(UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None),
+                    t => !t.IsDead && !t.GetComponent<PrototypeCarcass>().IsLarge && t.WaitingInCover);
+                if (!hidden) { Finish("No raptor in ambush bed"); yield break; }
+                var origin = hidden.transform.position;
+                Observer(origin + Vector3.forward*8+Vector3.up*0.3f,false);
+                yield return new WaitForSeconds(1.1f);
+                float stalk=hidden.transform.position.z-origin.z;
+                if (!hidden.WaitingInCover || stalk<0.1f || stalk>1f)
+                { Finish("Raptor stalk failed at "+origin+" advance "+stalk+" host "+player.transform.position); yield break; }
+                Debug.Log("Crouch and ambush verified, raptor advanced "+stalk+" m.");
+                Observer(home,false);
+                player.SetFixtureMovement(false);
+                yield return new WaitForSeconds(0.3f);
                 string routeFailure = null;
                 yield return ForestRouteValidation.Verify(truck, error => routeFailure = error);
                 if (routeFailure != null) { Finish(routeFailure); yield break; }

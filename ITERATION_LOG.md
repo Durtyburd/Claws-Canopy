@@ -81,3 +81,8 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked — placing plants from the actual road contact kept both worn tracks visible.
 - Failed — one clearance rule for every plant left bare rings around timber.
 - Adjustment — reserve the wide setback for tall cover and keep leaf clusters on level soil.
+
+## Northern ridge, 2026-12-13
+- Worked — steering the actual truck over the crest verified more than checking road samples alone.
+- Failed — straight road bounds leave broad gaps when used to scatter trees on a bend.
+- Adjustment — position framing trunks relative to the same curve used by the surface and tyre tracks.

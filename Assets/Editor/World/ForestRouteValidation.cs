@@ -35,13 +35,21 @@ namespace ClawCanopy.EditorTools
             for (int segment = 1; segment < Loop.Length; segment++)
             {
                 Vector3 start = Loop[segment - 1], end = Loop[segment];
-                Vector3 direction = (end - start).normalized;
-                Quaternion rotation = Quaternion.LookRotation(direction);
-                int steps = Mathf.CeilToInt(Vector3.Distance(start, end) / 3f);
+                Vector3 Route(float t)
+                {
+                    Vector3 raw = Vector3.Lerp(start,end,t);
+                    if (segment==2) return ForestRidgeRoad.Centre(ForestRidgeRoad.Ridge,raw.x);
+                    if (segment==1 || segment==3)
+                        return ForestRidgeRoad.Centre(segment==1 ? ForestRidgeRoad.West : ForestRidgeRoad.East,raw.z);
+                    return raw;
+                }
+                int steps = Mathf.CeilToInt(Vector3.Distance(start, end));
                 for (int sample = 0; sample <= steps; sample++)
                 {
-                    Vector3 point = Vector3.Lerp(start, end, sample / (float)steps);
-                    foreach (Collider obstacle in Physics.OverlapBox(point + Vector3.up * 1.9f,
+                    Vector3 point = Route(sample/(float)steps);
+                    Vector3 direction = (Route((sample+1f)/steps)-Route((sample-1f)/steps)).normalized;
+                    Quaternion rotation = Quaternion.LookRotation(direction);
+                    foreach (Collider obstacle in Physics.OverlapBox(point + Vector3.up * 2.05f,
                         new Vector3(1.8f, 1.65f, 3.4f), rotation, ~0, QueryTriggerInteraction.Ignore))
                     {
                         if (obstacle.attachedRigidbody != null || obstacle.GetComponentInParent<PrototypePlayer>() != null) continue;
@@ -50,7 +58,8 @@ namespace ClawCanopy.EditorTools
                     foreach (float offset in new[] { -1.5f, 0f, 1.5f })
                     {
                         Vector3 origin = point + Vector3.Cross(Vector3.up, direction) * offset + Vector3.up * 0.8f;
-                        if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1f, ~0, QueryTriggerInteraction.Ignore))
+                        if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1f, ~0, QueryTriggerInteraction.Ignore) ||
+                            !hit.collider.name.StartsWith("Dirt route") || Mathf.Abs(hit.point.y-point.y)>0.28f)
                         { complete("Missing road support at " + point); yield break; }
                     }
                 }
@@ -77,6 +86,47 @@ namespace ClawCanopy.EditorTools
                 if (truck.Body.position.z < 85)
                 { complete("Truck failed to cross bridge at x=" + bridgeX); yield break; }
             }
+            // Drive the actual empty truck uphill and downhill with a short look-ahead.
+            truck.Body.position = new Vector3(5,0.5f,140);
+            truck.Body.rotation = Quaternion.Euler(0,90,0);
+            truck.Body.linearVelocity = Vector3.zero; truck.Body.angularVelocity = Vector3.zero;
+            yield return new WaitForSeconds(0.4f);
+            truck.SetDriven(true);
+            float crest = 0, ridgeDeadline = Time.time + 21;
+            while (truck.Body.position.x < 59 && Time.time < ridgeDeadline)
+            {
+                var here = truck.Body.position;
+                var aim = ForestRidgeRoad.Centre(ForestRidgeRoad.Ridge,here.x+5f);
+                var forward = Vector3.ProjectOnPlane(truck.transform.forward,Vector3.up);
+                var angle = Vector3.SignedAngle(forward,Vector3.ProjectOnPlane(aim-here,Vector3.up),Vector3.up);
+                float steer = Mathf.Clamp(angle*0.067f-truck.Body.angularVelocity.y*1.6f,-1,1);
+                float throttle = Mathf.Clamp01((5.6f-truck.SpeedMetresPerSecond)*0.7f);
+                truck.SetDriverInput(throttle,steer,truck.SpeedMetresPerSecond>6.4f);
+                crest = Mathf.Max(crest,here.y);
+                if (Mathf.Abs(here.z-ForestRidgeRoad.Centre(ForestRidgeRoad.Ridge,here.x).z)>3.2f)
+                { truck.SetDriven(false); complete("Truck left ridge at "+here); yield break; }
+                yield return new WaitForFixedUpdate();
+            }
+            truck.SetDriven(false);
+            if (crest<3 || truck.Body.position.x<59 || truck.Body.position.y>0.8f)
+            { complete("Ridge drive incomplete at "+truck.Body.position+" peak "+crest); yield break; }
+            Debug.Log("Unloaded ridge drive reached "+crest+" m and returned to junction.");
+            // Compare real brush contact with the firm ridge. Hunt actors are
+            // temporarily isolated by Verify, so the soil probe can use this clearing.
+            truck.Body.position=new Vector3(-66.5f,0.45f,111);
+            truck.Body.rotation=Quaternion.identity;
+            truck.Body.linearVelocity=Vector3.zero; truck.Body.angularVelocity=Vector3.zero;
+            yield return new WaitForSeconds(0.45f);
+            truck.SetDriven(true);
+            for (int i=0;i<65;i++)
+            {
+                truck.SetDriverInput(1,0,false);
+                yield return new WaitForFixedUpdate();
+            }
+            truck.SetDriven(false);
+            if (truck.BrushResistance<0.9f || truck.SpeedMetresPerSecond>4.5f || truck.Body.position.z<112)
+            { complete("Brush drive failed at "+truck.Body.position+" resistance "+truck.BrushResistance+" speed "+truck.SpeedMetresPerSecond); yield break; }
+            Debug.Log("Forest soil drive reached "+truck.SpeedMetresPerSecond+" m/s.");
             // The west branch must still admit a real unloaded truck between the
             // staggered shoulders. Start aligned, then coast into the pull-off.
             truck.Body.position = new Vector3(-11, 0.45f, 38);

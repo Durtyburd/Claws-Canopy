@@ -15,7 +15,11 @@ namespace ClawCanopy.Prototype
         private void OnTriggerEnter(Collider other) { other.GetComponent<PrototypePlayer>()?.EnterGrass(); }
         private void OnTriggerExit(Collider other) { other.GetComponent<PrototypePlayer>()?.ExitGrass(); }
 
-        public static bool CanAmbush(PrototypeCarcass animal)
+        public static bool CanAmbush(PrototypeCarcass animal) => FindAmbushPatch(animal) != null;
+
+        /// <summary>Resolve the actual shelter once per perception tick. A stalk must fit
+        /// inside this patch, even if an adjacent volume would accept the next step.</summary>
+        public static PrototypeGrass FindAmbushPatch(PrototypeCarcass animal)
         {
             foreach (var patch in Patches)
             {
@@ -24,9 +28,15 @@ namespace ClawCanopy.Prototype
                 var position = animal.transform.position;
                 if (!bounds.Contains(new Vector3(position.x,bounds.center.y,position.z))) continue;
                 if (Fits(bounds, position, animal.transform.forward, animal.FittedDimensionsMetres, animal.SpeciesKey))
-                    return true;
+                    return patch;
             }
-            return false;
+            return null;
+        }
+
+        public bool ContainsPose(PrototypeCarcass animal, Vector3 feet, Vector3 forward)
+        {
+            return isActiveAndEnabled && _volume.enabled &&
+                Fits(_volume.bounds, feet, forward, animal.FittedDimensionsMetres, animal.SpeciesKey);
         }
 
         public static bool Fits(Bounds patch, Vector3 feet, Vector3 forward, Vector3 size, string species)

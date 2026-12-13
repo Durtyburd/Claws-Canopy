@@ -19,6 +19,15 @@ namespace ClawCanopy.Prototype
         [SyncVar] private float stamina = 100;
         [SyncVar] private float charge = 100;
         [SyncVar] private bool whiteLight;
+        [SyncVar] private bool lightPowered = true;
+        // Transmit the requested focus only. Each client eases its own rendered beam.
+        [SyncVar] private byte beamSetting = 128;
+        private float _focus = 0.5f;
+        private float _localFocus = 0.5f;
+        private float _focusVelocity;
+        private byte _sentFocus = 128;
+        public bool BeamActive => lightPowered && charge > 0 && IsAlive;
+        public float FlashlightCharge => charge;
         [SyncVar] private bool low;
         [SyncVar] private int grassZones;
         [SyncVar] private uint truckId;
@@ -40,7 +49,7 @@ namespace ClawCanopy.Prototype
         public bool IsAlive => health > 0;
         public bool IsAtBase => Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
         public float EyeHeight => low ? 0.65f : 1.65f;
-        public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (whiteLight && charge > 0 ? 1.5f : 1);
+        public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (!BeamActive ? 0.52f : whiteLight ? 1.5f : 0.82f);
         public void EnterGrass() { if (isServer) grassZones++; }
         public void ExitGrass() { if (isServer) grassZones = Mathf.Max(0, grassZones - 1); }
         private PrototypeSessionManager Session => _session != null ? _session : (_session = FindAnyObjectByType<PrototypeSessionManager>());
@@ -111,29 +120,50 @@ namespace ClawCanopy.Prototype
             if (kb.eKey.wasPressedThisFrame) CmdAction(0);
             if (kb.tKey.wasPressedThisFrame) CmdAction(1);
             if (kb.gKey.wasPressedThisFrame) CmdAction(2);
-            if (kb.fKey.wasPressedThisFrame) CmdAction(3);
+            if (kb.fKey.wasPressedThisFrame) CmdLamp(false);
+            if (mouse.middleButton.wasPressedThisFrame) CmdLamp(true);
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0 && IsAlive)
+            {
+                // Input System can supply normalized wheel ticks or native Windows deltas.
+                float ticks = Mathf.Abs(scroll)>10f ? scroll/120f : scroll;
+                RequestFocus(Mathf.Clamp01(_localFocus+ticks*0.1f));
+            }
             if (kb.nKey.wasPressedThisFrame) CmdAction(4);
             if (kb.jKey.wasPressedThisFrame) CmdAction(5);
             if (mouse.leftButton.wasPressedThisFrame) CmdAction(6);
             if (kb.bKey.wasPressedThisFrame) CmdAction(7);
         }
 
+        private void RequestFocus(float amount)
+        {
+            _localFocus = amount;
+            byte setting = (byte)Mathf.RoundToInt(amount*255);
+            if (_sentFocus == setting) return;
+            _sentFocus = setting;
+            CmdFocus(setting);
+        }
+
+        [Command]
+        private void CmdFocus(byte setting)
+        {
+            if (IsAlive) beamSetting = setting;
+        }
+
         private void LateUpdate()
         {
+            float target = isLocalPlayer ? _localFocus : beamSetting/255f;
+            _focus = Mathf.SmoothDamp(_focus,target,ref _focusVelocity,0.13f);
             if (_remoteLight != null)
             {
-                _remoteLight.enabled = !isLocalPlayer && charge > 0 && IsAlive;
+                ApplyBeam(_remoteLight,!isLocalPlayer);
                 _remoteLight.transform.position = transform.position + Vector3.up * EyeHeight;
                 _remoteLight.transform.rotation = Quaternion.Euler(viewPitch, transform.eulerAngles.y, 0);
-                _remoteLight.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
-                _remoteLight.intensity = whiteLight ? 85 : 12;
             }
             if (!isLocalPlayer || _camera == null) return;
             _camera.transform.position = transform.position + Vector3.up * EyeHeight;
             _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
-            _light.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
-            _light.intensity = whiteLight ? 85 : 12;
-            _light.enabled = charge > 0 && IsAlive;
+            ApplyBeam(_light,true);
         }
 
         [Command]
@@ -168,7 +198,7 @@ namespace ClawCanopy.Prototype
             if (!isServer) return;
             bool fresh = Time.time - _lastInput < 0.3f;
             if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
-            charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
+            if (BeamActive) charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
             if (_truck != null)
             {
                 CancelDragging("Entered vehicle");
@@ -221,12 +251,35 @@ namespace ClawCanopy.Prototype
             return true;
         }
 
+        // Power and colour are independent. A colour change never discharges or
+        // powers the lamp, and a dark player retains the last selected lens.
+        [Command]
+        private void CmdLamp(bool changeLens)
+        {
+            if (!IsAlive) return;
+            if (changeLens) whiteLight = !whiteLight;
+            else lightPowered = !lightPowered;
+        }
+
+        private void ApplyBeam(Light beam, bool visible)
+        {
+            beam.enabled = visible && BeamActive;
+            if (!beam.enabled) return;
+            beam.color = whiteLight ? new Color(1,0.96f,0.87f) : new Color(1,0.045f,0.018f);
+            // Tightening the cone concentrates its light, preserving the red lens's
+            // shorter reach. Set the inner angle last so it never exceeds the cone.
+            float concentration = _focus*_focus;
+            beam.range = whiteLight ? Mathf.Lerp(15,53,_focus) : Mathf.Lerp(7,23,_focus);
+            beam.intensity = whiteLight ? Mathf.Lerp(46,322,concentration) : Mathf.Lerp(10,62,concentration);
+            beam.spotAngle = Mathf.Lerp(85,19,_focus);
+            beam.innerSpotAngle = beam.spotAngle * Mathf.Lerp(0.54f,0.34f,_focus);
+        }
+
         [Command]
         private void CmdAction(int action)
         {
             if (!IsAlive || Time.time < _actionTime) return;
             _actionTime = Time.time + 0.12f;
-            if (action == 3) { whiteLight = !whiteLight; return; }
             if (action == 4) { if (IsAtBase) Session.BeginOrEndNight(this); return; }
             if (action == 5 && IsAtBase)
             {
@@ -335,10 +388,11 @@ namespace ClawCanopy.Prototype
             GUI.color = Color.white;
             GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
             var run = Session != null ? Session.Run : null;
-            GUILayout.BeginArea(new Rect(16, 16, 560, 280), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(16, 16, 580, 314), GUI.skin.box);
             GUILayout.Label("CLAW & CANOPY — RECOVERY PROTOTYPE");
             if (run != null) GUILayout.Label($"Day {run.Day} | Quota ${run.QuotaCredit}/${run.QuotaTarget} | Cash ${run.Cash} | {run.SecondsRemaining:0}s");
-            GUILayout.Label($"HP {health:0} | Stamina {stamina:0} | Light {charge:0}% ({(whiteLight ? "white" : "red")})");
+            GUILayout.Label($"HP {health:0} | Stamina {stamina:0} | Light {charge:0}% ({(!lightPowered ? "off" : charge <= 0 ? "empty" : whiteLight ? "white" : "red")})");
+            GUILayout.Label($"Middle click: red/white  |  Wheel: wide to focused  {_focus*100:0}%");
             DrawVisibilityMeter();
             GUILayout.Label("WASD move/drive | Shift sprint | Hold C crouch | F light");
             GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");

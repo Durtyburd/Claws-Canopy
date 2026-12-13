@@ -7,6 +7,8 @@
 - Use grass on turf and dirt in wheel tracks. Grade puddles into the road with matching collision.
 - The first landmark leaving camp is a giant split redwood beside an overgrown logging trail.
 - Give players a reliable main haul route, tighter branches that reward careful driving, and areas accessible only on foot. A crew must be able to drag a carcass slowly from a walk-in hunting area to a parked truck.
+- Use F for flashlight power. Middle-click changes lens. Scrolling up focuses the beam for distance and down widens it for nearby areas. Off saves charge.
+- Keep roads navigable and discourage off-road shortcuts through dense understory and higher rolling resistance.
 - With the flashlight off, players can follow the road and distinguish silhouettes. Finding movement in cover should take light.
 - Source only free external game assets that permit commercial use without credit. Keep source and license evidence internally.
 

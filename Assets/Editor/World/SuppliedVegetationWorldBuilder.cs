@@ -69,6 +69,8 @@ namespace ClawCanopy.EditorTools
 
             ModelPrefabSet redwoods = BuildNormalizedPrefab(scene,
                 "redwood", "ApprovedRedwood.prefab", new[] { 0.35f, 0.15f, 0.03f });
+            ModelPrefabSet secondary = BuildNormalizedPrefab(scene,
+                "redwood2", "ApprovedRedwood2.prefab", new[] { 0.35f, 0.15f, 0.03f });
             ModelPrefabSet ferns = BuildNormalizedPrefab(scene,
                 "fern", "ApprovedFern.prefab", new[] { 0.12f, 0.03f, 0.008f });
 
@@ -96,13 +98,14 @@ namespace ClawCanopy.EditorTools
             var root = new GameObject(NewRootName);
             SceneManager.MoveGameObjectToScene(root, scene);
             BuildPerimeterGroundSupport(root.transform, terrain);
-            int mainTrees = BuildMainTrees(root.transform, redwoods.prefab, sourceTreeSites, terrain, routes);
+            int mainTrees = BuildMainTrees(root.transform, redwoods.prefab, secondary.prefab, sourceTreeSites, terrain, routes);
+            FrameRidge(root.transform,redwoods.prefab,secondary.prefab,terrain);
             BuildSplitRedwood(root.transform, redwoods.prefab, terrain);
             DressTimberHide(scene, root.transform);
             DressRiverBend(scene, root.transform, terrain, redwoods.prefab, ferns.prefab);
             var distant = new GameObject("Distant redwoods");
             distant.transform.SetParent(root.transform, false);
-            int perimeterTrees = BuildPerimeterTrees(distant.transform, redwoods.prefab, terrain);
+            int perimeterTrees = BuildPerimeterTrees(distant.transform, redwoods.prefab, secondary.prefab, terrain);
             int restoredRockCover = BuildRockCover(root.transform, terrain, routes);
             int trailFrameTrees = BuildTrailFrameTrees(root.transform, redwoods.prefab, sourceTreeSites, terrain, routes);
             int heroFerns = BuildHeroFerns(root.transform, ferns.prefab, terrain, routes);
@@ -130,7 +133,7 @@ namespace ClawCanopy.EditorTools
                 if (lod != null) sources.Add(lod);
             }
 
-            var prefabRoot = new GameObject(modelBase == "redwood" ? "Approved Redwood LOD Prefab" : "Approved Fern LOD Prefab");
+            var prefabRoot = new GameObject(modelBase == "fern" ? "Approved Fern LOD Prefab" : "Approved "+modelBase+" LOD Prefab");
             SceneManager.MoveGameObjectToScene(prefabRoot, scene);
             try
             {
@@ -242,7 +245,7 @@ namespace ClawCanopy.EditorTools
                 copy.SetFloat("_Smoothness", 0);
                 copy.SetFloat("_Cull", 0);
                 copy.EnableKeyword("_EMISSION");
-                copy.SetColor("_EmissionColor", new Color(0.05f, 0.075f, 0.105f));
+                copy.SetColor("_EmissionColor", new Color(0.008f, 0.013f, 0.021f));
                 copy.enableInstancing = true;
                 if (saved == null)
                 {
@@ -261,7 +264,57 @@ namespace ClawCanopy.EditorTools
             return result;
         }
 
-        private static int BuildMainTrees(Transform parent, GameObject prefab, List<Vector2> sites,
+        // The bounding boxes for curved routes deliberately reserve extra space.
+        // Set individual trunks back from the actual centreline to frame each turn.
+        private static void FrameRidge(Transform root, GameObject prefab, GameObject secondary, Collider[] terrain)
+        {
+            var rng = new System.Random(715);
+            void Place(string road,float distance,float offset)
+            {
+                var centre = ForestRidgeRoad.Centre(road,distance);
+                var p = centre + (road == ForestRidgeRoad.Ridge ? Vector3.forward : Vector3.right)*offset;
+                if (!TryGround(terrain,p.x,p.z,out var soil)) return;
+                foreach (var existing in root.GetComponentsInChildren<CapsuleCollider>())
+                    if (Vector3.Distance(existing.transform.position,soil)<8.5f) return;
+                float span=Range(rng,17.5f,21.5f);
+                bool variant = UseSecondTree(p);
+                if (variant) span *= 1.09f;
+                var tree = InstantiateVegetation(root,variant ? secondary : prefab,soil-Vector3.up*0.55f,
+                    new Vector3(span,Range(rng,77,91.44f),span),Range(rng,0,360),true);
+                tree.name="Ridge redwood "+distance;
+                var trunk=tree.AddComponent<CapsuleCollider>();
+                FitTrunk(trunk,variant);
+            }
+            foreach (float x in new[]{13f,29,45,80,96,111}) Place(ForestRidgeRoad.Ridge,x,10.7f);
+            foreach (float x in new[]{18f,36,51,84,103}) Place(ForestRidgeRoad.Ridge,x,-10.5f);
+            foreach (float z in new[]{93f,111,126})
+            {
+                Place(ForestRidgeRoad.East,z,-10.8f);
+                Place(ForestRidgeRoad.West,z,11);
+            }
+            Place(ForestRidgeRoad.East,102,10.6f);
+            Place(ForestRidgeRoad.East,120,11.5f);
+            Place(ForestRidgeRoad.West,97,-11);
+        }
+
+        // A stable spatial mix keeps the original landmark and does not disturb
+        // the seeded placement sequence. LOD0 breast-height sections are 0.34 and
+        // 0.31 units wide. Compensate for the second model's narrower, offset trunk.
+        private static bool UseSecondTree(Vector3 p)
+        {
+            float hash=Mathf.Sin(p.x*3.71f+p.z*1.37f)*1425.3f;
+            return hash-Mathf.Floor(hash)<0.40f;
+        }
+
+        private static void FitTrunk(CapsuleCollider trunk, bool variant)
+        {
+            trunk.direction=1;
+            trunk.radius=variant ? 0.153f : 0.167f;
+            trunk.height=1;
+            trunk.center=new Vector3(variant ? 0.017f : 0,0.5f,0);
+        }
+
+        private static int BuildMainTrees(Transform parent, GameObject prefab, GameObject secondary, List<Vector2> sites,
             Collider[] terrain, List<RouteBounds> routes)
         {
             var random = new System.Random(Seed + 1);
@@ -274,15 +327,12 @@ namespace ClawCanopy.EditorTools
                 if (!TryGround(terrain, x, z, out Vector3 ground)) continue;
                 float height = Range(random, 76.2f, 91.44f);
                 float width = Range(random, 17f, 23f) / height;
-                GameObject tree = InstantiateVegetation(parent, prefab, ground,
+                bool variant = UseSecondTree(ground);
+                if (variant) width *= 1.09f;
+                GameObject tree = InstantiateVegetation(parent, variant ? secondary : prefab, ground,
                     new Vector3(height * width, height, height * width), Range(random, 0f, 360f), true);
                 tree.name = "Approved playable redwood " + (++count).ToString("000");
-                var trunk = tree.AddComponent<CapsuleCollider>();
-                trunk.direction = 1;
-                // LOD0 section at 1.4 m is 0.34–0.35 of horizontal scale. Use the inner bark for contact.
-                trunk.radius = 0.167f;
-                trunk.height = 1f;
-                trunk.center = new Vector3(0f, 0.5f, 0f);
+                FitTrunk(tree.AddComponent<CapsuleCollider>(),variant);
             }
             return count;
         }
@@ -420,7 +470,7 @@ namespace ClawCanopy.EditorTools
             return count;
         }
 
-        private static int BuildPerimeterTrees(Transform parent, GameObject prefab, Collider[] terrain)
+        private static int BuildPerimeterTrees(Transform parent, GameObject prefab, GameObject secondary, Collider[] terrain)
         {
             var random = new System.Random(Seed + 2);
             List<Vector2> sites = MakePerimeterTreeSites(random);
@@ -430,7 +480,9 @@ namespace ClawCanopy.EditorTools
                 float y = PerimeterGroundHeight(terrain, site.x, site.y);
                 float height = Range(random, 76.2f, 91.44f);
                 float width = Range(random, 17f, 23f) / height;
-                GameObject tree = InstantiateVegetation(parent, prefab, new Vector3(site.x, y, site.y),
+                bool variant = UseSecondTree(new Vector3(site.x,y,site.y));
+                if (variant) width *= 1.09f;
+                GameObject tree = InstantiateVegetation(parent, variant ? secondary : prefab, new Vector3(site.x, y, site.y),
                     new Vector3(height * width, height, height * width), Range(random, 0f, 360f), false);
                 tree.name = "Approved distant redwood " + (++count).ToString("000");
             }

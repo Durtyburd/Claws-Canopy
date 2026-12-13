@@ -109,12 +109,12 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
  flag='-cs-environment-check' if environment else '-cs-assets-check' if all_assets else '-cs-model-check'
  proc=subprocess.Popen([str(exe),'-csdev',flag],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
  try:
-  try:code=proc.wait(timeout=60)
+  try:code=proc.wait(timeout=110 if environment else 60)
   except subprocess.TimeoutExpired as e:
    proc.terminate()
    try:proc.wait(timeout=5)
    except subprocess.TimeoutExpired:proc.kill();proc.wait()
-   raise TimeoutError('Packaged model check timed out after 60s') from e
+   raise TimeoutError('Packaged capture timed out') from e
  finally:
   if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
   log.close()
@@ -128,7 +128,7 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
   captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
   captures += [(f'environment-split-{mode}.png',f'standalone-environment-split-{mode}') for mode in ('dark','lit')]
   captures += [(f'environment-west-{view}.png',f'standalone-environment-west-{view}') for view in ('road','gate')]
-  captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud')]
+  captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud','ridge-rise','ridge-fall','east-bend','ridge-overview','ambush','beam-off','beam-red','beam-white','ridge-neutral','focus-wide','focus-medium','focus-narrow')]
  elif all_assets:
   captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
   captures += [('forest-base.png','standalone-forest-base')]

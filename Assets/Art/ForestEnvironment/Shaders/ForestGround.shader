@@ -61,7 +61,7 @@ Shader "ClawCanopy/ForestGround"
             return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
         }
 
-        half3 ForestAlbedo(float3 positionWS, float cameraDistance)
+        half3 ForestAlbedo(float3 positionWS, float cameraDistance, half2 alignment)
         {
             float2 xz = positionWS.xz;
             float broad = ValueNoise(xz * 0.045 + 7.1);
@@ -75,11 +75,13 @@ Shader "ClawCanopy/ForestGround"
             grass *= 0.90 + 0.18 * variation;
             // Read blade and leaf detail close up, retaining broad patches at distance.
             half3 turf = SAMPLE_TEXTURE2D(_GrassTex, sampler_GrassTex, xz / 2.35).rgb;
-            grass *= lerp(half3(1,1,1), clamp(turf * 2.5h + 0.26h, 0.46h, 1.65h), saturate(_TextureInfluence * 2.6h));
+            // Preserve leaf litter and soil colour near the camera. Mipmaps soften distant detail.
+            grass = lerp(grass, turf * half3(0.58h,0.84h,0.42h), saturate(_TextureInfluence * 1.88h));
 
             // Paint stays inside the existing physical corridor; broad yards retain their footprint.
             float along = lerp(xz.y, xz.x, saturate(_RoadAxis.w));
             float across = lerp(xz.x - _RoadAxis.x, xz.y - _RoadAxis.y, saturate(_RoadAxis.w));
+            if (alignment.y < -1.5h && _SurfaceKind > 0.5) across = alignment.x;
             float halfWidth = max(_RoadAxis.z, 1.0);
             float isTrail = 1.0 - step(12.01, halfWidth);
             // Global along-coordinate keeps the bend continuous between separately painted segments.
@@ -192,12 +194,12 @@ Shader "ClawCanopy/ForestGround"
 
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = ForestAlbedo(input.positionWS,
-                    distance(GetCameraPositionWS(), input.positionWS));
+                    distance(GetCameraPositionWS(), input.positionWS), input.basin);
                 surfaceData.metallic = 0.0h;
                 surfaceData.specular = 0.0h;
                 // UV1 stores dampness and a water flag only on baked basin geometry.
                 // Meshes without UV1 may feed their regular UVs into this channel.
-                half graded = step(0.5h, _SurfaceKind);
+                half graded = step(0.5h, _SurfaceKind) * step(-1.5h, input.basin.y);
                 half wet = graded * saturate(input.basin.x);
                 half pool = graded * step(0.5h, input.basin.y);
                 surfaceData.albedo *= 1.0h - wet * 0.57h;
@@ -213,7 +215,7 @@ Shader "ClawCanopy/ForestGround"
                 }
                 surfaceData.normalTS = half3(0.0h, 0.0h, 1.0h);
                 half sky = pow(1.0h - saturate(dot(normalWS,viewDirectionWS)), 4.0h);
-                surfaceData.emission = half3(0.016h,0.025h,0.035h) * pool * sky;
+                surfaceData.emission = half3(0.001h,0.002h,0.004h) * pool * sky;
                 surfaceData.occlusion = 1.0h;
                 surfaceData.alpha = 1.0h;
                 surfaceData.clearCoatMask = 0.0h;

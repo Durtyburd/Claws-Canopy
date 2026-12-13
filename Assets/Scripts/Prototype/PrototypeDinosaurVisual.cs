@@ -19,6 +19,9 @@ namespace ClawCanopy.Prototype
         [SerializeField, Tooltip("Animator on the cosmetic dinosaur child. Root motion is disabled at runtime.")]
         private Animator serializedAnimatorRef;
 
+        [SerializeField, Range(0, 15), Tooltip("Maximum tail lag in degrees. Head lag is capped at 55% of this. Zero disables both.")]
+        private float turnLagDegrees = 8;
+
         private PrototypeHuntTarget _target;
         private Animator _animator;
         private Vector3 _lastPosition;
@@ -30,9 +33,32 @@ namespace ClawCanopy.Prototype
         private string _deathState;
         private PrototypeCreatureRagdoll _ragdoll;
 
+        private WildlifeMealPose _mealPose;
+        private WildlifeTurnPose _turnPose;
+
+        private void Update() => RestoreLivePose();
+
+        private void RestoreLivePose()
+        {
+            if (!_target || _target.IsDead) return;
+            _turnPose?.Restore();
+            _mealPose?.Restore();
+        }
+
+        private void OnDisable()
+        {
+            RestoreLivePose();
+            _turnPose?.Reset(transform.eulerAngles.y);
+        }
+
         private void Awake()
         {
             CacheReferences();
+            if (_animator)
+            {
+                _mealPose = new WildlifeMealPose(_animator, transform);
+                _turnPose = new WildlifeTurnPose(_animator, transform.eulerAngles.y);
+            }
             _ragdoll = GetComponent<PrototypeCreatureRagdoll>();
             if (_animator != null) _animator.applyRootMotion = false;
             _lastPosition = transform.position;
@@ -61,6 +87,8 @@ namespace ClawCanopy.Prototype
 
             if (_target.IsDead)
             {
+                // Physics inherits the last pose. Never restore a dynamic bone.
+                _turnPose?.Reset(transform.eulerAngles.y);
                 if (_ragdoll != null) { _ragdoll.Activate(); return; }
                 if (!_deathPlayed) PlayDeath();
                 else if (_animator.enabled && !_animator.IsInTransition(0) &&
@@ -88,6 +116,9 @@ namespace ClawCanopy.Prototype
             SetBool("isWalking", _hasWalking, walking);
             SetBool("isIdling", _hasIdling, !moving && !attacking);
             SetBool("isAttacking", _hasAttacking, attacking);
+            _mealPose?.Sample(attacking || moving ? Wildlife.Activity.Rest : _target.Meal, Time.deltaTime);
+            _turnPose?.Sample(transform.eulerAngles.y, Time.deltaTime, turnLagDegrees,
+                attacking || delta.sqrMagnitude > 100 || _mealPose.IsBlending);
         }
 
         private void PlayDeath()

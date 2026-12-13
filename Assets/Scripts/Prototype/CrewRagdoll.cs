@@ -27,6 +27,8 @@ namespace ClawCanopy.Prototype
             ("Right_LowerLeg", "Right_Foot", 9, .075f, 5, 48)
         };
 
+        private static readonly int[] FlexionIndices = { 4, 6, 8, 10 };
+
         private sealed class Segment
         {
             internal Transform Bone, End;
@@ -98,16 +100,26 @@ namespace ClawCanopy.Prototype
             _updateOffscreen = new bool[_skins.Length];
         }
 
+        private static GameObject CreateProxy(string name, Transform parent)
+        {
+#if UNITY_EDITOR
+            // Construct preview objects directly under the preview owner. Creating a loose
+            // object first can mark the developer's open scene as modified.
+            if (!Application.isPlaying) return RigMotionAudit.CreateEmpty(name, parent);
+#endif
+            var proxy = new GameObject(name);
+            proxy.transform.SetParent(parent, false);
+            return proxy;
+        }
+
         private void BuildProxies()
         {
-            _root = new GameObject("Crew death physics");
-            _root.transform.SetParent(_owner.transform, false);
+            _root = CreateProxy("Crew death physics", _owner.transform);
             for (int i = 0; i < Layout.Length; ++i)
             {
                 var part = _parts[i];
                 var link = Layout[i];
-                var proxy = new GameObject(link.bone + " proxy");
-                proxy.transform.SetParent(_root.transform, false);
+                var proxy = CreateProxy(link.bone + " proxy", _root.transform);
                 part.Hull = proxy.AddComponent<CapsuleCollider>();
                 part.Hull.enabled = false;
                 part.Body = proxy.AddComponent<Rigidbody>();
@@ -133,6 +145,40 @@ namespace ClawCanopy.Prototype
                 joint.swing1Limit = new SoftJointLimit { limit = link.swing };
                 joint.swing2Limit = new SoftJointLimit { limit = i == 4 || i == 6 || i == 8 || i == 10 ? 12 : link.swing };
             }
+        }
+
+        // CharacterJoint's first axis supports asymmetric limits. Align that axis to
+        // the limb's current bend plane and subtract existing flexion from its range.
+        // Both arms flex toward the front and both shins fold toward the back.
+        private void SetFlexion(int index)
+        {
+            var part = _parts[index];
+            var joint = part.Joint;
+            var upper = joint.connectedBody.transform.up;
+            var lower = part.Body.transform.up;
+            bool elbow = index == 4 || index == 6;
+            Vector3 expected = _owner.transform.right * (elbow ? -1 : 1);
+            Vector3 axis = Vector3.Cross(upper, lower);
+            if (axis.sqrMagnitude < .0025f)
+                axis = Vector3.ProjectOnPlane(expected, lower);
+            if (axis.sqrMagnitude < .0001f) axis = part.Body.transform.right;
+            axis.Normalize();
+            if (Vector3.Dot(axis, expected) < 0) axis = -axis;
+            float bend = Mathf.Clamp(Vector3.SignedAngle(upper, lower, axis), 0, elbow ? 115 : 105);
+            // CharacterJoint measures parent relative to child. Reverse the anatomical axis
+            // so positive twist permits flexion instead of allowing hyperextension.
+            joint.axis = part.Body.transform.InverseTransformDirection(-axis);
+            joint.swingAxis = Vector3.up;
+            // Keep fast ground contacts from folding the light distal segment through
+            // its stop. Extra solver work is restricted to four links during a fall.
+            part.Body.solverIterations = 24;
+            part.Body.solverVelocityIterations = 8;
+            joint.projectionAngle = 4;
+            joint.projectionDistance = .015f;
+            joint.lowTwistLimit = new SoftJointLimit { limit = -bend };
+            joint.highTwistLimit = new SoftJointLimit { limit = (elbow ? 125 : 115) - bend };
+            joint.swing1Limit = new SoftJointLimit { limit = 6 };
+            joint.swing2Limit = new SoftJointLimit { limit = 5 };
         }
 
         /// <summary>Use the last animated frame as the initial pose, including bent limbs.</summary>
@@ -170,6 +216,7 @@ namespace ClawCanopy.Prototype
             }
             Physics.SyncTransforms();
             // Reconnect after pose placement so the angular rest frames reflect this death.
+            foreach (int index in FlexionIndices) SetFlexion(index);
             var velocity = Vector3.ClampMagnitude(ImpactVelocity, 10f);
             foreach (var part in _parts)
             {
@@ -220,14 +267,16 @@ namespace ClawCanopy.Prototype
             }
             if (!Active) Begin();
             Vector3 eye = _owner.transform.position + Vector3.up * _owner.EyeHeight;
+            // Preview physics has no spawned Mirror identity or local camera.
+            bool localView = Application.isPlaying && _owner.isLocalPlayer;
             bool nearEye = false;
             foreach (var part in _parts)
             {
                 part.Bone.SetPositionAndRotation(part.Body.position, part.Body.rotation * part.BoneOffset);
-                if (_owner.isLocalPlayer && (part.Hull.bounds.ClosestPoint(eye) - eye).sqrMagnitude < .09f)
+                if (localView && (part.Hull.bounds.ClosestPoint(eye) - eye).sqrMagnitude < .09f)
                     nearEye = true;
             }
-            if (_owner.isLocalPlayer)
+            if (localView)
                 foreach (var skin in _skins) skin.enabled = !nearEye;
         }
     }

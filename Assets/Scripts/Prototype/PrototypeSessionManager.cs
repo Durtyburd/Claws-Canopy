@@ -28,7 +28,7 @@ namespace ClawCanopy.Prototype
         private PrototypeRun _subscribedRun;
         private readonly List<GameObject> _spawnedTargets = new List<GameObject>();
         private bool _transitioning;
-        private string _sessionMessage = "Host a solo/co-op session or join a LAN host.";
+        private readonly FieldMenu.Lobby _lobby = new FieldMenu.Lobby();
 
         /// <summary>Scene run state; inactive lookup supports Mirror's initial scene-object setup.</summary>
         public PrototypeRun Run
@@ -342,7 +342,7 @@ namespace ClawCanopy.Prototype
 
         public override void OnClientDisconnect()
         {
-            _sessionMessage = "Disconnected. Host migration and reconnect recovery are not implemented in this prototype.";
+            _lobby.Disconnected();
             base.OnClientDisconnect();
         }
 
@@ -352,27 +352,7 @@ namespace ClawCanopy.Prototype
             if (NetworkServer.active || NetworkClient.isConnected) return;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
-            GUILayout.BeginArea(new Rect(20f, 20f, 430f, 270f), GUI.skin.box);
-            GUILayout.Label("Claw & Canopy — Recovery Prototype");
-            GUILayout.Label(_sessionMessage);
-            if (NetworkClient.active)
-            {
-                GUILayout.Label("Connecting to " + networkAddress + "…");
-                if (GUILayout.Button("Cancel connection")) StopClient();
-            }
-            else
-            {
-                GUILayout.Label("Host address (localhost for two instances on this PC)");
-                networkAddress = GUILayout.TextField(networkAddress, 64);
-                if (GUILayout.Button("Host — solo or up to 4 players")) StartHost();
-                if (GUILayout.Button("Join host"))
-                {
-                    networkAddress = string.IsNullOrWhiteSpace(networkAddress) ? "localhost" : networkAddress.Trim();
-                    StartClient();
-                }
-                GUILayout.Label("LAN/localhost only. No Steam matchmaking, saves, voice, revival or spectating yet.");
-            }
-            GUILayout.EndArea();
+            _lobby.Draw(this);
         }
     }
 }

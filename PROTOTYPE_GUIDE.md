@@ -2,6 +2,10 @@
 
 This is the first isolated implementation slice, not the finished map or production gameplay. Original scenes, species AI, controller prefabs and build-scene settings remain separate.
 
+## Leaving the pod
+
+Choose Host Game for solo. In the orbital shop, press N to land in the forest. The shuttle hatch is open when you arrive. Walk straight out with W. If you sat down in a chair, press Space to stand first. Holding E at the screen starts departure back to orbit.
+
 ## Run it
 
 - Windows build: `Builds/RecoveryPrototype/ClawCanopyPrototype.exe`.

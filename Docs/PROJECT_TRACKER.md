@@ -2,6 +2,57 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 22:58 UTC - Playable hatch fix
+
+The Windows environment check passed. At 720p and 1080p the host deployed via the N command and walked through the open hatch, then exited each of four seats during the action cooldown. All ten scripted walkouts reached z=4.53 relative to the pod without crouch or flight. [HUD captures](HudReview.html) cover foot, truck, seated launch and F5. Physical key delivery, concurrent crew exits and remote latency remain unverified. Key remapping is a subsequent change.
+
+## December 13, 22:49 UTC - Windows preview
+
+Standalone host and Tools/Build/wildlife_pair.py passed on the 22:48 preview. A hungry T. rex pursued and killed a live Compy on the isolated runway, then fed. The observer recorded the same Compy netId at 90, 68 and 54 and saw feeding end. Host re-fed for interruption checks on damage and death. The observer disconnected before these interruption checks. Free-roaming frequency, remote interruption visuals, full-night balance and newer edits await separate validation. The regular shortcut still points to the prior build.
+
+## Lead, Ecosystem, Animator and HUD coordination
+
+Seth designated this project lead to coordinate three specialists. Current milestone is one autonomous hunt with readable movement, feeding and a clean handoff to death physics.
+
+| Owner | Scope | Evidence for integration |
+| --- | --- | --- |
+| Ecosystem | Wildlife.cs, WildlifeCheck.cs and local AI helpers. Own approach, facing, needs, contact and consumption. Preserve Wildlife.Meal as the stationary activity signal. | Autonomous hunt and controls below, with state transitions and salvage values. |
+| Animator | PrototypeDinosaurVisual.cs, WildlifeMealPose.cs, skeletons, clips and rig diagnostics across all six species and crew. Use the target's Meal property. | Show approach, feeding, interruption, then death without pose drift or root motion. Check small and large rigs. |
+| Controls | Local keybinding storage, PrototypePlayer.Update and FieldMenu Settings. HUD consumes binding labels. | Test remap, persistence, defaults, seat exit and keyboard-only input. |
+| HUD | Own the in-game display and contextual prompts. Use a separate PrototypePlayer.Hud.cs partial or dedicated view. HUD owns the minimal OnGUI hookup in PrototypePlayer.cs. | Capture on foot, driving and pod departure at 1280x720 and 1920x1080. Verify visibility, low power, hold progress, and menu overlap. |
+| Lead | PrototypeHuntTarget.cs, replicated state, cross-system review, shared prefabs and scenes, Unity build queue, QA, tracker and releases. | Compile together, run a separate Windows preview, compare host and observer, then update the dev shortcut and GitHub with tested changes. |
+
+### Parallel queue dispatched December 13
+
+| Thread | First deliverable | Independent follow-up | Handoff in Docs |
+| --- | --- | --- | --- |
+| Ecosystem | Autonomous hunt, feeding and negative controls | Test-only full-night movement, needs, kills and survival metrics | ecosystemHandoff.md |
+| Animator | Meal poses and reliable interruption | Six species and crew fall audit, prioritize visible defects | animatorHandoff.md |
+| HUD | Compact field display, contextual prompts and player hook | 720p and 1080p layout checks, then menus | hudHandoff.md |
+| Lead | Inspect shared meal state, coordinate compile and preview | Check observer state, review handoffs, package and push tested changes | PROJECT_TRACKER.md |
+
+If blocked, record the exact dependency and start the next independent item. Only the lead queues Unity builds. A queued assignment is not evidence that its checks passed.
+
+HUD can proceed in parallel. Replace the permanent controls panel with compact health, stamina, flashlight mode and charge, truck battery while driving, visibility, timer and quota. Use the approved amber field menu styling. Show brief relevant prompts, preserve winch and drag feedback, and keep the center clear. No live dinosaur markers. Preserve local-player gating, inspection capture hiding, Escape menu, orbital warnings and dev-only F5 controls. Route missing data to the lead.
+
+Integration in progress since 72325ba. The first meal pose pass already touches Wildlife.cs and PrototypeHuntTarget.cs. Preserve those edits. Route further changes to shared state through the lead. Each specialist records changed files, tests and open issues in their own handoff before integration. The lead will verify that stopping, taking damage or dying clears the pose and that a late observer sees the current activity. The last verified build remains 72325ba.
+
+## Active ecosystem handoff, December 13
+
+At `72325ba` there are no overlapping edits in the prototype scripts. The [Ecosystem Architect](Ecosystem.md) owns `Wildlife.cs`, `WildlifeCheck.cs` and isolated ecosystem helpers for local perception, threat memory and autonomous hunting. Coordinate changes to `PrototypeHuntTarget.cs` with the project lead before editing. The lead retains shared scenes, prefabs, network contracts, Windows builds and integration testing.
+
+The current host check calls `WildBite(10000)` and `TryFeed()` directly. It verifies salvage arithmetic. Autonomous predation remains unverified.
+
+1. Stage a hungry T. rex and live Compy. Observe pursuit, escape behavior, contact, one death, feeding, hunger relief and reduced recoverable value through ordinary AI updates. Set initial needs and positions only. Record the sequence and time out with the last observed state.
+2. Repeat with a satiated predator and with solid cover blocking sight and contact. Check that hunger gates feeding, cover prevents damage through it and stale threat memory expires.
+3. Hand off the test results for packaged verification. Keep the existing grazing, drinking, roster and ragdoll checks. Follow with full-night observation and remote co-op checks.
+
+## Creature animation and physics, December 13
+
+Owner [creature_rigging_animation](../.codex/agents/creature-rigging-animation.toml). Wildlife now drives distinct drinking, grazing and scavenging poses during consumption. The host turns toward the destination and replicates the action. WildlifeMealPose layers motion over animation on the shared ground rigs. Each animal and the main character require working articulated ragdolls for acceptance.
+
+Next review in the forest should measure muzzle distance to the waterline, plants and moving remains, check feet on slopes and interrupt each pose with a fall. Verify observer playback and crew reset. Living physical follow-through remains separate work. The current poses do not solve exact surface contacts.
+
 ## Wildlife checkpoint, December 13
 
 Windows host check passed for six species, three offers tied to the roster, movement, staged eating and drinking, six dinosaur falls, crew death and reset. The packaged environment check also passed. Older inventory rows describe earlier builds. Next, verify remote deaths, observe full-night pathfinding and predation, and test the economy across nights. Crew rescue and synchronized body recovery are open.

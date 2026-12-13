@@ -17,15 +17,77 @@ namespace ClawCanopy.Prototype
             if (!ok) throw new InvalidOperationException(reason);
         }
 
+        // Exercise the actual spawned rig without advancing the host or leaving an offset.
+        private static void CheckMealPose(PrototypeHuntTarget target, string species)
+        {
+            var animator = target.GetComponentInChildren<Animator>();
+            var pose = new WildlifeMealPose(animator, target.transform);
+            var jaw = Array.Find(animator.GetComponentsInChildren<Transform>(), t => t.name == "JawEnd_M");
+            Check(jaw, "Missing jaw on " + species);
+            var start = jaw.position;
+            foreach (var action in new[] { Wildlife.Activity.Drink, Wildlife.Activity.Graze, Wildlife.Activity.Feed })
+            {
+                pose.Sample(action, .95f);
+                float drop = start.y - jaw.position.y;
+                pose.Restore();
+                Check(drop > .02f && Vector3.Distance(start, jaw.position) < .001f,
+                    species + " " + action + " pose or release failed, drop " + drop);
+                Debug.Log($"Meal pose {species} {action} lowered jaw by {drop:F3} m");
+            }
+        }
+
         internal static IEnumerator Run(string folder)
         {
             var manager=UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
             if (manager.transport is PortTransport transport) transport.Port=17984;
+            // Optional second Windows process uses only replicated observations.
+            if (Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-observe"))
+            {
+                manager.networkAddress="127.0.0.1";
+                manager.StartClient();
+                var live=new HashSet<uint>();
+                var killed=new HashSet<uint>();
+                bool feeding=false;
+                float timeout=Time.realtimeSinceStartup+95;
+                while(Time.realtimeSinceStartup<timeout)
+                {
+                    yield return new WaitForSecondsRealtime(.05f);
+                    if (!NetworkClient.ready) continue;
+                    bool paid=false, released=false;
+                    foreach(var entry in NetworkClient.spawned)
+                    {
+                        if(!entry.Value || !entry.Value.TryGetComponent<PrototypeHuntTarget>(out var target)) continue;
+                        Check(target.Animal==null,"Client created a wildlife brain");
+                        var body=target.GetComponent<PrototypeCarcass>();
+                        if(target.IsDead) Check(target.Meal==Wildlife.Activity.Rest,"Dead actor still eating");
+                        if(body.SpeciesKey=="Compsognathus")
+                        {
+                            if(!target.IsDead && body.Value==90) live.Add(entry.Key);
+                            if(target.IsDead && live.Contains(entry.Key) && body.Value==68) killed.Add(entry.Key);
+                            paid|=killed.Contains(entry.Key) && body.Value==54;
+                        }
+                        if(body.SpeciesKey=="TRex")
+                        {
+                            feeding|=killed.Count>0 && target.Meal==Wildlife.Activity.Feed;
+                            released|=feeding && target.Meal==Wildlife.Activity.Rest;
+                        }
+                    }
+                    if(paid && released) { manager.StopClient(); yield break; }
+                }
+                throw new InvalidOperationException($"Observer timeout live={live.Count} kills={killed.Count} feed={feeding}");
+            }
             manager.StartHost();
             float end=Time.realtimeSinceStartup+20;
             while (PrototypePlayer.Active.Count==0 && Time.realtimeSinceStartup<end) yield return null;
             Check(PrototypePlayer.Active.Count==1,"Host spawn");
             var viewer=PrototypePlayer.Active[0];
+            bool paired=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-paired");
+            if(paired)
+            {
+                File.WriteAllText(Path.Combine(folder,"ready.txt"),"Waiting for observer");
+                while(PrototypePlayer.Active.Count<2 && Time.realtimeSinceStartup<end+25) yield return null;
+                Check(PrototypePlayer.Active.Count==2,"Missing observer");
+            }
             manager.BeginOrEndNight(viewer);
             yield return new WaitForSeconds(.65f);
             var animals=UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
@@ -35,6 +97,7 @@ namespace ClawCanopy.Prototype
             {
                 var body=a.GetComponent<PrototypeCarcass>();
                 Check(a.Animal!=null && !a.IsDead && a.GetComponentInChildren<Animator>().isInitialized,"No living rig "+body.SpeciesKey);
+                CheckMealPose(a, body.SpeciesKey);
                 roster[body.SpeciesKey]=a;
                 starts[a]=a.transform.position;
             }
@@ -100,12 +163,125 @@ namespace ClawCanopy.Prototype
             Check(grazer.Animal.State==Wildlife.Activity.Graze,"No grazing decision: "+grazer.Animal.State);
             for(int i=0;i<320 && grazer.Animal.Hunger>.2f;i++) grazer.Animal.Move(.05f);
             Check(grazer.Animal.Hunger<.2f,"Could not graze near "+plant);
-            var kill=roster["Pachycephalosaurus"];
-            var remains=kill.GetComponent<PrototypeCarcass>();
+            // An elevated runway keeps real controllers, sight, physics and server
+            // updates active without unrelated forest encounters or hidden terrain.
+            var rex=roster["TRex"];
+            var compy=roster["Compsognathus"];
+            var remains=compy.GetComponent<PrototypeCarcass>();
+            var origin=new Vector3(-44,150,32);
+            var runway=new GameObject("Wildlife check runway");
+            runway.transform.position=origin+Vector3.down*.5f;
+            runway.AddComponent<BoxCollider>().size=new Vector3(160,1,60);
+            var wall=new GameObject("Wildlife check obstruction");
+            wall.transform.position=origin+new Vector3(1.7f,4,0);
+            wall.AddComponent<BoxCollider>().size=new Vector3(.2f,8,50);
+            Check(!rex.IsDead && !compy.IsDead && compy.CurrentHealth==compy.MaxHealth,
+                "Hunt fixtures injured before staging, seed "+Wildlife.NightSeed);
             int before=remains.Value;
-            kill.WildBite(10000);
-            int after=remains.Value;
-            Check(after<before && remains.TryFeed() && remains.Value<after,"Predation or feeding did not lower value");
+            string identity=remains.CargoId;
+            float health=compy.CurrentHealth;
+            void Stage(float hunger,float gap,bool blocked)
+            {
+                wall.SetActive(blocked);
+                rex.transform.forward=compy.transform.forward=Vector3.right;
+                Place(rex,origin);
+                Place(compy,origin+Vector3.right*gap);
+                rex.Animal.ProbeNeeds(hunger,.1f);
+                compy.Animal.ProbeNeeds(.1f,.1f);
+                rex.enabled=compy.enabled=true;
+            }
+            string Snapshot() => $"rex={rex.Animal.State} meal={rex.Meal} prey={compy.Animal.State} " +
+                $"gap={Vector3.Distance(rex.transform.position,compy.transform.position):F2} " +
+                $"health={compy.CurrentHealth} hunger={rex.Animal.Hunger:F2} value={remains.Value}";
+            Stage(.1f,2.6f,false);
+            float deadline=Time.time+1.4f;
+            do
+            {
+                yield return null;
+                Check(rex.Animal.State!=Wildlife.Activity.Hunt && rex.Animal.State!=Wildlife.Activity.Feed &&
+                    compy.CurrentHealth==health,"Satiated predator attacked "+Snapshot());
+            } while(Time.time<deadline);
+            Stage(.95f,2.6f,true);
+            deadline=Time.time+1.4f;
+            do
+            {
+                yield return null;
+                Check(rex.Animal.State!=Wildlife.Activity.Hunt && compy.Animal.State!=Wildlife.Activity.Flee &&
+                    compy.CurrentHealth==health,"Detected through cover "+Snapshot());
+            } while(Time.time<deadline);
+
+            Stage(.95f,5.4f,false);
+            yield return null;
+            Check(rex.Animal.State==Wildlife.Activity.Hunt && compy.Animal.State==Wildlife.Activity.Flee,
+                "Missing initial sight "+Snapshot());
+            wall.SetActive(true);
+            Physics.SyncTransforms();
+            bool searched=false;
+            deadline=Time.time+4;
+            do
+            {
+                yield return null;
+                searched|=rex.Animal.State==Wildlife.Activity.Search;
+                Check(compy.CurrentHealth==health,"Bite through cover "+Snapshot());
+            } while(Time.time<deadline);
+            Check(searched && rex.Animal.State!=Wildlife.Activity.Search && rex.Animal.State!=Wildlife.Activity.Hunt &&
+                compy.Animal.State!=Wildlife.Activity.Flee,"Stale sight or fear "+Snapshot());
+            Debug.Log("Wildlife controls passed: satiation, obstruction, search and escape expiry");
+
+            Stage(.95f,5.4f,false);
+            float start=Time.time;
+            bool pursued=false,escaped=false,ate=false;
+            int deaths=0,after=0;
+            bool wasDead=false;
+            var lastMeal=Wildlife.Activity.Rest;
+            var previous=Wildlife.Activity.Rest;
+            var lastPrey=Wildlife.Activity.Rest;
+            do
+            {
+                yield return null;
+                var state=rex.Animal.State;
+                if (previous!=state || lastMeal!=rex.Meal || lastPrey!=compy.Animal.State || wasDead!=compy.IsDead)
+                    Debug.Log($"Hunt +{Time.time-start:F2}s "+Snapshot());
+                lastMeal=rex.Meal;
+                previous=state;
+                lastPrey=compy.Animal.State;
+                pursued|=state==Wildlife.Activity.Hunt && rex.transform.position.x>origin.x+.5f;
+                escaped|=lastPrey==Wildlife.Activity.Flee && compy.transform.position.x>origin.x+5.6f;
+                if (!wasDead && compy.IsDead)
+                {
+                    deaths++;
+                    after=remains.Value;
+                    Check(pursued && escaped && after==Mathf.RoundToInt(before*.75f) && remains.Edible,"Invalid kill "+Snapshot());
+                }
+                wasDead=compy.IsDead;
+                ate|=wasDead && rex.Meal==Wildlife.Activity.Feed;
+                if (ate && rex.Animal.Hunger<.2f) break;
+            } while(Time.time-start<20);
+            Check(deaths==1 && ate && rex.Animal.Hunger<.2f && rex.Meal==Wildlife.Activity.Rest &&
+                remains.Value==Mathf.RoundToInt(before*(.75f-.15f)) && remains.Value>0 && remains.Edible && !string.IsNullOrEmpty(identity) &&
+                identity==remains.CargoId && !remains.Body.isKinematic,"Hunt incomplete "+Snapshot());
+            Debug.Log($"Hunt passed: salvage {before} -> {after} -> {remains.Value}, "+Snapshot());
+            if(paired)
+            {
+                // Let the client see the last value before crew wipe and reset.
+                float until=Time.realtimeSinceStartup+8;
+                while(PrototypePlayer.Active.Count>1 && Time.realtimeSinceStartup<until) yield return null;
+                Check(PrototypePlayer.Active.Count==1,"Observer did not acknowledge feeding");
+            }
+            // Reopen the meal to exercise interruption before any additional serving.
+            for(int attempt=0;attempt<2;attempt++)
+            {
+                rex.Animal.ProbeNeeds(.95f,.1f);
+                float wait=Time.time+5;
+                while(rex.Meal!=Wildlife.Activity.Feed && Time.time<wait) yield return null;
+                Check(rex.Meal==Wildlife.Activity.Feed,"Missing interruption fixture "+Snapshot());
+                rex.TakeDamage(attempt==0 ? 1 : 10000);
+                Check(rex.IsDead==(attempt==1) && rex.Meal==Wildlife.Activity.Rest &&
+                    rex.Animal.Meal==Wildlife.Activity.Rest && remains.Value==54,"Meal interruption "+Snapshot());
+            }
+            rex.enabled=compy.enabled=false;
+            UnityEngine.Object.Destroy(wall);
+            // Keep the floor under both ragdolls until the existing rig checks finish.
             foreach(var pair in roster)
             {
                 var a=pair.Value;
@@ -119,6 +295,7 @@ namespace ClawCanopy.Prototype
                 foreach (var part in pair.Value.GetComponentsInChildren<Rigidbody>())
                     Check(!part.isKinematic && Vector3.Distance(part.position,pair.Value.transform.position)<16,"Detached "+pair.Key+"/"+part.name);
             }
+            UnityEngine.Object.Destroy(runway);
             Check(viewer.StageDevelopmentView(new Vector3(0,.25f,12),new Vector3(0,1,18)),"Player setup");
             viewer.ApplyDevelopmentAction(0);
             yield return new WaitForSeconds(.4f);
@@ -127,9 +304,102 @@ namespace ClawCanopy.Prototype
             Check(viewer.Fall!=null && viewer.Fall.Active && viewer.Fall.BodyCount==11,"No player ragdoll");
             Check(viewer.Fall.MaxJointError<.25f && Vector3.Distance(viewer.Fall.PelvisPosition,viewer.transform.position)<6,
                 "Player joint separation "+viewer.Fall.MaxJointError);
-            ScreenCapture.CaptureScreenshot(Path.Combine(folder,"crew-fall.png"));
+            // The first-person view stays at eye height after death. Frame the actual
+            // pelvis after player LateUpdate for this inspection frame only.
+            var camera = Camera.main;
+            void FrameFall(UnityEngine.Rendering.ScriptableRenderContext context, Camera current)
+            {
+                if (current != camera) return;
+                var centre = viewer.Fall.PelvisPosition;
+                current.transform.position = centre + new Vector3(1.6f, 2.1f, -.9f);
+                current.transform.LookAt(centre);
+            }
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += FrameFall;
+            try
+            {
+                ScreenCapture.CaptureScreenshot(Path.Combine(folder,"crew-fall.png"));
+                yield return new WaitForEndOfFrame();
+            }
+            finally { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= FrameFall; }
             yield return new WaitForSeconds(2.2f);
             Check(viewer.IsAlive && viewer.InShip && !viewer.Fall.Active,"Crew reset");
+            if (Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-wildlife-night"))
+            {
+                // Forward each wait so the outer packaged check catches exceptions.
+                var observation=ObserveNight(manager,viewer,folder);
+                while (observation.MoveNext()) yield return observation.Current;
+            }
+        }
+
+        // Run only after the normal development host fixtures. Start a fresh night
+        // so no staged needs, disabled brains, walls or test kills enter the sample.
+        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder)
+        {
+            Check(NetworkServer.active && Debug.isDebugBuild && PrototypePlayer.DevelopmentCheatsEnabled,"Host probe only");
+            manager.BeginOrEndNight(viewer);
+            Check(manager.Run.IsNightActive,"Unable to begin observation night");
+            bool expired=false;
+            void RecordExpiry() => expired=true;
+            var animals=UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
+            Check(animals.Length>0,"Empty observation roster");
+            var killed=new HashSet<Wildlife>();
+            void RecordKill(Wildlife victim) => killed.Add(victim);
+            var anchors=new Vector3[animals.Length];
+            var since=new float[animals.Length];
+            var keys=new string[animals.Length];
+            var survivors=new Dictionary<string,int>();
+            float start=Time.time;
+            for(int i=0;i<animals.Length;i++)
+            {
+                keys[i]=animals[i].GetComponent<PrototypeCarcass>().SpeciesKey;
+                anchors[i]=animals[i].transform.position;
+                since[i]=start;
+            }
+            using var writer=new StreamWriter(Path.Combine(folder,"night.csv"),false);
+            writer.WriteLine("seed,seconds,species,id,alive,predation,hunger,thirst,state,walkingStuckSeconds");
+            Wildlife.Predation+=RecordKill;
+            manager.Run.NightExpired+=RecordExpiry;
+            try
+            {
+                float next=start;
+                while (manager.Run.IsNightActive)
+                {
+                    if (Time.time<next) { yield return null; continue; }
+                    next=Time.time+1;
+                    survivors.Clear();
+                    for (int i=0;i<animals.Length;i++)
+                    {
+                        var actor=animals[i];
+                        Check(actor && actor.Animal!=null,"Unexplained despawn "+keys[i]);
+                        var brain=actor.Animal;
+                        bool alive=!actor.IsDead;
+                        survivors.TryGetValue(keys[i],out int count);
+                        survivors[keys[i]]=count+(alive ? 1 : 0);
+                        // Flag five seconds of attempted locomotion within half a
+                        // metre. Exclude intentional stops, cover and vertical falls.
+                        var moved=actor.transform.position-anchors[i];
+                        moved.y=0;
+                        if (!alive || !brain.Walking || actor.WaitingInCover || moved.sqrMagnitude>=.25f)
+                        {
+                            anchors[i]=actor.transform.position;
+                            since[i]=Time.time;
+                        }
+                        float stalled=Time.time-since[i];
+                        writer.WriteLine(FormattableString.Invariant($"{Wildlife.NightSeed},{Time.time-start:F2},{keys[i]},{actor.netId},{alive},{killed.Contains(brain)},{brain.Hunger:F3},{brain.Thirst:F3},{brain.State},{(stalled>=5 ? stalled : 0):F1}"));
+                    }
+                    writer.Flush();
+                    yield return null;
+                }
+                foreach (var pair in survivors)
+                    Debug.Log($"Last night sample {pair.Key}: {pair.Value} alive");
+                Debug.Log($"Night seed {Wildlife.NightSeed}, {Time.time-start:F1}s, {killed.Count} predation deaths");
+                Check(expired,"Observation ended before the night deadline");
+            }
+            finally
+            {
+                Wildlife.Predation-=RecordKill;
+                manager.Run.NightExpired-=RecordExpiry;
+            }
         }
     }
 }

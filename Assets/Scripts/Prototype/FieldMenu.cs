@@ -7,11 +7,11 @@ namespace ClawCanopy.Prototype
 {
     /// <summary>Local field menu. The server keeps running while this peer sends neutral input.
     /// The 1280 x 720 reference frame scales uniformly, including the mouse hit rectangles.</summary>
-    internal sealed class FieldMenu
+    internal sealed partial class FieldMenu
     {
-        private static readonly Color Amber = new Color32(255,174,56,255);
-        private static readonly Color Paper = new Color32(244,241,230,255);
-        private static readonly Color Coral = new Color32(249,162,144,255);
+        internal static readonly Color Amber = new Color32(255,174,56,255);
+        internal static readonly Color Paper = new Color32(244,241,230,255);
+        internal static readonly Color Coral = new Color32(249,162,144,255);
         private static readonly string[] Entries = {"RESUME HUNT","CREW & VOICE","CONTRACT","SETTINGS","LEAVE SESSION"};
         private static readonly Dictionary<string, GUIStyle> Styles = new Dictionary<string, GUIStyle>();
         private static Font _title, _body, _mono;
@@ -95,14 +95,14 @@ namespace ClawCanopy.Prototype
             _pine.Apply(false,true);
         }
 
-        private static void Block(Rect r,Color color)
+        internal static void Block(Rect r,Color color)
         {
             GUI.color=color;
             GUI.DrawTexture(r,Texture2D.whiteTexture);
             GUI.color=Color.white;
         }
 
-        private static void Label(Rect r,string value,Color color,int size=14,bool right=false,Font font=null)
+        internal static void Label(Rect r,string value,Color color,int size=14,bool right=false,Font font=null)
         {
             if (!font) font=_mono;
             string key=font.GetInstanceID()+"-"+size+"-"+right;

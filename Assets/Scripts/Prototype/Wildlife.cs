@@ -9,9 +9,44 @@ namespace ClawCanopy.Prototype
     internal sealed class Wildlife
     {
         internal enum Diet { Herbivore, Carnivore, Omnivore, Scavenger }
-        internal enum Activity { Rest, Roam, Graze, Drink, Hunt, Feed, Flee, Follow }
+        internal enum Activity { Rest, Roam, Graze, Drink, Hunt, Feed, Flee, Follow, Search }
         private static readonly List<Wildlife> Population = new();
+        // Rebuild only on frames with decisions, so towed corpses and displaced
+        // controllers stay discoverable without subscribing to every movement source.
+        private const float CellSize=48;
+        private static readonly Dictionary<Vector2Int,List<Wildlife>> Cells=new();
+        private static readonly Stack<List<Wildlife>> Pool=new();
+        private static int _indexedFrame=-1;
         private static int _seed;
+        internal static int NightSeed => _seed;
+        // Only the explicit overnight host probe subscribes. A confirmed lethal
+        // transition is distinct from a despawn, crew kill or attempted attack.
+        internal static event System.Action<Wildlife> Predation;
+        internal bool Walking { get; private set; }
+        private static Vector2Int Cell(Vector3 at) =>
+            new(Mathf.FloorToInt(at.x/CellSize),Mathf.FloorToInt(at.z/CellSize));
+
+        private static void ClearIndex()
+        {
+            foreach (var bucket in Cells.Values) { bucket.Clear(); Pool.Push(bucket); }
+            Cells.Clear();
+            _indexedFrame=-1;
+        }
+
+        private static void IndexPopulation()
+        {
+            if (_indexedFrame==Time.frameCount) return;
+            ClearIndex();
+            foreach (var animal in Population)
+            {
+                if (!animal._owner || animal._body.IsDelivered) continue;
+                var key=Cell(animal.Feet);
+                if (!Cells.TryGetValue(key,out var bucket))
+                    Cells[key]=bucket=Pool.Count>0 ? Pool.Pop() : new List<Wildlife>();
+                bucket.Add(animal);
+            }
+            _indexedFrame=Time.frameCount;
+        }
         private readonly PrototypeHuntTarget _owner;
         private readonly PrototypeCarcass _body;
         private readonly CharacterController _motor;
@@ -25,9 +60,37 @@ namespace ClawCanopy.Prototype
         private float _think, _steer, _until, _nextBite, _speed, _blocked, _mealTime;
         private int _avoid;
         private bool _hungry, _thirsty;
+        private Approach _bank, _plants;
+        private readonly Dictionary<uint,float> _passiveUntil=new();
+
+        // Count only attempted walking seconds, even across short steering retries.
+        // Separate bank and plant failures so a blocked bank cannot veto food.
+        private struct Approach
+        {
+            private Vector3 _site;
+            private float _best, _elapsed;
+            internal ForestHabitat.FailedSites Failed;
+
+            internal bool Stalled(Vector3 site,float distance,float dt)
+            {
+                if (_elapsed==0 || (site-_site).sqrMagnitude>1 || distance<=_best-.5f)
+                {
+                    _site=site;
+                    _best=distance;
+                    _elapsed=0;
+                }
+                _elapsed+=dt;
+                if (_elapsed<5) return false;
+                Failed.Remember(site);
+                _elapsed=0;
+                return true;
+            }
+        }
         internal float Hunger { get; private set; }
         internal float Thirst { get; private set; }
         internal Activity State { get; private set; }
+        // The approach uses locomotion. Only the stationary consumption window drives the pose.
+        internal Activity Meal => _mealTime > 0 ? State : Activity.Rest;
         internal bool NeedsAttention => _hungry || _thirsty || State==Activity.Flee;
         private bool Alive => _owner && !_owner.IsDead;
         private Vector3 Feet => _root.position;
@@ -38,6 +101,7 @@ namespace ClawCanopy.Prototype
         internal static void BeginNight(int seed)
         {
             Population.Clear();
+            ClearIndex();
             ForestHabitat.Reset();
             _seed=seed;
         }
@@ -63,9 +127,14 @@ namespace ClawCanopy.Prototype
             _think=Roll(.25f,1.25f);
             _until=Time.time+Roll(2,7);
             Population.Add(this);
+            _indexedFrame=-1;
         }
 
-        internal void Remove() => Population.Remove(this);
+        internal void Remove()
+        {
+            Population.Remove(this);
+            ClearIndex();
+        }
 
         // Thresholds latch until the animal has actually eaten or drunk. A starving
         // animal cannot replenish itself just by selecting a destination.
@@ -73,6 +142,9 @@ namespace ClawCanopy.Prototype
         {
             if (!Debug.isDebugBuild || !PrototypePlayer.DevelopmentCheatsEnabled) return;
             Interrupt();
+            _indexedFrame=-1;
+            _bank=_plants=default;
+            _passiveUntil.Clear();
             Hunger=hunger; Thirst=thirst;
             _hungry=_thirsty=false;
             Age(0);
@@ -88,6 +160,7 @@ namespace ClawCanopy.Prototype
 
         internal void Interrupt()
         {
+            Walking=false;
             _think=0; _steer=0; _speed=0; _mealTime=0; _until=0; _food=null;
             State=Activity.Rest;
         }
@@ -100,6 +173,11 @@ namespace ClawCanopy.Prototype
                 hit.transform.IsChildOf(other._root);
         }
 
+        // At close range peripheral cues count, but walls always block identification.
+        private bool Detect(Wildlife other,float distance) =>
+            (distance<6 || Vector3.Dot(_root.forward,Flat(other.Feet-Feet).normalized) >
+                (Predator ? .15f : -.75f)) && Visible(other);
+
         private bool CanHunt(Wildlife prey) => Predator && prey._species!=_species &&
             (_species=="TRex" || !prey.Predator && prey._body.BodyLengthMetres<=_body.BodyLengthMetres*1.7f);
 
@@ -110,32 +188,52 @@ namespace ClawCanopy.Prototype
             _steer=0;
         }
 
+        // Refresh familiarity on each nearby sighting, not the escape itself.
+        // A short grace period bridges a missed sight tick. Hunting always overrides.
+        private bool Threat(Wildlife other,float distance)
+        {
+            bool pursuing=other.State==Activity.Hunt;
+            if ((!pursuing && distance>=6) || !Detect(other,distance)) return false;
+            if (distance>=6) return true;
+            uint id=other._owner.netId;
+            bool familiar=_passiveUntil.TryGetValue(id,out float expiry) && Time.time<expiry;
+            _passiveUntil[id]=Time.time+2;
+            return pursuing || !familiar;
+        }
+
         // Only nearby evidence matters. No predator tracks an unseen live target.
         private void Decide()
         {
             Wildlife danger=null, prey=null, meat=null, herd=null;
             float fear=15, chase=38, feed=_diet==Diet.Scavenger ? 48 : 26, social=24;
-            foreach(var other in Population)
+            IndexPopulation();
+            var home=Cell(Feet);
+            for(int x=-1;x<=1;x++)
+            for(int z=-1;z<=1;z++)
             {
-                if (other==this || !other._owner || other._body.IsDelivered) continue;
-                float distance=Vector3.Distance(other.Feet,Feet);
-                if (distance>48 || (Feet.z-70)*(other.Feet.z-70)<0) continue;
-                if (!other.Alive)
+                if (!Cells.TryGetValue(home+new Vector2Int(x,z),out var neighbors)) continue;
+                foreach(var other in neighbors)
                 {
-                    if (_hungry && _diet!=Diet.Herbivore && other._body.Edible && distance<feed && Visible(other))
-                    { meat=other; feed=distance; }
-                    continue;
+                    if (other==this || !other._owner || other._body.IsDelivered) continue;
+                    float distance=Vector3.Distance(other.Feet,Feet);
+                    if (distance>48 || (Feet.z-70)*(other.Feet.z-70)<0) continue;
+                    if (!other.Alive)
+                    {
+                        if (_hungry && _diet!=Diet.Herbivore && other._body.Edible && distance<feed && Detect(other,distance))
+                        { meat=other; feed=distance; }
+                        continue;
+                    }
+                    if (other._species==_species)
+                    {
+                        if (distance<social && other._owner.netId<_owner.netId && Detect(other,distance))
+                        { herd=other; social=distance; }
+                        continue;
+                    }
+                    if (distance<15 && other.CanHunt(this) && Threat(other,distance) && distance<fear)
+                    { danger=other; fear=distance; }
+                    if (_hungry && distance<chase && CanHunt(other) && Detect(other,distance))
+                    { prey=other; chase=distance; }
                 }
-                if (other._species==_species)
-                {
-                    if (distance<social && other._owner.netId<_owner.netId && Visible(other))
-                    { herd=other; social=distance; }
-                    continue;
-                }
-                if (distance<fear && other.CanHunt(this) && (other._hungry || distance<6) && Visible(other))
-                { danger=other; fear=distance; }
-                if (_hungry && distance<chase && CanHunt(other) && Visible(other))
-                { prey=other; chase=distance; }
             }
             if (danger!=null)
             {
@@ -143,20 +241,28 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (State==Activity.Flee && Time.time<_until) return;
-            if (Time.time<_until && (State==Activity.Drink || State==Activity.Graze)) return;
-            if (_thirsty && (!_hungry || Thirst>=Hunger || meat==null && prey==null) &&
-                ForestHabitat.TryWater(Feet,out var water))
+            if (State==Activity.Search && Time.time>=_until) Interrupt();
+            if ((Time.time<_until || _mealTime>0) && (State==Activity.Drink || State==Activity.Graze)) return;
+            // Resolve actual food availability before comparing urgency. Keep the
+            // existing carcass/prey preference and break equal needs by travel distance.
+            Vector3 plant=default, water=default;
+            bool canDrink=_thirsty && ForestHabitat.TryWater(Feet,out water,_bank.Failed,_motor);
+            var target=meat??prey;
+            bool canGraze=_hungry && target==null && _diet!=Diet.Carnivore &&
+                ForestHabitat.TryPlants(Feet,out plant,_plants.Failed,_motor);
+            if (canDrink && (target==null && !canGraze || Thirst>Hunger ||
+                (Thirst==Hunger && (water-Feet).sqrMagnitude<=((target?.Feet??plant)-Feet).sqrMagnitude)))
             { Choose(Activity.Drink,water,60); return; }
-            if (_hungry)
+            if (meat!=null) { Choose(Activity.Feed,meat.Feet,2,meat); return; }
+            if (prey!=null) { Choose(Activity.Hunt,prey.Feet,2,prey); return; }
+            if (canGraze) { Choose(Activity.Graze,plant,25); return; }
+            // Search only the last sight sample. Release the prey reference immediately.
+            if (State==Activity.Hunt)
             {
-                if (meat!=null) { Choose(Activity.Feed,meat.Feet,2,meat); return; }
-                if (prey!=null) { Choose(Activity.Hunt,prey.Feet,2,prey); return; }
-                if (_diet!=Diet.Carnivore && ForestHabitat.TryPlants(Feet,out var plant))
-                { Choose(Activity.Graze,plant,25); return; }
+                Choose(Activity.Search,_goal,1.8f);
+                return;
             }
-            if (_thirsty && ForestHabitat.TryWater(Feet,out water))
-            { Choose(Activity.Drink,water,60); return; }
-            if (State==Activity.Hunt || State==Activity.Feed) Interrupt();
+            if (State==Activity.Feed) Interrupt();
             if (Time.time<_until) return;
             if (herd!=null && social>8 && _species!="TRex")
             { Choose(Activity.Follow,herd.Feet+Flat(Feet-herd.Feet).normalized*5,3); return; }
@@ -170,6 +276,7 @@ namespace ClawCanopy.Prototype
 
         internal void Move(float dt)
         {
+            Walking=false;
             if (!_motor.enabled) return;
             _think-=dt;
             if (_think<=0)
@@ -184,41 +291,67 @@ namespace ClawCanopy.Prototype
             var delta=Flat(_goal-Feet);
             float stop=_food!=null ? _reach + _food._motor.radius+.35f :
                 State==Activity.Drink ? Mathf.Max(.48f,_motor.radius*.65f) : Mathf.Max(.67f,_reach*.65f);
-            if (delta.sqrMagnitude<=stop*stop)
+            // A running animal can outrun a sight sample between decisions.
+            // Keep momentum towards the sample until contact or the next decision.
+            bool atGoal=delta.sqrMagnitude<=stop*stop;
+            if (atGoal && State==Activity.Hunt && (Feet-_food.Feet).sqrMagnitude>stop*stop)
+            {
+                if (delta.sqrMagnitude<.04f) { _think=0; return; }
+                atGoal=false;
+            }
+            if (atGoal)
             {
                 _speed=0;
                 if (State==Activity.Hunt || State==Activity.Feed)
                 {
-                    if (!_hungry || Vector3.Distance(_food.Feet,Feet)>stop+1 || !Visible(_food))
+                    if (!_hungry || Vector3.Distance(_food.Feet,Feet)>stop+.15f)
                     { Interrupt(); return; }
                     if (State==Activity.Hunt)
                     {
-                        if (Time.time>=_nextBite)
+                        if (Time.time<_nextBite) return;
+                        if (!Visible(_food)) { Choose(Activity.Search,_goal,1.8f); return; }
+                        var facing=Flat(_food.Feet-Feet);
+                        if (facing.sqrMagnitude>.01f && Vector3.Dot(_root.forward,facing.normalized)<.85f)
                         {
-                            _nextBite=Time.time+1.35f;
-                            _owner.AnimalAttack();
-                            _food._owner.WildBite(_species=="TRex" ? 65 : 19);
+                            _root.rotation=Quaternion.RotateTowards(_root.rotation,Quaternion.LookRotation(facing),120*dt);
+                            return;
                         }
+                        _nextBite=Time.time+1.35f;
+                        _owner.AnimalAttack();
+                        var victim=_food;
+                        victim._owner.WildBite(_species=="TRex" ? 65 : 19);
+                        if (victim._owner.IsDead) Predation?.Invoke(victim);
                         return;
                     }
                 }
                 if (State==Activity.Drink || State==Activity.Graze || State==Activity.Feed)
                 {
                     if (State==Activity.Drink ? !_thirsty : !_hungry) { Interrupt(); return; }
+                    if (delta.sqrMagnitude > .01f)
+                        _root.rotation = Quaternion.RotateTowards(_root.rotation, Quaternion.LookRotation(delta),
+                            (_body.IsLarge ? 80 : 145) * dt);
                     _mealTime+=dt;
                     if (_mealTime<2.4f) return;
-                    if (State==Activity.Drink) { Thirst=.08f; _thirsty=false; }
+                    if (State==Activity.Drink) { Thirst=.08f; _thirsty=false; _bank=default; }
                     else
                     {
-                        if (State==Activity.Feed && !_food._body.TryFeed()) { Interrupt(); return; }
-                        Hunger=.12f; _hungry=false;
+                        if (State==Activity.Feed && (!Visible(_food) || !_food._body.TryFeed())) { Interrupt(); return; }
+                        Hunger=.12f; _hungry=false; _plants=default;
                     }
                     Choose(Activity.Rest,Feet,Roll(2,4));
                     return;
                 }
-                _until=0; return;
+                if (State!=Activity.Flee) _until=0;
+                return;
             }
             _mealTime=0;
+            if ((State==Activity.Drink && _bank.Stalled(_goal,delta.magnitude,dt)) ||
+                (State==Activity.Graze && _plants.Stalled(_goal,delta.magnitude,dt)))
+            {
+                Interrupt();
+                return;
+            }
+            Walking=true;
             Walk(delta,dt);
         }
 
@@ -249,7 +382,8 @@ namespace ClawCanopy.Prototype
             _blocked=0;
             _root.rotation=Quaternion.RotateTowards(_root.rotation,Quaternion.LookRotation(_heading),
                 (_body.IsLarge ? 80 : 145)*dt);
-            float speed=fast ? (_body.IsLarge ? 4.5f : 5.6f) : _species=="Compsognathus" ? 1.65f : 1.2f;
+            float speed=State==Activity.Hunt ? (_body.IsLarge ? 6.8f : 6.1f) :
+                fast ? (_body.IsLarge ? 4.5f : 5.6f) : _species=="Compsognathus" ? 1.65f : 1.2f;
             _speed=Mathf.MoveTowards(_speed,speed*Mathf.Clamp01(Vector3.Dot(_root.forward,_heading)),dt*4);
             _motor.Move((_root.forward*_speed+Vector3.down*7)*dt);
         }

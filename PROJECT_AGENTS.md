@@ -1,6 +1,6 @@
 # Claw & Canopy — long-term agent roster
 
-Updated 2026-12-12. Companion: [REVAMP_PLAN.md](REVAMP_PLAN.md).
+Updated 2026-12-13. Companion: [REVAMP_PLAN.md](REVAMP_PLAN.md).
 
 These are reusable roles, not permanently running processes. They must be instantiated with the project context and a bounded task when needed. No agent, automation, or background schedule is installed by this document. Initially one agent may wear several hats; use specialists only when the task merits it.
 
@@ -31,7 +31,9 @@ The `blender_specialist` role owns local mesh and UV repair, low-poly variants, 
 | World & Level / `world_level` | Base, roads, landmarks, terrain and haul clearance, spawn/navigation feasibility | Recovery route and region additions |
 | Lighting & Atmosphere / `lighting_atmosphere` | Night readability, headlights, personal/work lights, light gameplay specification with AI, shadow budgets, atmospheric scene tests | Nighttime recovery prototype and environment changes |
 | Creature Technical Art, Rigging & Animation / `creature_rigging_animation` | Model intake, skeleton diagnosis/repair or replacement, skin weights, creature animation, export, ragdoll preparation, visual direction and provenance | Incoming raptor/iguanodon audit; every creature conversion |
-| UX, Audio & Accessibility / `ux_accessibility` | Interaction prompts, feedback, HUD/board, onboarding, sound specification, controls and accessibility | Each new player action |
+| Controls | Local input, remapping, binding labels and settings persistence. Coordinate with HUD for prompts. | New commands, device changes and seat transitions |
+| HUD | In-game status, visibility meter, contextual prompts, interaction progress and responsive layout. Consume existing local player and session state. Coordinate shared player hooks with the lead. | New player feedback, HUD changes and resolution checks |
+| UX, Audio & Accessibility / `ux_accessibility` | Board, onboarding, sound specification, controls and accessibility review with HUD | Each new player action |
 | Content & Prefab Steward / `content_prefabs` | Repeated species/contract/item setup, metadata and reference validators, colliders/layers, content checklists | Every new content batch |
 | QA & Regression / `qa_regression` | Reproduction scenarios, meaningful automated checks, solo/co-op and save regression evidence | Each milestone and bug fix |
 | Performance & Physics Review / `performance_physics` | Combined-scene profiling, physics stability investigation, measured budgets and recommendations | M1/M5; simulation or density changes |
@@ -42,6 +44,8 @@ The `blender_specialist` role owns local mesh and UV repair, low-poly variants, 
 The roster describes reusable responsibilities rather than continuously running processes. The Project Coordinator is invoked at milestone boundaries and work intake; this role does not imply an unattended or permanent background agent or automation. World or UX roles may include direct Unity work where tool access permits; asset acquisition or art production outside available capabilities must be recorded as a dependency, not claimed complete.
 
 ## Creature specialist pipeline
+
+The [rigging and animation specialist](.codex/agents/creature-rigging-animation.toml) owns playable animation and interaction timing. Articulated ragdoll physics is a release requirement for every animal and the main character. Verify physics handoff for each rig, including interrupted interactions. Evaluate unsettling living motion separately from collapse physics.
 
 Explicit roster-wide responsibility: the rigging specialist owns ragdoll preparation for ALL mobs, dinosaurs and player characters, not just the first raptor. Maintain a per-character checklist of skeleton, colliders, joint limits, mass distribution, self-collision, controller/Animator handoff, network authority and stability evidence. Player & Physical Interaction owns gameplay state transitions; Recovery owns towing forces; the specialist owns the rig itself. Track staged conversions rather than claiming all characters are supported after one prototype.
 

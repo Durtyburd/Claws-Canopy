@@ -18,6 +18,9 @@ namespace ClawCanopy.Prototype
         [SerializeField, Min(0)] private float searchSeconds = 4;
         [SyncVar] private float health = 60;
         [SyncVar] private bool dead;
+        // Replicate transitions only. Observers animate locally without streaming bone poses.
+        [SyncVar] private Wildlife.Activity _meal;
+        internal Wildlife.Activity Meal => _meal;
         internal Wildlife Animal { get; private set; }
         private float _coverUntil;
         private PrototypeGrass _previousPatch;
@@ -64,6 +67,10 @@ namespace ClawCanopy.Prototype
             if (!CanMutate || dead || damage <= 0 || !float.IsFinite(damage)) return;
             WaitingInCover = false;
             _breakCoverUntil = Time.time + 5;
+            // Death stops Update, so clear both the local decision and observer pose here.
+            if (_meal != Wildlife.Activity.Rest || Animal?.Meal != Wildlife.Activity.Rest)
+                Animal?.Interrupt();
+            _meal = Wildlife.Activity.Rest;
             health = Mathf.Max(0, health - damage); _provoked = true;
             if (health > 0) return;
             Vector3 deathVelocity = _controller.enabled ? _controller.velocity : Vector3.zero;
@@ -138,6 +145,7 @@ namespace ClawCanopy.Prototype
             }
             if (WaitingInCover)
             {
+                _meal = Wildlife.Activity.Rest;
                 if (_stalkPoint.HasValue && _shelter != null)
                 {
                     Animal?.Interrupt();
@@ -148,9 +156,11 @@ namespace ClawCanopy.Prototype
             if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
             {
                 Animal?.Move(Time.deltaTime);
+                _meal = Animal?.Meal ?? Wildlife.Activity.Rest;
                 return;
             }
             Animal?.Interrupt();
+            _meal = Wildlife.Activity.Rest;
             // Never refresh a pursuit destination from the live hidden target Transform.
             Vector3 delta = _memory.LastKnownPosition - transform.position; delta.y = 0;
             if (delta.sqrMagnitude > 2.5f * 2.5f)

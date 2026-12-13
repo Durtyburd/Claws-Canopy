@@ -113,3 +113,23 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked well. A separate Windows preview tested wildlife before updating the dev build.
 - Problem. Foliage obscured the Pachy capture and the crew camera missed the fall.
 - Next time, check camera sight lines and frame the moving pelvis before capture.
+
+## December 13 · Wildlife animation
+- Windows host passed animal and crew falls plus meal pose checks.
+- The initial inspection missed the crew body. Neck0 rotation also displaced the next physics anchor.
+- Reframed the inspection and shifted bending to Neck1. See Docs/animatorHandoff.md for isolated verification and build scope.
+
+### 2026-12-13 · HUD and session menus
+
+- Worked — editor and development player C# response files compiled with the new views.
+- Failed — the two flight hints shared four vertical pixels in the layout check.
+- Adjusted — shortened the first label rectangle. Sampled layouts now pass at 720p and 1080p. See [HUD handoff](Docs/hudHandoff.md) for pending live checks.
+
+## December 13 - Paired wildlife preview
+
+- Two local Windows processes verified the same salvage progression.
+- A dirty scene flag blocked the build. Two identical snapshots confirmed no serialized differences. Keep temporary rig objects in preview scenes from creation.
+
+## December 13 - Hatch exit
+
+Teleporting to the truck skipped the spawn path. The HUD check now walks out after deployment and from every chair with the action cooldown still set. Both resolutions passed.

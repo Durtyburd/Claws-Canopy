@@ -59,8 +59,8 @@ namespace ClawCanopy.Prototype
                 Label(root, "0"+(i+1), x,1.05f,-1.33f,.34f, Color.white, 180);
             }
 
-            // The bottom bezel is cosmetic so standing players can walk under the display.
-            var screen = Box(root, "OrbitalScreen", 0,2.25f,1.15f, 6,1.35f,.14f, Glass, true);
+            // Keep both mesh and hitbox above a standing 1.8 m controller. Seated aim at 27 degrees still hits.
+            var screen = Box(root, "OrbitalScreen", 0,2.62f,1.15f, 6,1.1f,.14f, Glass, true);
             // A focused white lamp at arm's length otherwise washes out both sides.
             if (!_screen)
             {
@@ -76,14 +76,14 @@ namespace ClawCanopy.Prototype
             face.SetPropertyBlock(null);
             _screen.SetColor("_BaseColor",Color.black);
             var panel = screen.GetComponent<BoxCollider>();
-            panel.center = new Vector3(0,.13f,0);
-            panel.size = new Vector3(1,.74f,1);
+            panel.center = Vector3.zero;
+            panel.size = Vector3.one;
             Box(root, "Display support", 0,3.1f,1.15f, 2,.48f,.1f, Hull);
-            Box(root, "Signal line", 0,2.82f,1.07f, 5.85f,.035f,.03f, Cyan);
-            Label(root, "RETURN TO ORBIT", 0,2.55f,1.06f,.39f,Cyan);
-            Label(root, "[ HOLD E ]   LAUNCH", 0,2.11f,1.06f,.31f,Color.white);
-            Label(root, "04   /   CREW POD", 0,2.48f,1.24f,.43f,Color.white,180);
-            Label(root, "BOARD   >   SELECT SEAT", 0,2.03f,1.24f,.27f,Cyan,180);
+            Box(root, "Signal line", 0,3.09f,1.07f, 5.85f,.035f,.03f, Cyan);
+            Label(root, "RETURN TO ORBIT", 0,2.86f,1.06f,.39f,Cyan);
+            Label(root, "[ HOLD E ]   LAUNCH", 0,2.39f,1.06f,.31f,Color.white);
+            Label(root, "04   /   CREW POD", 0,2.84f,1.24f,.43f,Color.white,180);
+            Label(root, "BOARD   >   SELECT SEAT", 0,2.36f,1.24f,.27f,Cyan,180);
             Lamp(root, 0,2.9f,-.7f, 6, 10, new Color(.69f,.88f,1));
             Lamp(root, 0,2.7f,2.65f, 4, 3, new Color(1,.62f,.32f));
         }

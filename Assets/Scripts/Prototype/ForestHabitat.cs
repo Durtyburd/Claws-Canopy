@@ -80,27 +80,51 @@ namespace ClawCanopy.Prototype
             }
         }
 
+        // Per-animal, per-resource exclusions. Keep both failed approaches so
+        // a second stall cannot immediately bounce the animal back to the first.
+        internal struct FailedSites
+        {
+            private Vector3 _latest, _previous;
+            private float _until, _previousUntil;
+
+            internal void Remember(Vector3 site)
+            {
+                _previous=_latest;
+                _previousUntil=_until;
+                _latest=site;
+                _until=Time.time+12;
+            }
+
+            internal bool Active => Time.time<_until;
+            internal bool Contains(Vector3 candidate) =>
+                (candidate-_latest).sqrMagnitude<=1 ||
+                (Time.time<_previousUntil && (candidate-_previous).sqrMagnitude<=1);
+        }
+
         /// <summary>Return a dry drinking position on this side of the real river.</summary>
-        internal static bool TryWater(Vector3 from, out Vector3 point)
+        internal static bool TryWater(Vector3 from, out Vector3 point,
+            FailedSites failed=default, CharacterController motor=null)
         {
             EnsureIndex();
             int row = from.z < RiverCentre ? Cell(RiverCentre)-1 : Cell(RiverCentre);
-            return Nearest(Banks,from,row,row,16,out point);
+            return Nearest(Banks,from,row,row,16,out point,failed,motor);
         }
 
         /// <summary>Search up to three surrounding cells for a reachable feeding patch.</summary>
-        internal static bool TryPlants(Vector3 from, out Vector3 point)
+        internal static bool TryPlants(Vector3 from, out Vector3 point,
+            FailedSites failed=default, CharacterController motor=null)
         {
             EnsureIndex();
-            return Nearest(Plants,from,Cell(from.z)-3,Cell(from.z)+3,3,out point);
+            return Nearest(Plants,from,Cell(from.z)-3,Cell(from.z)+3,3,out point,failed,motor);
         }
 
         private static bool Nearest(Dictionary<Vector2Int,List<Vector3>> map, Vector3 from,
-            int firstRow, int lastRow, int reach, out Vector3 point)
+            int firstRow, int lastRow, int reach, out Vector3 point, FailedSites failed, CharacterController motor)
         {
             point = default;
             float best = float.PositiveInfinity;
             int home = Cell(from.x);
+            bool fallback=failed.Active;
             // Nearest columns first. Expensive clearance tests run only for better candidates.
             for (int i=0; i<=reach*2; i++)
             {
@@ -115,7 +139,18 @@ namespace ClawCanopy.Prototype
                     {
                         float distance = (p-from).sqrMagnitude;
                         if (distance >= best || (p.z-RiverCentre)*(from.z-RiverCentre)<0) continue;
+                        if (fallback && failed.Contains(p)) continue;
                         if (!StandingRoom(p,0.82f,null)) continue;
+                        // Only probe the first stride of improving alternatives on
+                        // decision ticks. Later obstacles remain the motor's job.
+                        if (fallback && motor)
+                        {
+                            var delta=p-from;
+                            delta.y=0;
+                            if (delta.sqrMagnitude>.45f &&
+                                !CanStep(from,from+delta.normalized*Mathf.Min(.82f,delta.magnitude),
+                                    motor.radius,motor.transform)) continue;
+                        }
                         best = distance;
                         point = p;
                     }

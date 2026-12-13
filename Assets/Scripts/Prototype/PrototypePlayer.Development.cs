@@ -19,7 +19,7 @@ namespace ClawCanopy.Prototype
         private bool _debugPreviousCursor;
         private float _lastSpaceTap = -10;
         private float _debugLift, _lastDebugLift, _nextDebugAction;
-        private Vector2 _debugScroll;
+        private readonly FieldMenu.Cheats _cheats = new FieldMenu.Cheats();
         // Editor automation retains its development hooks; every player build opts in explicitly.
         private static readonly bool DevelopmentLaunch = HasDevelopmentLaunchArgument();
         public static bool DevelopmentCheatsEnabled => Application.isEditor || DevelopmentLaunch;
@@ -60,9 +60,10 @@ namespace ClawCanopy.Prototype
         {
             if (!DevelopmentCheatsEnabled) return false;
             var keyboard = Keyboard.current;
-            if (keyboard.f5Key.wasPressedThisFrame) SetDebugMenu(!_debugMenu);
+            if (keyboard.f5Key.wasPressedThisFrame) { SetDebugMenu(!_debugMenu); return true; }
             if (_debugMenu && keyboard.escapeKey.wasPressedThisFrame) { SetDebugMenu(false); return true; }
-            if (_cursorLocked && truckId == 0 && keyboard.spaceKey.wasPressedThisFrame)
+            if (Seated) _lastSpaceTap = -10;
+            if (!Seated && _cursorLocked && truckId == 0 && keyboard.spaceKey.wasPressedThisFrame)
             {
                 if (Time.unscaledTime - _lastSpaceTap <= 0.3f)
                 {
@@ -75,7 +76,12 @@ namespace ClawCanopy.Prototype
 
         private void SetDebugMenu(bool open)
         {
-            if (open) _debugPreviousCursor = _cursorLocked;
+            if (open)
+            {
+                _debugPreviousCursor = _cursorLocked;
+                // Send neutral input this frame, including release of an in-progress pod hold.
+                _sendTimer = 0;
+            }
             _debugMenu = open;
             _cursorLocked = open ? false : _debugPreviousCursor;
             _lastSpaceTap = -10;
@@ -138,7 +144,7 @@ namespace ClawCanopy.Prototype
             if (!MayUseDevelopmentTools) return false;
             if (action == 0)
             {
-                if (!IsAlive || _truck != null) return false;
+                if (!IsAlive || Seated || _truck != null) return false;
                 if (debugFlight)
                 {
                     var occupied = Physics.OverlapCapsule(transform.position + Vector3.up * 0.35f,
@@ -194,43 +200,9 @@ namespace ClawCanopy.Prototype
         private void DrawDevelopmentMenu()
         {
             if (!_debugMenu || !DevelopmentCheatsEnabled) return;
-            float width = Mathf.Min(450, Screen.width - 24);
-            GUILayout.BeginArea(new Rect(Mathf.Max(12, Screen.width - width - 16), 16, width, Mathf.Min(680, Screen.height - 32)), GUI.skin.box);
-            GUILayout.Label("F5 — DEVELOPMENT TOOLS");
-            GUILayout.Label("Supplied creature models — prototype animation, AI and physics; art polish remains in progress.");
-            GUILayout.Label(debugMessage);
-            bool host = isServer && isLocalPlayer;
-            if (!host) GUILayout.Label("World cheats are available to the session host only.");
-            bool previous = GUI.enabled; GUI.enabled = host;
-            _debugScroll = GUILayout.BeginScrollView(_debugScroll);
-            if (GUILayout.Button(debugFlight ? "Disable flight (double Space)" : "Enable flight (double Space)")) CmdDevelopmentAction(0);
-            GUILayout.Label("Flight: WASD + look, Space up, Ctrl down, Shift fast.\nNo collision while flying. Leave solid geometry before disabling.");
-            if (GUILayout.Button(debugInvulnerable ? "God mode: ON" : "God mode: OFF")) CmdDevelopmentAction(1);
-            if (GUILayout.Button("Heal + refill stamina + flashlight")) CmdDevelopmentAction(2);
-            if (GUILayout.Button("Return player to base")) CmdDevelopmentAction(3);
-            GUILayout.Space(10); GUILayout.Label("SPAWN AHEAD — LEAVE ROOM FOR LARGE BODIES");
-            if (GUILayout.Button("Raptor — alive")) CmdDevelopmentAction(10);
-            if (GUILayout.Button("Raptor — corpse")) CmdDevelopmentAction(11);
-            if (GUILayout.Button("Iguanodon — alive")) CmdDevelopmentAction(12);
-            if (GUILayout.Button("Iguanodon — corpse")) CmdDevelopmentAction(13);
-            if (GUILayout.Button("Parasaurolophus — alive")) CmdDevelopmentAction(14);
-            if (GUILayout.Button("Parasaurolophus — corpse")) CmdDevelopmentAction(15);
-            if (GUILayout.Button("T. rex — alive")) CmdDevelopmentAction(16);
-            if (GUILayout.Button("T. rex — corpse")) CmdDevelopmentAction(17);
-            if (GUILayout.Button("Compy - alive")) CmdDevelopmentAction(18);
-            if (GUILayout.Button("Compy - corpse")) CmdDevelopmentAction(19);
-            if (GUILayout.Button("Pachy - alive")) CmdDevelopmentAction(20);
-            if (GUILayout.Button("Pachy - corpse")) CmdDevelopmentAction(21);
-            GUILayout.Label("Spawn limit: 24 targets. Ground placement rejects blocked positions.");
-            if (GUILayout.Button("Kill aimed dinosaur")) CmdDevelopmentAction(6);
-            GUILayout.Space(10); GUILayout.Label("RECOVERY / EXPEDITION");
-            if (GUILayout.Button("Recharge + repair truck")) CmdDevelopmentAction(4);
-            if (GUILayout.Button("Recover empty, unoccupied truck to base")) CmdDevelopmentAction(5);
-            if (GUILayout.Button("Deploy from ship")) CmdDevelopmentAction(7);
-            GUILayout.EndScrollView(); GUI.enabled = previous;
-            if (GUILayout.Button("Close (F5 / Escape)")) SetDebugMenu(false);
-            if (GUILayout.Button("Quit prototype")) Application.Quit();
-            GUILayout.EndArea();
+            int action = _cheats.Draw(MayUseDevelopmentTools, debugFlight, debugInvulnerable, debugMessage);
+            if (action == FieldMenu.Cheats.Close) SetDebugMenu(false);
+            else if (action >= 0 && MayUseDevelopmentTools) CmdDevelopmentAction(action);
         }
     }
 }

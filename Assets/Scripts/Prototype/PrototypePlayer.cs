@@ -44,10 +44,11 @@ namespace ClawCanopy.Prototype
 
         private void SetFieldCursor()
         {
-            _cursorLocked = !_menu.Open;
+            // Leaving also closes the field menu, but the lobby needs the pointer.
+            _cursorLocked = !_menu.Open && NetworkClient.isConnected;
             Cursor.lockState = _cursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !_cursorLocked;
-            if (_cursorLocked) PlayerPrefs.Save();
+            if (!_menu.Open) PlayerPrefs.Save();
         }
         internal RiverNightView Weather => _weather;
 
@@ -111,9 +112,11 @@ namespace ClawCanopy.Prototype
                     "; focused=" + Application.isFocused + "; development tools=" + DevelopmentCheatsEnabled);
         }
 
+        private float _nextStandRequest;
+
         private void Update()
         {
-            if (!isLocalPlayer || Keyboard.current == null || Mouse.current == null) return;
+            if (!isLocalPlayer || Keyboard.current == null) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
             if (_menu.Open)
             {
@@ -130,7 +133,7 @@ namespace ClawCanopy.Prototype
                     _sendTimer = 0;
                 }
             }
-            if (_cursorLocked)
+            if (_cursorLocked && mouse != null)
             {
                 Vector2 look = mouse.delta.ReadValue() * _menu.Sensitivity;
                 _yaw += look.x; _pitch = Mathf.Clamp(_pitch - look.y, -80, 80);
@@ -150,15 +153,20 @@ namespace ClawCanopy.Prototype
             if (!_cursorLocked) return;
             if (Seated)
             {
-                if (kb.spaceKey.wasPressedThisFrame) CmdAction(8);
+                // Holding Space across a network seat acknowledgement must still stand.
+                if (kb.spaceKey.isPressed && Time.unscaledTime >= _nextStandRequest)
+                {
+                    _nextStandRequest = Time.unscaledTime + .2f;
+                    CmdAction(8);
+                }
                 return;
             }
             if (kb.eKey.wasPressedThisFrame) CmdAction(0);
             if (kb.tKey.wasPressedThisFrame) CmdAction(1);
             if (kb.gKey.wasPressedThisFrame) CmdAction(2);
             if (kb.fKey.wasPressedThisFrame) CmdLamp(false);
-            if (mouse.middleButton.wasPressedThisFrame) CmdLamp(true);
-            float scroll = mouse.scroll.ReadValue().y;
+            if (mouse != null && mouse.middleButton.wasPressedThisFrame) CmdLamp(true);
+            float scroll = mouse == null ? 0 : mouse.scroll.ReadValue().y;
             if (scroll != 0 && IsAlive)
             {
                 // Input System can supply normalized wheel ticks or native Windows deltas.
@@ -167,7 +175,7 @@ namespace ClawCanopy.Prototype
             }
             if (kb.nKey.wasPressedThisFrame) CmdAction(4);
             if (kb.jKey.wasPressedThisFrame) CmdAction(5);
-            if (mouse.leftButton.wasPressedThisFrame) CmdAction(6);
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame) CmdAction(6);
             if (kb.bKey.wasPressedThisFrame) CmdAction(7);
         }
 
@@ -344,9 +352,11 @@ namespace ClawCanopy.Prototype
         [Command]
         private void CmdAction(int action)
         {
-            if (!IsAlive || Time.time < _actionTime) return;
-            _actionTime = Time.time + 0.12f;
+            if (!IsAlive) return;
+            // Standing cancels boarding even on the same tick as sitting down.
             if (Seated) { if (action == 8) StandUp(); return; }
+            if (action == 8 || Time.time < _actionTime) return;
+            _actionTime = Time.time + 0.12f;
             if (action == 4) { if (InShip && !Session.Run.IsNightActive) Session.BeginOrEndNight(this); return; }
             if (action == 5 && IsAtBase)
             {
@@ -433,8 +443,9 @@ namespace ClawCanopy.Prototype
             _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
             float offset = -2.25f + Players.IndexOf(this)*1.5f;
-            MoveCrew(deploy ? PrototypeDeliveryBay.Pod + new Vector3(offset,0.2f,0.3f)
+            MoveCrew(deploy ? HatchPosition(offset)
                             : PrototypeDeliveryBay.Ship + new Vector3(offset,0.25f,0));
+            if (deploy) FaceHatch();
             _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; grassZones = 0;
             _winch = null; winchId = 0;
             debugFlight = false; _debugLift = 0; _controller.detectCollisions = true;
@@ -507,11 +518,35 @@ namespace ClawCanopy.Prototype
         [TargetRpc]
         private void FaceConsole() { _yaw = 0; _pitch = -10; }
 
+        // The hatch faces +Z. Keep all four lanes beyond the overhead screen and
+        // inside the deck so walking forward works immediately, even after looking up.
+        private Vector3 HatchPosition(float lane)
+        {
+            // A late join can reuse a still occupied slot after another player leaves.
+            int first = Mathf.Clamp(Mathf.RoundToInt((lane+2.25f)/1.5f),0,3);
+            for (int i=0;i<4;i++)
+            {
+                var point = PrototypeDeliveryBay.Pod + new Vector3(-2.25f+((first+i)%4)*1.5f,.06f,2.05f);
+                bool free = true;
+                foreach (var other in Players)
+                {
+                    if (!other || other==this || !other.IsAlive || other.Seated) continue;
+                    if ((other.transform.position-point).sqrMagnitude < 1f) { free=false; break; }
+                }
+                if (free) return point;
+            }
+            return PrototypeDeliveryBay.Pod + new Vector3(lane,.06f,2.05f);
+        }
+
+        [TargetRpc]
+        private void FaceHatch() { _yaw = 0; _pitch = 0; _sendTimer = 0; }
+
         private void StandUp()
         {
             _chair = 0;
             _boarding = 0;
-            MoveCrew(PrototypeDeliveryBay.Pod + new Vector3(transform.position.x-PrototypeDeliveryBay.Pod.x,0.18f,0.3f));
+            MoveCrew(HatchPosition(transform.position.x-PrototypeDeliveryBay.Pod.x));
+            FaceHatch();
         }
 
         private void TickChair(bool fresh)
@@ -572,31 +607,8 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (PrototypeEnvironmentBuildCheck.HideInspectionHud) return;
-            GUI.color = Color.white;
-            GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
-            var run = Session != null ? Session.Run : null;
-            DrawOrbital(run);
-            GUILayout.BeginArea(new Rect(16, 16, 580, 314), GUI.skin.box);
-            GUILayout.Label("CLAW & CANOPY — RECOVERY PROTOTYPE");
-            if (run != null) GUILayout.Label($"Day {run.Day} | Quota ${run.QuotaCredit}/${run.QuotaTarget} | Cash ${run.Cash} | {run.SecondsRemaining:0}s");
-            GUILayout.Label($"HP {health:0} | Stamina {stamina:0} | Light {charge:0}% ({(!lightPowered ? "off" : charge <= 0 ? "empty" : whiteLight ? "white" : "red")})");
-            GUILayout.Label($"Middle click: red/white  |  Wheel: wide to focused  {_focus*100:0}%");
-            DrawVisibilityMeter();
-            GUILayout.Label("WASD move/drive | Shift sprint | Hold C crouch | F light");
-            GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");
-            GUILayout.Label("Hold V, aim close at a downed body, then turn away and walk to drag; release V to let go.");
-            if (IsDragging || _dragHeld) GUILayout.Label("Drag: " + DragStatus);
-            GUILayout.Label("Mouse shoot | Space truck brake | Esc field menu");
-            GUILayout.Label(InShip ? "Orbital store | N deploy | J charge | B $40 health" : "J service at base | E sit in pod | Hold E on overhead screen");
-            if (DevelopmentCheatsEnabled) GUILayout.Label("F5 cheats | Double Space fly | Flight: Space up, Ctrl down, Shift fast");
-            PrototypeWinch displayWinch = _winch;
-            if (displayWinch == null && winchId != 0 && NetworkClient.spawned.TryGetValue(winchId, out var winchIdentity))
-                displayWinch = winchIdentity.GetComponent<PrototypeWinch>();
-            if (displayWinch != null) GUILayout.Label(displayWinch.Status);
-            if (!IsAlive) GUILayout.Label("Dead — prototype reset on next expedition (rescue/spectate pending)");
-            if (run != null && run.RunFailed) GUILayout.Label("Quota failed. At base press N to restart the run.");
-            GUILayout.EndArea();
-            DrawDevelopmentMenu();
+            if (_debugMenu) { DrawDevelopmentMenu(); return; }
+            if (Event.current.type == EventType.Repaint) DrawFieldHud(Session ? Session.Run : null);
         }
     }
 }

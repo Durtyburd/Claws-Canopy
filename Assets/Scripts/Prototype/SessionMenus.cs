@@ -183,7 +183,7 @@ namespace ClawCanopy.Prototype
             internal const int Close=-2;
             private static readonly string[] Species={"Raptor","Iguanodon","Parasaurolophus","T. rex","Compy","Pachy"};
 
-            internal int Draw(bool host,bool flight,bool god,string message)
+            internal int Draw(bool host,bool alive,bool flight,bool god,string message)
             {
                 var matrix=GUI.matrix;
                 var color=GUI.color;
@@ -210,7 +210,13 @@ namespace ClawCanopy.Prototype
                         if (Button(new Rect(840,y,184,36),"ALIVE")) return 10+2*i;
                         if (Button(new Rect(1034,y,192,36),"CORPSE")) return 11+2*i;
                     }
-                    if (Button(new Rect(544,534,335,42),"KILL AIMED DINOSAUR")) return 6;
+                    bool enabled = GUI.enabled;
+                    try
+                    {
+                        GUI.enabled = enabled && alive;
+                        if (Button(new Rect(544,534,335,42),"KILL AIMED DINOSAUR")) return 6;
+                    }
+                    finally { GUI.enabled = enabled; }
                     if (Button(new Rect(891,534,335,42),"RETURN TO BASE")) return 3;
                     if (Button(new Rect(544,586,335,42),"REPAIR & CHARGE TRUCK")) return 4;
                     if (Button(new Rect(891,586,335,42),"RECOVER EMPTY TRUCK")) return 5;

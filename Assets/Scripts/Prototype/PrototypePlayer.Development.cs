@@ -83,6 +83,7 @@ namespace ClawCanopy.Prototype
                 _sendTimer = 0;
             }
             _debugMenu = open;
+            SetWildlifeInspection(open);
             _cursorLocked = open ? false : _debugPreviousCursor;
             _lastSpaceTap = -10;
             Cursor.lockState = _cursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
@@ -184,6 +185,7 @@ namespace ClawCanopy.Prototype
             }
             if (action == 6)
             {
+                if (!IsAlive) return false;
                 Vector3 origin = transform.position + Vector3.up * EyeHeight;
                 Vector3 direction = Quaternion.Euler(_serverPitch, _serverYaw, 0) * Vector3.forward;
                 if (Physics.Raycast(origin, direction, out var hit, 100, ~0, QueryTriggerInteraction.Ignore))
@@ -200,7 +202,8 @@ namespace ClawCanopy.Prototype
         private void DrawDevelopmentMenu()
         {
             if (!_debugMenu || !DevelopmentCheatsEnabled) return;
-            int action = _cheats.Draw(MayUseDevelopmentTools, debugFlight, debugInvulnerable, debugMessage);
+            if (Event.current.type == EventType.Repaint) DrawWildlifeInspection();
+            int action = _cheats.Draw(MayUseDevelopmentTools, IsAlive, debugFlight, debugInvulnerable, debugMessage);
             if (action == FieldMenu.Cheats.Close) SetDebugMenu(false);
             else if (action >= 0 && MayUseDevelopmentTools) CmdDevelopmentAction(action);
         }

@@ -76,8 +76,71 @@ namespace ClawCanopy.Prototype
             Replay(27,new Vector3(-112.383f,-.977f,65.698f),Vector3.back,true);
         }
 
+        // Only the isolated stride process calls this. Keep real server Update,
+        // habitat selection and controller collision. Never force a destination.
+        private static IEnumerator CheckAiEscape(PrototypeHuntTarget compy,int id,Vector3 start,bool bank)
+        {
+            var motor=compy.GetComponent<CharacterController>();
+            var brain=compy.Animal;
+            var expected=bank ? Wildlife.Activity.Drink : Wildlife.Activity.Graze;
+            motor.enabled=false;
+            compy.transform.SetPositionAndRotation(start,Quaternion.identity);
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            brain.ProbeNeeds(bank ? .1f : .95f,bank ? .95f : .1f);
+            // Compare the real supporting mesh rather than root Y, which includes
+            // controller skin. Face +Z initially, downhill on the south bank.
+            var surface=bank ? GameObject.Find("South sloping riverbank")?.GetComponent<MeshCollider>() : null;
+            float Support(Vector3 feet)
+            {
+                if (!surface || !surface.Raycast(new Ray(feet+Vector3.up*2,Vector3.down),out var hit,4))
+                    throw new InvalidOperationException($"Stride AI #{id} lost bank support at {feet:F4}");
+                return hit.point.y;
+            }
+            float origin=bank ? Support(start) : 0;
+            float highest=origin;
+            float deadline=Time.time+12;
+            bool chose=false,stationary=false;
+            Vector3? goal=null;
+            compy.enabled=true;
+            while(Time.time<deadline)
+            {
+                yield return null;
+                var feet=compy.transform.position;
+                var offset=feet-start;
+                offset.y=0;
+                if (bank)
+                {
+                    float level=Support(feet);
+                    Check(level>=highest-.002f,$"Stride AI #{id} went deeper {highest:F4} to {level:F4} at {feet:F4}");
+                    highest=Mathf.Max(highest,level);
+                }
+                if (!chose || goal!=brain.SampleGoal)
+                {
+                    goal=brain.SampleGoal;
+                    Debug.Log($"Stride AI #{id} state={brain.State} goal={goal:F4} at={feet:F4} travel={offset.magnitude:F3}");
+                }
+                if (!chose)
+                {
+                    Check(brain.State==expected && goal.HasValue,$"Stride AI #{id} expected {expected}, got {brain.State} goal={goal}");
+                    chose=true;
+                }
+                stationary|=brain.Meal==expected;
+                if (stationary && (bank ? brain.Thirst : brain.Hunger)<.2f)
+                {
+                    Check(offset.magnitude>.5f && (!bank || highest>origin+.1f),
+                        $"Stride AI #{id} insufficient escape {offset:F4} support={origin:F4}->{highest:F4}");
+                    Debug.Log($"Stride AI #{id} completed {expected} state={brain.State} displacement={offset:F4} supportGain={highest-origin:F4}");
+                    compy.enabled=false;
+                    yield break;
+                }
+            }
+            throw new InvalidOperationException($"Stride AI #{id} timeout state={brain.State} goal={goal:F4} position={compy.transform.position:F4} heading={brain.SampleHeading:F3}");
+        }
+
         internal static IEnumerator Run(string folder)
         {
+            var evidence=WildlifePairEvidence.Current;
             var manager=UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
             if (manager.transport is PortTransport transport) transport.Port=17984;
             // Optional second Windows process uses only replicated observations.
@@ -112,7 +175,8 @@ namespace ClawCanopy.Prototype
                             released|=feeding && target.Meal==Wildlife.Activity.Rest;
                         }
                     }
-                    if(paid && released) { manager.StopClient(); yield break; }
+                    bool linked=evidence==null || evidence.Poll();
+                    if(paid && released && linked) { manager.StopClient(); yield break; }
                 }
                 throw new InvalidOperationException($"Observer timeout live={live.Count} kills={killed.Count} feed={feeding}");
             }
@@ -148,7 +212,20 @@ namespace ClawCanopy.Prototype
             if(StrideOnly)
             {
                 foreach(var actor in animals) actor.enabled=false;
-                CheckStrides(roster["Compsognathus"]);
+                var strideActor=roster["Compsognathus"];
+                CheckStrides(strideActor);
+                // Disabled targets remain in the host index. Remove other animals
+                // for this terminal fixture only, including their solid controllers.
+                foreach(var other in animals)
+                {
+                    if (other==strideActor) continue;
+                    other.Animal.Remove();
+                    other.GetComponent<CharacterController>().enabled=false;
+                }
+                var bankCheck=CheckAiEscape(strideActor,23,new Vector3(-16.436f,-.956f,65.193f),true);
+                while(bankCheck.MoveNext()) yield return bankCheck.Current;
+                var treeCheck=CheckAiEscape(strideActor,24,new Vector3(-43.856f,.603f,20.287f),false);
+                while(treeCheck.MoveNext()) yield return treeCheck.Current;
                 yield break;
             }
             viewer.CmdPickOffer(1);
@@ -275,6 +352,7 @@ namespace ClawCanopy.Prototype
                 compy.Animal.State!=Wildlife.Activity.Flee,"Stale sight or fear "+Snapshot());
             Debug.Log("Wildlife controls passed: satiation, obstruction, search and escape expiry");
 
+            if (evidence != null) foreach (var tick in evidence.Sync("live", rex, compy)) yield return tick;
             Stage(.95f,5.4f,false);
             float start=Time.time;
             bool pursued=false,escaped=false,ate=false;
@@ -299,8 +377,10 @@ namespace ClawCanopy.Prototype
                     deaths++;
                     after=remains.Value;
                     Check(pursued && escaped && after==Mathf.RoundToInt(before*.75f) && remains.Edible,"Invalid kill "+Snapshot());
+                    if (evidence != null) foreach (var tick in evidence.Sync("death", rex, compy)) yield return tick;
                 }
                 wasDead=compy.IsDead;
+                if (evidence != null && !ate && wasDead && rex.Meal==Wildlife.Activity.Feed) foreach (var tick in evidence.Sync("feed", rex, compy)) yield return tick;
                 ate|=wasDead && rex.Meal==Wildlife.Activity.Feed;
                 if (ate && rex.Animal.Hunger<.2f) break;
             } while(Time.time-start<20);
@@ -308,7 +388,8 @@ namespace ClawCanopy.Prototype
                 remains.Value==Mathf.RoundToInt(before*(.75f-.15f)) && remains.Value>0 && remains.Edible && !string.IsNullOrEmpty(identity) &&
                 identity==remains.CargoId && !remains.Body.isKinematic,"Hunt incomplete "+Snapshot());
             Debug.Log($"Hunt passed: salvage {before} -> {after} -> {remains.Value}, "+Snapshot());
-            if(paired)
+            if (evidence != null) foreach (var tick in evidence.Sync("release", rex, compy)) yield return tick;
+            if(paired && evidence==null)
             {
                 // Let the client see the last value before crew wipe and reset.
                 float until=Time.realtimeSinceStartup+8;
@@ -322,9 +403,18 @@ namespace ClawCanopy.Prototype
                 float wait=Time.time+5;
                 while(rex.Meal!=Wildlife.Activity.Feed && Time.time<wait) yield return null;
                 Check(rex.Meal==Wildlife.Activity.Feed,"Missing interruption fixture "+Snapshot());
+                if (evidence != null) foreach (var tick in evidence.Sync(attempt==0 ? "refeed" : "finalfeed", rex, compy)) yield return tick;
                 rex.TakeDamage(attempt==0 ? 1 : 10000);
                 Check(rex.IsDead==(attempt==1) && rex.Meal==Wildlife.Activity.Rest &&
                     rex.Animal.Meal==Wildlife.Activity.Rest && remains.Value==54,"Meal interruption "+Snapshot());
+                if (evidence != null) foreach (var tick in evidence.Sync(attempt==0 ? "interrupted" : "fatal", rex, compy)) yield return tick;
+            }
+            if(evidence!=null)
+            {
+                // Let the client see the last value before crew wipe and reset.
+                float until=Time.realtimeSinceStartup+8;
+                while(PrototypePlayer.Active.Count>1 && Time.realtimeSinceStartup<until) yield return null;
+                Check(PrototypePlayer.Active.Count==1,"Observer did not acknowledge feeding");
             }
             rex.enabled=compy.enabled=false;
             UnityEngine.Object.Destroy(wall);

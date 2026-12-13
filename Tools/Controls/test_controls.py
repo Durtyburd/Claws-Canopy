@@ -51,6 +51,7 @@ def label_code():
 
 
 def production():
+    development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
         "com.unity.inputsystem@*/InputSystem/Devices/Keyboard.cs")
     enum = block(keyboard.read_text(encoding="utf-8-sig"), "public enum Key\n", 4)
@@ -62,6 +63,8 @@ def production():
             block(read("FieldMenu.cs"), "internal void HandleKeys(") +
             "\n}\npartial class PrototypePlayer {\n" +
             block(read("PrototypePlayer.cs"), "private void Update()") + "\n" +
+            block(development, "private bool UpdateDevelopmentControls()") + "\n" +
+            block(development, "private void SetDebugMenu(") + "\n" +
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
             "\n}" + label_code() + "\n}")
 
@@ -89,7 +92,7 @@ class ControlsTests(unittest.TestCase):
 
     def run_case(self, *steps):
         directory = self.cwd / self._testMethodName
-        directory.mkdir()
+        directory.mkdir(exist_ok=True)
         for step in steps:
             subprocess.run([self.dotnet, self.cwd / "Controls.dll", step],
                            cwd=directory, check=True)
@@ -111,6 +114,12 @@ class ControlsTests(unittest.TestCase):
 
     def test_mouse_only_spectator(self):
         self.run_case("mouse-only")
+
+    def test_debug_overlay_close(self):
+        for key in ("F5", "Escape"):
+            for mode in ("foot", "flight", "seated", "spectator-left", "spectator-right"):
+                with self.subTest(key=key, mode=mode):
+                    self.run_case(f"overlay/{key}/{mode}")
 
     def test_world_hud_and_commands(self):
         self.run_case("labels")

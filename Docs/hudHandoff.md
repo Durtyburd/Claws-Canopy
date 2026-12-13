@@ -99,3 +99,28 @@ Evidence paths relative to `Builds/CrewPreview/` on the test machine. Generated 
 - `MenuChecks/2026-12-13_23-30-00-340_UTC_menu-escape.png` shows the active hunt, Resume highlighted, crew count, quota and navigation. The live-hunt footer crosses the flashlight silhouette but remains readable.
 
 No clipped controls or overlapping labels observed. The fixture asserts a visible unlocked cursor in the offline pages and field menu, then a hidden locked cursor on resume. The screenshots do not show the physical pointer. Staged navigation exercises lobby state and the field toggle, leaving actual keyboard and pointer actions, address editing, cancellation, LAN connections and 720p unverified.
+
+## Host wildlife inspection · 2026-12-13
+
+PrototypePlayer.Development.cs calls PrototypePlayer.WildlifeInspection.cs on F5 transitions and repaints. Include the new .meta. No scene setup, bindings, network fields or commands were added. Use the existing developer launch and local host. Center the crosshair on an animal within 100 m and open F5. A single camera ray accepts only the first solid hit and ignores triggers. A wall blocks selection. A miss requires closing and reopening after aiming again.
+
+The left panel follows the selected identity while F5 is open, including when another animal crosses in front or the original moves behind cover. It never retargets automatically. Existing gameplay actions retain their own aim logic. The inspector reports species, netId, night seed, wildlife activity, hunger and thirst, world position and optional wildlife target ID and sampled goal. Values come from the host brain. A missing target or goal displays two dashes. Cover, inactive and dead states suppress stale goals. Sampled goals are decision points. The panel has no stall timer or live target map. Match the same night seed and ID when comparing with WildlifeChecks/night.csv. The existing CrewPreview recording for seed -1719103292 predates this UI.
+
+**Offline evidence.** Unity Roslyn editor and development-player source compiles returned 0. A temporary C# harness compiled the real inspector against simulated Unity and Mirror objects. All 17 checks passed, covering closed and unauthorized use, blocking first hit, no automatic acquisition, crossing animals, live values, cover, death, despawn, reused ID, pooled object, authority loss, disconnect, server stop, destroyed object, disable and close. The harness checked the requested 100 m distance, all-layer mask and trigger exclusion. It supplied first hits directly. It cannot verify actual collider placement or Unity callbacks.
+
+Twenty distinct labels fit using Windows Consolas metrics at both sizes, including a 10-digit ID, signed seed and Pachycephalosaurus. Maximum measured widths were 345 of 428 and 518 of 642 pixels. Inspector and developer controls have 20 and 30 pixels of separation respectively.
+
+**Lead integration check.** At 720p and 1080p compare normal launch, developer client and developer host. Confirm a wall blocks initial acquisition, a crossing animal preserves the first ID and a despawn clears it. Reopen after a miss, check live movement and needs, then end the session with F5 open and reconnect. Confirm no previous selection persists. Check real panel rendering, no markers or extra action input and unchanged F5 close behavior. No player launches or Unity builds performed for this change.
+## WildlifePreview F5 capture · 2026-12-13 23:51:51 UTC
+
+Lead ran the rendered Windows development player with `-csdev -cs-inspector-check`. Evidence beside the executable in `Builds/WildlifePreview/InspectorChecks` includes `result.txt` and `2026-12-13_23-51-51-069_UTC_inspector.png`.
+
+**PASS at 1920×1080.** The local host had listening disabled. The first solid hit at 7.25 m selected Raptor netId 4, seed -1700158328. Activity changed from Rest to Drink, hunger from 0.627 to 0.629 and thirst from 0.779 to 0.782. The PNG matches the live sample including position (-65.05, 0.03, 31.36). It shows no wildlife target and a sampled goal of (-70.00, -0.47, 63.80). Closing cleared the selection and restored the cursor.
+
+The amber headings, species, needs, coordinates and all controls fit without clipping or overlap. A 30 px gap separates the panels. The muted seed and lock hint are legible at native size. The fixture uses SetDebugMenu directly. Physical F5 input, 720p rendering and multiplayer spectator transitions remain unverified by this run.
+
+### Spectator targeting review
+
+PrototypePlayer.Update processes F5 before the life check. FollowCrewView moves the local camera to the surviving teammate. Inspection uses that camera, while ApplyDevelopmentAction(6) uses the host body's eye and server angles. A dead host can therefore inspect one animal and act on another.
+
+Recommend including IsAlive in CanInspectWildlife for acquisition and continued validation, rejecting action 6 on the server before its raycast and disabling that button while dead. IsAlive excludes both dead crew and waiting arrivals. Keep unrelated F5 controls available. Verify death with F5 open, reopening while following, no survivor and fresh acquisition after redeployment. This does not guarantee identical targets for living players. The inspector locks on open while the action ray is evaluated on click, and a driver's camera can have a different origin.

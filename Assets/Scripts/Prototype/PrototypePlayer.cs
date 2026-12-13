@@ -184,8 +184,10 @@ namespace ClawCanopy.Prototype
             }
             else
             {
-                bool consumedEscape = UpdateDevelopmentControls();
-                if (kb.escapeKey.wasPressedThisFrame && !consumedEscape && !_debugMenu)
+                // Closing restores cursor lock immediately. Consume that frame, but
+                // let opening continue to the forced neutral input packet below.
+                if (UpdateDevelopmentControls() && !_debugMenu) return;
+                if (kb.escapeKey.wasPressedThisFrame && !_debugMenu)
                 {
                     _menu.Toggle();
                     SetFieldCursor();

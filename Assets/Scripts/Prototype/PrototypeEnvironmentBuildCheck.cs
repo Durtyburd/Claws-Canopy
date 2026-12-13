@@ -34,6 +34,7 @@ namespace ClawCanopy.Prototype
             bool observer=wildlife && Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-observe");
             if (wildlife) HideInspectionHud=true;
             check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife && WildlifeCheck.StrideOnly ? "StrideChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
+            if (wildlife) check._output = WildlifePairEvidence.Route(check._output);
             Directory.CreateDirectory(check._output);
             File.WriteAllText(Path.Combine(check._output, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             Application.runInBackground = true;

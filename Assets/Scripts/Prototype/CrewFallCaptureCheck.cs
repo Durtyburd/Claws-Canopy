@@ -123,9 +123,10 @@ namespace ClawCanopy.Prototype
             var manager = FindAnyObjectByType<PrototypeSessionManager>();
             Require(manager && manager.mode == NetworkManagerMode.Offline && !NetworkServer.active &&
                 !NetworkClient.active, "Expected a fresh offline process");
-            Require(manager.transport is PortTransport, "Expected a configurable host port");
-            ((PortTransport)manager.transport).Port = 17984;
+            // No remote peers are involved. Keep the wildlife test port available.
+            NetworkServer.listen=false;
             manager.StartHost();
+            Require(!NetworkServer.listen,"Fall fixture must remain local");
             float timeout = Time.realtimeSinceStartup + 20;
             while (!NetworkClient.ready || !NetworkClient.localPlayer)
             {

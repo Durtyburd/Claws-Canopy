@@ -9,6 +9,8 @@ using UnityEngine.InputSystem;
 
 namespace UnityEngine
 {
+    enum CursorLockMode { None, Locked }
+    static class Cursor { public static CursorLockMode lockState; public static bool visible; }
     // Only Save writes, so forgetting to flush is observable in the next process.
     static class PlayerPrefs
     {
@@ -63,6 +65,7 @@ namespace UnityEngine.InputSystem
         public Keyboard(params Key[] keys) => allKeys = keys.Select(k => new Button(k,true,true)).ToArray();
         public Button this[Key key] => allKeys.FirstOrDefault(b => b.keyCode == key) ?? new Button(key);
         public Button escapeKey => this[Key.Escape];
+        public Button f5Key => this[Key.F5];
         public Button spaceKey => this[Key.Space];
         public Button leftCtrlKey => this[Key.LeftCtrl];
         public Button upArrowKey => this[Key.UpArrow];
@@ -110,15 +113,18 @@ namespace ClawCanopy.Prototype
         bool _cursorLocked = true, isLocalPlayer = true, IsSpectator, dead;
         bool _debugMenu = false, debugFlight = false, Seated = false;
         bool IsAlive => !IsSpectator && !dead;
-        bool DevelopmentCheatsEnabled => false;
+        bool DevelopmentCheatsEnabled, _debugPreviousCursor, inspecting;
+        int truckId = 0;
+        float _lastSpaceTap = -10;
         float _sendTimer, _yaw, _pitch, _nextStandRequest, _localFocus = .5f;
-        bool UpdateDevelopmentControls() => false;
+        void SetWildlifeInspection(bool open) => inspecting = open;
+        void CmdDevelopmentAction(int action) => events.Add("development" + action);
         void SetFieldCursor() => _cursorLocked = !_menu.Open;
 
         readonly List<string> events = new();
         void CmdAction(int n) => events.Add("action" + n);
         void CmdLamp(bool lens) => events.Add("lamp");
-        void CmdDebugLift(float lift) => events.Add("lift");
+        void CmdDebugLift(float lift) => events.Add(lift == 0 ? "zero-lift" : "lift");
         void RequestFocus(float amount) => events.Add("focus");
         void CycleCrew(int step) => events.Add("cycle" + step);
         void CmdInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
@@ -145,6 +151,36 @@ namespace ClawCanopy.Prototype
                 $"expected [{string.Join(",",expected)}], got [{string.Join(",",events)}]");
         }
 
+        void CheckOverlay(Key close, string mode, Mouse mouse)
+        {
+            DevelopmentCheatsEnabled = true;
+            debugFlight = mode == "flight";
+            Seated = mode == "seated";
+            IsSpectator = mode.StartsWith("spectator");
+            if (mode == "spectator-right")
+            {
+                mouse.rightButton = mouse.leftButton;
+                mouse.leftButton = new Button();
+            }
+
+            // Open between scheduled sends. A neutral packet must still go out immediately.
+            _sendTimer = 1;
+            Frame(new Keyboard(Key.F5,Key.W,Key.Space,Key.E),mouse,
+                IsSpectator ? Array.Empty<string>() : debugFlight ?
+                new[]{"neutral","zero-lift"} : new[]{"neutral"});
+            Check(_debugMenu && inspecting && !_cursorLocked && Cursor.visible, "overlay did not open");
+            Frame(new Keyboard(close,Key.Space,Key.W,Key.E),mouse);
+            Check(!_debugMenu && !inspecting && !_menu.Open && _cursorLocked && !Cursor.visible,
+                "overlay did not return directly to play");
+            Check(_yaw == 0 && _pitch == 0, "overlay leaked look input");
+
+            // A new edge on the next frame must still reach the normal input path.
+            if (IsSpectator) Frame(new Keyboard(),mouse,mode == "spectator-left" ? "cycle1" : "cycle-1");
+            else if (Seated) Frame(new Keyboard(Key.Space),null,"neutral","action8");
+            else if (debugFlight) Frame(new Keyboard(Key.Space),null,"neutral","lift");
+            else Frame(new Keyboard(Key.W),mouse,"forward","lamp","focus","action6");
+        }
+
         void Run(string test)
         {
             var click = new Button(Key.None,true,true);
@@ -152,6 +188,12 @@ namespace ClawCanopy.Prototype
                                    delta=new(3,4), scroll=new(0,120) };
             var keys = new Keyboard(Key.W, Key.E);
             var esc = new Keyboard(Key.Escape);
+            if (test.StartsWith("overlay/"))
+            {
+                var parts = test.Split('/');
+                CheckOverlay(Enum.Parse<Key>(parts[1]),parts[2],busy);
+                return;
+            }
             switch (test)
             {
                 case "labels":

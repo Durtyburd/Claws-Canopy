@@ -2,6 +2,13 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 23:57 UTC wildlife verification
+
+- Full baseline -1719103292 archived in prototype-validation/nights. Two predation deaths and a 1138.9 s Compy stall. Comparing a fresh seed in WildlifePreview with body-sized clearance and bank recovery.
+- Normal AI from exact starts 23 and 24 completed Drink and Graze in two separate isolated Windows runs. No equivalent steep slope fix yet.
+- Paired host and observer matched all eight phases for predator 10 and prey 13, salvage 90 to 68 to 54. Nonlethal interruption held the server animal until acknowledgment. This checks replicated state only.
+- F5 host inspection verified on a raptor at 1080p. Nine controls groups passed. Right-side crew fall recorded all 101 samples and reset, but the legs appear occluded mid-fall. Investigate before accepting the visuals.
+
 ## December 13, 23:48 UTC controller replay
 
 - WildlifePreview 23:47:23 passed -csdev -cs-wildlife-check -cs-stride-check. Compys 23 and 27 climbed 0.315 and 0.356 m. Both rejected riverward movement. Compy 24 cleared redwood 032. All three traveled 0.792 m horizontally under direct controller input. Independent AI decisions and steep slope 26 remain open.

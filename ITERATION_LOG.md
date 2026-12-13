@@ -154,3 +154,5 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 2026-12-13 | A passing key label check still cropped LAUNCH. Wait for the seat camera, match both poses and check projected corners. All four replacement frames passed visual review.
 
 2026-12-13 | Record feet and intended heading during stalls. Replaying three exact poses isolated geometry from AI decisions in seconds. Keep separate checks for each.
+
+2026-12-13 | Match host and observer by predator ID, prey ID and cargo identity. A generic feeding flag could have matched unrelated animals. Review footage even when reset tests pass.

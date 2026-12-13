@@ -55,3 +55,5 @@ The 13 views in [Forest review](../Docs/ForestReview.md) include the north loop,
 Stationary truck view after cab clearance changes, [720p](2026-12-13_23-19-00-816_UTC_hud-truck.png) and [1080p](2026-12-13_23-19-16-895_UTC_hud-truck.png). These views check forward visibility on level ground.
 
 2026-12-13 23:40 UTC | Native 1080p remapped controls in the [pod](2026-12-13_23-40-05_UTC_controls-pod.png) and [shop](2026-12-13_23-40-05_UTC_controls-shop.png). Test bindings were temporary.
+
+2026-12-13 23:51 UTC | [Host inspection](2026-12-13_23-51-51-069_UTC_inspector.png) shows raptor 4 starting a trip to water. Activity represents intent.

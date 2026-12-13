@@ -1,6 +1,6 @@
 """Collect independent crew fall trials from a fresh WildlifePreview package.
 
-Run serially because the players share a local host port. Each invocation checks
+Run serially to avoid competing for rendering time. Each invocation checks
 for fresh artifacts. A completed capture still requires visual review.
 """
 import argparse
@@ -24,16 +24,20 @@ def check_output(folder, started):
     if not fresh(result) or not fresh(samples):
         raise RuntimeError(f"Missing fresh results in {folder}")
     report = result.read_text(encoding="utf-8-sig")
-    if not report.startswith("PASS"):
+    if not report.startswith("PASS") or "reset_verified=True" not in report:
         raise RuntimeError(report)
     with samples.open(encoding="utf-8-sig", newline="") as source:
-        if sum(1 for _ in csv.DictReader(source)) < 2:
-            raise RuntimeError("Insufficient samples")
-    frames = [p for p in folder.rglob("*")
-              if p.suffix.lower() in {".png", ".jpg", ".jpeg"} and fresh(p)]
-    if len(frames) < 2:
-        raise RuntimeError("Insufficient fresh frames")
-    return len(frames)
+        rows = list(csv.DictReader(source))
+    if len(rows) != 101:
+        raise RuntimeError(f"Expected 101 samples, got {len(rows)}")
+    for step, row in enumerate(rows):
+        filename = f"frame_{step:04d}.jpg"
+        if row["filename"] != filename or int(row["physics_step"]) != step:
+            raise RuntimeError(f"Frame/physics mismatch at {step}")
+        frame = folder / filename
+        if not fresh(frame) or not frame.stat().st_size:
+            raise RuntimeError(f"Missing, stale or empty frame {filename}")
+    return len(rows)
 
 
 def main():
@@ -54,8 +58,7 @@ def main():
             started = time.time_ns()
             subprocess.run([str(exe), "-csdev", "-cs-fall-check",
                             "-cs-fall-direction", direction, "-cs-fall-view", view,
-                            "-screen-fullscreen", "0", "-screen-width", "1280",
-                            "-screen-height", "720", "-logFile", str(log)],
+                            "-logFile", str(log)],
                            cwd=BUILD, check=True, timeout=120)
             count = check_output(folder, started)
             print(direction, view, count, "fresh frames", flush=True)

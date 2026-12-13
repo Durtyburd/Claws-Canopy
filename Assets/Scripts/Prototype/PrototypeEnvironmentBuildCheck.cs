@@ -54,11 +54,39 @@ namespace ClawCanopy.Prototype
             manager.StartHost(); float timeout = Time.realtimeSinceStartup + 15;
             while ((PrototypePlayer.Active.Count == 0 || !NetworkClient.ready) && Time.realtimeSinceStartup < timeout) yield return null;
             Require(PrototypePlayer.Active.Count == 1, "Host player did not initialize");
-            var player = PrototypePlayer.Active[0]; manager.BeginOrEndNight(player);
+            var player = PrototypePlayer.Active[0];
+            yield return new WaitForSeconds(0.6f);
+            HideInspectionHud = true;
+            Require(player.InShip,"Crew did not spawn in orbit");
+            ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-shop.png"));
+            yield return new WaitForSeconds(0.5f);
+            manager.BeginOrEndNight(player);
             yield return new WaitForSeconds(0.5f);
             Require(manager.Run.IsNightActive, "Night did not start");
             Require(player.ApplyDevelopmentAction(0) && player.SetDevelopmentFlashlight(true), "Inspection flight/light unavailable");
             player.ApplyDevelopmentAction(1);
+            var shuttle = PrototypeDeliveryBay.Pod;
+            foreach (string site in new[]{"pod","pad","console"})
+            {
+                bool pod = site=="pod";
+                if (site=="console")
+                    Require(player.StageDevelopmentView(shuttle+new Vector3(0,-0.4f,-1),shuttle+new Vector3(0,2.24f,1.15f)),"Cannot frame console");
+                else Require(player.StageDevelopmentView(pod ? shuttle+new Vector3(0,0.25f,6.5f) : new Vector3(3,3,6),
+                    pod ? shuttle+new Vector3(0,1.45f,-1) : new Vector3(11,0,0)),"Cannot frame "+site);
+                yield return new WaitForSeconds(0.6f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-"+site+".png"));
+                yield return new WaitForSeconds(0.45f);
+            }
+            Require(player.StageDevelopmentView(new Vector3(1,2,12),new Vector3(11,5,0)),"Cannot frame launch");
+            Require(manager.DebugSpawnTarget(player,false,true,new Vector3(11,0,0)),"Cannot stage cargo");
+            yield return new WaitForSeconds(0.45f);
+            int balance = manager.Run.Cash;
+            PrototypeDeliveryBay.Current.Launch(manager.Run);
+            Require(manager.Run.Cash>balance,"Windows pad did not credit the carcass");
+            yield return new WaitForSeconds(1.82f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-launch.png"));
+            yield return new WaitForSeconds(0.5f);
+            HideInspectionHud = false;
             var hero = GameObject.Find("Approved redwood and fern forest");
             Require(hero != null && GameObject.Find("Distant redwoods") != null, "Hero section or perimeter missing from package");
             var batches = hero.GetComponent<ForestInstances>();

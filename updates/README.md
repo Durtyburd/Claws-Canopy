@@ -1,5 +1,7 @@
 # Screenshot updates
 
+- [Cleaned Compy](2026-12-13_compy-clean-blender.png) is a Blender inspection render of the rigged derivative. The detached underside strip is removed. This is an asset preview.
+
 - December 13 evening forest pass. [Windows captures](../Docs/ForestReview.md) cover the northern grade, mixed redwoods, hiding grass and flashlight settings. Neutral inspection raises the lighting for art review only.
 
 - `2026-12-13_10-40-46_standalone-supplied-models.png`: inspected actual Windows build capture with the supplied live raptor and soldier art. The crew is a visual fixture, not a remote client. Uses normal night lighting; the developer model probe stages the view.

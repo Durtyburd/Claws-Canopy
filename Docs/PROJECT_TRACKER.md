@@ -2,9 +2,15 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Orbital shop, pod and cargo pad — December 13
+
+The host test deploys from the ship, verifies the truck interlock, launches an unloaded carcass once, checks the seated screen hold and returns to the ship. A second deployment checks a fatal pad launch. Boarding uses four exclusive seats with a two-second hold. Test with a remote player before accepting the 30-second warning, disconnects and simultaneous chair claims. The shop is a separate room in the same scene with a prototype health purchase. Travel is instantaneous and seating still needs character poses.
+
+The user-supplied Compy is archived under SourceArt/Creatures. Blender removed a disconnected eight-triangle strip from the processed copy. The model has skinning and no embedded clips. Rig animation, gameplay scale, carry logic and Unity integration remain open.
+
 ## Northern ridge, stalking and light · December 13
 
-Three northern strips follow ForestRidgeRoad, with grades up to 3.15 m above the junction and bends up to 8.4 m from the former straight route. Existing bridge and turnout connections remain. The host drove an unloaded truck up the ridge and back down to the next junction. Full throttle on the forest soil probe reached 3.18 m/s. A loaded circuit and remote co-op still need testing.
+Three northern strips follow ForestRidgeRoad, with grades up to 3.15 m above the junction and bends up to 8.4 m from the former straight route. Existing bridge and turnout connections remain. The host drove an unloaded truck up the ridge and back down to the next junction. Full throttle on the forest soil probe reached 3.18 m/s. The loaded recovery test now follows the curved ridge, crosses both bridges with one small carcass and verifies one payout and removal on manual launch. Large tows and remote co-op still need testing.
 
 The new bake has 38 large ambush beds and 49 smaller crouching pockets. One northern raptor starts in cover. A host test verified crouching concealment and a stalking advance inside vegetation. Dinosaurs still need to seek cover deliberately. The Iguanodon exception allows waiting in small patches while exposed parts remain visible.
 

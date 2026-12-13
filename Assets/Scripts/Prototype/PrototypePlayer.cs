@@ -47,8 +47,8 @@ namespace ClawCanopy.Prototype
         private PrototypeSessionManager _session;
         private bool _cursorLocked = true;
         public bool IsAlive => health > 0;
-        public bool IsAtBase => Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
-        public float EyeHeight => low ? 0.65f : 1.65f;
+        public bool IsAtBase => InShip || Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
+        public float EyeHeight => Seated ? 1.15f : low ? 0.65f : 1.65f;
         public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (!BeamActive ? 0.52f : whiteLight ? 1.5f : 0.82f);
         public void EnterGrass() { if (isServer) grassZones++; }
         public void ExitGrass() { if (isServer) grassZones = Mathf.Max(0, grassZones - 1); }
@@ -112,11 +112,16 @@ namespace ClawCanopy.Prototype
                     (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0)) : Vector2.zero;
                 CmdInput(movement, _yaw, _pitch, _cursorLocked && kb.leftShiftKey.isPressed,
                     _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed,
-                    _cursorLocked && kb.vKey.isPressed, kb.spaceKey.isPressed);
+                    _cursorLocked && kb.vKey.isPressed, kb.spaceKey.isPressed, _cursorLocked && kb.eKey.isPressed);
                 if (DevelopmentCheatsEnabled && debugFlight)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }
             if (!_cursorLocked) return;
+            if (Seated)
+            {
+                if (kb.spaceKey.wasPressedThisFrame) CmdAction(8);
+                return;
+            }
             if (kb.eKey.wasPressedThisFrame) CmdAction(0);
             if (kb.tKey.wasPressedThisFrame) CmdAction(1);
             if (kb.gKey.wasPressedThisFrame) CmdAction(2);
@@ -167,12 +172,13 @@ namespace ClawCanopy.Prototype
         }
 
         [Command]
-        private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake)
+        private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake, bool interact)
         {
 #if UNITY_EDITOR
             // Discard already queued local packets during a scripted physics walk.
             if (_fixtureOwnsMovement) return;
 #endif
+            _holdingScreen = interact;
             ReceiveMovement(movement, yaw, pitch, sprint, crouch, reel, drag, brake);
         }
 
@@ -198,6 +204,8 @@ namespace ClawCanopy.Prototype
             if (!isServer) return;
             bool fresh = Time.time - _lastInput < 0.3f;
             if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
+            if (_launchNotice != null && NetworkTime.time > _noticeUntil) _launchNotice = null;
+            if (Seated) { TickChair(fresh); return; }
             if (BeamActive) charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
             if (_truck != null)
             {
@@ -280,7 +288,8 @@ namespace ClawCanopy.Prototype
         {
             if (!IsAlive || Time.time < _actionTime) return;
             _actionTime = Time.time + 0.12f;
-            if (action == 4) { if (IsAtBase) Session.BeginOrEndNight(this); return; }
+            if (Seated) { if (action == 8) StandUp(); return; }
+            if (action == 4) { if (InShip && !Session.Run.IsNightActive) Session.BeginOrEndNight(this); return; }
             if (action == 5 && IsAtBase)
             {
                 charge = 100;
@@ -288,7 +297,7 @@ namespace ClawCanopy.Prototype
                     if (Vector3.Distance(truck.transform.position, transform.position) < 12) { truck.Recharge(100); truck.Repair(200); }
                 return;
             }
-            if (action == 7 && IsAtBase && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
+            if (action == 7 && InShip && !Session.Run.IsNightActive && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
             { health = Mathf.Min(150, health + 25); return; }
             if (action == 0 && _truck != null) { LeaveTruck(); return; }
             if (action == 1 || action == 2)
@@ -310,6 +319,7 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (action != 0) return;
+            if (UseStation(hit.collider)) return;
             var vehicle = hit.collider.GetComponentInParent<PrototypeTruck>();
             if (vehicle != null && !vehicle.IsDriven)
             {
@@ -356,13 +366,17 @@ namespace ClawCanopy.Prototype
         }
 
         public void ExpireOutsideBase() { if (isServer && !IsAtBase) { health = 0; CancelDragging("Expedition expired"); LeaveTruck(); } }
-        public void PrepareForNight()
+        public void PrepareForNight(bool deploy = false)
         {
             if (!isServer) return;
             CancelDragging("Expedition reset");
-            health = 100; charge = 100; stamina = 100;
+            if (!deploy) health = 100;
+            charge = 100; stamina = 100;
+            _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
-            _controller.enabled = false; transform.position = new Vector3(-6 + Players.IndexOf(this) * 2, 0.3f, -8);
+            float offset = -2.25f + Players.IndexOf(this)*1.5f;
+            MoveCrew(deploy ? PrototypeDeliveryBay.Pod + new Vector3(offset,0.2f,0.3f)
+                            : PrototypeDeliveryBay.Ship + new Vector3(offset,0.25f,0));
             _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; grassZones = 0;
             _winch = null; winchId = 0;
             debugFlight = false; _debugLift = 0; _controller.detectCollisions = true;
@@ -382,12 +396,121 @@ namespace ClawCanopy.Prototype
             GUI.color = previous;
         }
 
+        #region Orbital seating and continuous console hold (chair zero is standing)
+        [SyncVar] private int _chair;
+        [SyncVar] private float _boarding;
+        [SyncVar] private string _launchNotice;
+        private double _noticeUntil;
+        private bool _holdingScreen;
+        public bool Seated => _chair != 0;
+        public bool InShip => (transform.position-PrototypeDeliveryBay.Ship).sqrMagnitude < 15*15;
+
+        internal void LostOnExpedition()
+        {
+            if (!isServer) return;
+            health = 0;
+            _chair = 0;
+            _boarding = 0;
+            CancelDragging("Crew lost");
+            LeaveTruck(true);
+        }
+
+        private void MoveCrew(Vector3 destination)
+        {
+            _controller.enabled = false;
+            transform.position = destination;
+            GetComponent<NetworkTransformBase>()?.ServerTeleport(destination,Quaternion.identity);
+            _controller.enabled = !Seated;
+            _vertical = 0;
+            _impact = Vector3.zero;
+        }
+
+        private bool UseStation(Collider part)
+        {
+            if (!Session.Run.IsNightActive || !part.GetComponentInParent<PrototypeDeliveryBay>()) return false;
+            if (part.name == "OrbitalButton")
+            {
+                _launchNotice = PrototypeDeliveryBay.Current.Launch(Session.Run);
+                _noticeUntil = NetworkTime.time + 4;
+                return true;
+            }
+            if (!part.name.StartsWith("OrbitalSeat") || !int.TryParse(part.name.Substring(11),out int slot)
+                || slot < 0 || slot >= 4) return false;
+            foreach (var other in Players)
+                if (other && other.IsAlive && other._chair == slot+1) return true;
+            CancelDragging("Boarded pod");
+            _chair = slot+1;
+            low = false;
+            MoveCrew(PrototypeDeliveryBay.Pod + new Vector3(-2.25f+slot*1.5f,0.12f,-1));
+            FaceConsole();
+            return true;
+        }
+
+        [TargetRpc]
+        private void FaceConsole() { _yaw = 0; _pitch = -10; }
+
+        private void StandUp()
+        {
+            _chair = 0;
+            _boarding = 0;
+            MoveCrew(PrototypeDeliveryBay.Pod + new Vector3(transform.position.x-PrototypeDeliveryBay.Pod.x,0.18f,0.3f));
+        }
+
+        private void TickChair(bool fresh)
+        {
+            transform.rotation = Quaternion.Euler(0,_serverYaw,0);
+            var direction = Quaternion.Euler(_serverPitch,_serverYaw,0)*Vector3.forward;
+            if (Session.Run.DepartureTime>0 || !fresh || !_holdingScreen ||
+                !Physics.Raycast(transform.position+Vector3.up*EyeHeight,direction,out var hit,4,~0,QueryTriggerInteraction.Ignore)
+                || hit.collider.name!="OrbitalScreen")
+            {
+                _boarding = 0;
+                return;
+            }
+            _boarding = Mathf.Clamp01(_boarding+Time.fixedDeltaTime/2);
+            if (_boarding >= 1) Session.RequestDeparture(this);
+        }
+
+        private void DrawOrbital(PrototypeRun run)
+        {
+            if (!run) return;
+            float x = Screen.width/2f-170, y = Screen.height*0.71f;
+            if (run.DepartureTime>0)
+                GUI.Box(new Rect(x,y-34,340,30),$"BOARD NOW   /   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost");
+            if (Seated)
+            {
+                GUI.Box(new Rect(x,y,340,42),"Look up and hold E to launch   /   Space to stand");
+                GUI.color = Color.cyan;
+                GUI.DrawTexture(new Rect(x+8,y+28,324*_boarding,6),Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
+            else if (!string.IsNullOrEmpty(_launchNotice))
+                GUI.Box(new Rect(x,y,340,30),_launchNotice);
+            else if (run.IsNightActive && IsAtBase)
+                GUI.Box(new Rect(x,y,340,30),transform.position.x>3 ?
+                    "G unload   /   Clear pad   /   E red switch" : "Aim at a pod chair and press E to board");
+        }
+
+#if UNITY_EDITOR
+        // Host fixture feeds the same station and sight checks as ordinary play.
+        public bool TestBoard(Collider seat) => isServer && UseStation(seat) && Seated;
+        public void TestConsoleTick(bool held)
+        {
+            _serverYaw=0;
+            _serverPitch=-27;
+            _holdingScreen=held;
+            TickChair(true);
+        }
+#endif
+        #endregion
+
         private void OnGUI()
         {
             if (!isLocalPlayer || PrototypeEnvironmentBuildCheck.HideInspectionHud) return;
             GUI.color = Color.white;
             GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
             var run = Session != null ? Session.Run : null;
+            DrawOrbital(run);
             GUILayout.BeginArea(new Rect(16, 16, 580, 314), GUI.skin.box);
             GUILayout.Label("CLAW & CANOPY — RECOVERY PROTOTYPE");
             if (run != null) GUILayout.Label($"Day {run.Day} | Quota ${run.QuotaCredit}/${run.QuotaTarget} | Cash ${run.Cash} | {run.SecondsRemaining:0}s");
@@ -399,7 +522,7 @@ namespace ClawCanopy.Prototype
             GUILayout.Label("Hold V, aim close at a downed body, then turn away and walk to drag; release V to let go.");
             if (IsDragging || _dragHeld) GUILayout.Label("Drag: " + DragStatus);
             GUILayout.Label("Mouse shoot | Space truck brake | Esc cursor");
-            GUILayout.Label("At base: N start/end night | J charge/repair | B $40 heal");
+            GUILayout.Label(InShip ? "Orbital store | N deploy | J charge | B $40 health" : "J service at base | E sit in pod | Hold E on overhead screen");
             if (DevelopmentCheatsEnabled) GUILayout.Label("F5 cheats | Double Space fly | Flight: Space up, Ctrl down, Shift fast");
             PrototypeWinch displayWinch = _winch;
             if (displayWinch == null && winchId != 0 && NetworkClient.spawned.TryGetValue(winchId, out var winchIdentity))

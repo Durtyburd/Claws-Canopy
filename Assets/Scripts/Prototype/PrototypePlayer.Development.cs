@@ -159,7 +159,7 @@ namespace ClawCanopy.Prototype
             }
             if (action == 1) { debugInvulnerable = !debugInvulnerable; return true; }
             if (action == 2) { health = 100; stamina = 100; charge = 100; return true; }
-            if (action == 3) { PrepareForNight(); return true; }
+            if (action == 3) { PrepareForNight(Session.Run.IsNightActive); return true; }
             if (action == 4)
             {
                 foreach (var truck in FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None))
@@ -187,7 +187,7 @@ namespace ClawCanopy.Prototype
                 }
                 return false;
             }
-            if (action == 7) { if (IsAtBase && Session != null) { Session.BeginOrEndNight(this); return true; } return false; }
+            if (action == 7) { if (InShip && Session != null && !Session.Run.IsNightActive) { Session.BeginOrEndNight(this); return true; } return false; }
             return false;
         }
 
@@ -222,7 +222,7 @@ namespace ClawCanopy.Prototype
             GUILayout.Space(10); GUILayout.Label("RECOVERY / EXPEDITION");
             if (GUILayout.Button("Recharge + repair truck")) CmdDevelopmentAction(4);
             if (GUILayout.Button("Recover empty, unoccupied truck to base")) CmdDevelopmentAction(5);
-            if (GUILayout.Button("Start / end night (at base)")) CmdDevelopmentAction(7);
+            if (GUILayout.Button("Deploy from ship")) CmdDevelopmentAction(7);
             GUILayout.EndScrollView(); GUI.enabled = previous;
             if (GUILayout.Button("Close (F5 / Escape)")) SetDebugMenu(false);
             if (GUILayout.Button("Quit prototype")) Application.Quit();

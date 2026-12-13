@@ -314,19 +314,51 @@ namespace ClawCanopy.EditorTools
             int beforeCash = manager.Run.Cash;
             int value = cargo.Value;
             string receipt = cargo.CargoId;
-            // Secured load follows truck into the real delivery trigger.
+            // No automatic credit. Unload on the pad, drive clear and press the launch switch.
             truck.Body.position = new Vector3(11, 0.3f, 0);
             truck.Body.linearVelocity = Vector3.zero;
             yield return new WaitForSeconds(0.6f);
+            var bay = PrototypeDeliveryBay.Current;
+            if (!bay || manager.Run.Cash != beforeCash || !bay.Launch(manager.Run).Contains("truck"))
+            { Finish("Drive-through credit or missing truck interlock"); yield break; }
+            winch.Release();
+            yield return new WaitForSeconds(0.3f);
+            truck.Body.position = new Vector3(0,0.3f,0);
+            yield return new WaitForSeconds(0.3f);
+            var message = bay.Launch(manager.Run);
+            if (manager.Run.Cash != beforeCash+value)
+            { Finish("Launch failed: "+message+" cargo "+(cargo ? cargo.transform.position.ToString() : "gone")); yield break; }
+            if (!bay.Launch(manager.Run).Contains("progress")) { Finish("Launch repeated"); yield break; }
             if (manager.Run.Cash != beforeCash + value) failure = failure ?? ("Delivery trigger did not pay exactly once (cash=" + manager.Run.Cash + ", expected=" + (beforeCash + value) + ")");
             if (manager.Run.Cash == beforeCash + value && manager.Run.TryDeliver(receipt, value)) failure = failure ?? "Duplicate delivery receipt accepted";
+            var seat = GameObject.Find("OrbitalSeat1");
+            if (!seat || !player.TestBoard(seat.GetComponent<Collider>())) { Finish("Boarding failed"); yield break; }
+            for (int i=0;i<30;i++) player.TestConsoleTick(true);
+            player.TestConsoleTick(false);
+            if (manager.Run.BoardingWarning) { Finish("Partial hold launched pod"); yield break; }
+            for (int i=0;i<160;i++) player.TestConsoleTick(true);
+            yield return new WaitForSeconds(0.5f);
+            if (manager.Run.IsNightActive || !player.InShip || player.Seated)
+            { Finish("Console hold failed to return the crew to orbit"); yield break; }
+            if (failure == null)
+            {
+                manager.BeginOrEndNight(player);
+                yield return new WaitForSeconds(0.3f);
+                if (!manager.DebugSpawnTarget(player,false,true,new Vector3(11,0,0)))
+                { Finish("Could not stage pad hazard"); yield break; }
+                yield return new WaitForSeconds(0.3f);
+                player.GetComponent<CharacterController>().enabled = false;
+                player.transform.position = new Vector3(8,0.4f,2);
+                string result = bay.Launch(manager.Run);
+                if (player.IsAlive) { Finish("Pad occupant survived: "+result); yield break; }
+            }
             Finish(failure);
         }
 
         private static void Finish(string failure)
         {
             bool forest = SessionState.GetBool(Key + ".forest", false);
-            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, living-target kill, hook, secure, delivery, duplicate rejection" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") + (SessionState.GetBool(Key + ".animated", false) ? "; initialized animated targets and death handoff (articulated rigs checked for bounded settling, joint separation and secured freeze when present)" : "") : "FAIL: " + failure);
+            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, living-target kill, hook, secure, pad truck interlock, manual payout, duplicate rejection, console hold and return to ship" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") + (SessionState.GetBool(Key + ".animated", false) ? "; initialized animated targets and death handoff (articulated rigs checked for bounded settling, joint separation and secured freeze when present)" : "") : "FAIL: " + failure);
             if (forest) File.Copy("prototype-play-result.txt", "forest-play-result.txt", true);
             File.WriteAllText("prototype-result.txt", "smoke " + (failure == null ? "PASS " : "FAIL ") + DateTime.UtcNow.ToString("O"));
             if (failure != null) Debug.LogError("Recovery smoke: " + failure); else Debug.Log("Recovery host smoke passed");

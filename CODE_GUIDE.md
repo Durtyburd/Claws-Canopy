@@ -121,3 +121,7 @@ ForestMeadowBuilder fits real grass volumes around routes, trunks and rocks. The
 PrototypePlayer owns F power, middle-click lens selection and scroll focus. Only a changed focus byte is sent to the host. Each viewer eases its cone locally. The development check stages three settings and requires intermediate frames before each capture.
 
 ForestGroundArt starts with PT_Ground_Grass_Green_01. ForestFloorBuilder assigns LeafyGrass to terrain and road materials during the supplied vegetation bake. BladeGradient shades the separate blade geometry. ForestInstances keeps both redwood models in separate detail batches. Change cover footprints in ForestMeadowBuilder and validate crouching and stalking with the forest smoke test.
+
+### Orbital transport
+
+PrototypeDeliveryBay owns the runtime art anchor, truck interlock and one-shot ledger transaction. OrbitalPadArt evaluates the box animation against PrototypeRun.LaunchTime. OrbitalArt builds the four-seat pod and separate ship room. The orbital region of PrototypePlayer owns chair occupancy, input freshness, aim validation and the hold meter. PrototypeSessionManager resolves boarding, wipe and return through the existing quota ledger. Use the orbital checkpoint for both short and loaded route checks.

@@ -75,6 +75,15 @@ def review(paths):
     if all(focus):
         lines.extend(["", "## Beam focus", "", "| Wide | Medium | Narrow |", "|---|---|---|",
                       "| " + " | ".join(f"![Focus](../updates/{name})" for name in focus) + " |", ""])
+    sites = [next((Path(p).name for p in paths if str(p).endswith(f"-{site}.png")),None)
+             for site in ("shop","pod","pad","console","launch")]
+    if all(sites):
+        lines.extend(["", "## Orbital recovery", ""])
+        for name in sites:
+            result = inspect(ROOT / "updates" / name)
+            if result.startswith("Review "):
+                raise RuntimeError(f"{name} {result}")
+            lines.append(f"![{name}](../updates/{name})")
     target = ROOT / "Docs/ForestReview.md"
     temp = target.with_suffix(".md.tmp")
     temp.write_text("\n".join(lines), encoding="utf-8")

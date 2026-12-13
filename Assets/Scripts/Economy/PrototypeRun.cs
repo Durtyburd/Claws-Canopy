@@ -32,6 +32,11 @@ namespace ClawCanopy.Prototype
         [SyncVar] private bool isNightActive;
         [SyncVar] private bool runFailed;
 
+        // Absolute network times keep the crane animation and boarding warning aligned on clients.
+        [SyncVar] internal double LaunchTime;
+        [SyncVar] internal double DepartureTime;
+        public bool BoardingWarning => DepartureTime > 0;
+
         private QuotaLedger _ledger;
         private bool _settling;
 
@@ -114,6 +119,7 @@ namespace ClawCanopy.Prototype
             EnsureLedger();
             if (_ledger.RunFailed) return;
             secondsRemaining = Mathf.Max(1f, nightSeconds);
+            DepartureTime = LaunchTime = 0;
             isNightActive = true;
         }
 
@@ -144,6 +150,7 @@ namespace ClawCanopy.Prototype
         private void SettleNight(bool expired)
         {
             // Set inactive first so event handlers cannot race delivery or settle the same day twice.
+            DepartureTime = 0;
             _settling = true;
             isNightActive = false;
             secondsRemaining = 0f;

@@ -22,8 +22,8 @@ namespace ClawCanopy.EditorTools
         private const string Key = "ClawCanopy.LoadedRecoveryValidation";
         private static readonly Vector3[] Waypoints =
         {
-            new Vector3(0f, 0f, 52f), new Vector3(0f, 0f, 105f), new Vector3(0f, 0f, 137f),
-            new Vector3(30f, 0f, 140f), new Vector3(62f, 0f, 137f), new Vector3(65f, 0f, 92f),
+            new Vector3(0f, 0f, 52f), ForestRidgeRoad.Centre(ForestRidgeRoad.West,105), new Vector3(0f, 0f, 137f),
+            ForestRidgeRoad.Centre(ForestRidgeRoad.Ridge,30), new Vector3(62f, 0f, 140f), ForestRidgeRoad.Centre(ForestRidgeRoad.East,92),
             new Vector3(65f, 0f, 52f), new Vector3(65f, 0f, 43f), new Vector3(35f, 0f, 40f),
             new Vector3(4f, 0f, 40f), new Vector3(0f, 0f, 12f), new Vector3(11f, 0f, 0f)
         };
@@ -137,6 +137,15 @@ namespace ClawCanopy.EditorTools
                     }
                 }
 
+                if (manager.Run.Cash != cashBeforeDelivery) { failure = "Pad paid before launch"; yield break; }
+                winch.Release();
+                yield return new WaitForSeconds(0.3f);
+                truck.Body.position = new Vector3(0,0.3f,0);
+                truck.Body.linearVelocity = Vector3.zero;
+                yield return new WaitForSeconds(0.4f);
+                PrototypeDeliveryBay.Current.Launch(manager.Run);
+                // Mirror credits immediately. Unity destroys the local object at frame end.
+                yield return null;
                 deadline = Time.realtimeSinceStartup + 8f;
                 while (cargo != null && manager.Run.Cash == cashBeforeDelivery && Time.realtimeSinceStartup < deadline) yield return null;
                 if (manager.Run.Cash == cashBeforeDelivery) { failure = "Loaded truck reached base without delivery"; yield break; }
@@ -172,6 +181,26 @@ namespace ClawCanopy.EditorTools
                     if (bridge && !crossedBridge) { complete("Loaded truck did not reach bridge waypoint " + destination); yield break; }
                     complete(null); yield break;
                 }
+                // Aim along the baked road rather than cutting across the inside of each bend.
+                // Measure arrival against the real junction and never teleport past the crest.
+                var here = truck.Body.position;
+                bool curve = false;
+                if (flatDelta.magnitude>6 && destination.z>=140 && destination.x>15 && here.x>4)
+                {
+                    flatDelta = ForestRidgeRoad.Centre(ForestRidgeRoad.Ridge,here.x+5)-here;
+                    curve = true;
+                }
+                else if (flatDelta.magnitude>6 && destination.x<2 && destination.z>=105 && here.z>81)
+                {
+                    flatDelta = ForestRidgeRoad.Centre(ForestRidgeRoad.West,here.z+5)-here;
+                    curve = true;
+                }
+                else if (flatDelta.magnitude>6 && destination.x>55 && destination.z<=92 && here.z>82 && here.z<136)
+                {
+                    flatDelta = ForestRidgeRoad.Centre(ForestRidgeRoad.East,here.z-5)-here;
+                    curve = true;
+                }
+                flatDelta.y=0;
                 Vector3 forward = Vector3.ProjectOnPlane(truck.transform.forward, Vector3.up).normalized;
                 float angle = Vector3.SignedAngle(forward, flatDelta.normalized, Vector3.up);
                 float steer = Mathf.Clamp(angle / 38f, -1f, 1f);
@@ -179,6 +208,11 @@ namespace ClawCanopy.EditorTools
                 // 90-degree waypoint changes tests a bad autopilot, not the road's haul clearance.
                 float targetSpeed = Mathf.Min(6f, Mathf.Max(2f, flatDelta.magnitude * 0.45f));
                 targetSpeed = Mathf.Min(targetSpeed, Mathf.Lerp(6f, 2f, Mathf.Clamp01(Mathf.Abs(angle) / 55f)));
+                if (curve)
+                {
+                    steer = Mathf.Clamp(angle*0.067f-truck.Body.angularVelocity.y*1.6f,-1,1);
+                    targetSpeed = 5.4f;
+                }
                 bool brake = truck.SpeedMetresPerSecond > targetSpeed + 0.4f;
                 float throttle = brake ? 0 : Mathf.Clamp((targetSpeed - truck.SpeedMetresPerSecond) * 0.7f, 0.15f, 1f);
                 truck.SetDriverInput(throttle, steer, brake);

@@ -86,3 +86,13 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked — steering the actual truck over the crest verified more than checking road samples alone.
 - Failed — straight road bounds leave broad gaps when used to scatter trees on a bend.
 - Adjustment — position framing trunks relative to the same curve used by the surface and tyre tracks.
+
+### Orbital launch, 2026-12-13
+- Worked — a second hunt exercised the lethal pad without sacrificing the pilot used for the boarding check.
+- Failed — an initial compile missed the new player partial and an editor test tried to read an internal timer.
+- Adjusted — grouped boarding in PrototypePlayer and exposed a read-only warning flag for tests.
+
+### Loaded route, 2026-12-13
+- Worked — a loaded run exposed the stale straight-line steering through the new ridge.
+- Failed — checking the cargo object in the same frame as the transaction confused receipt time with end-of-frame destruction.
+- Adjusted — steer with the authored road curve and check both the receipt and physical removal after frame end.

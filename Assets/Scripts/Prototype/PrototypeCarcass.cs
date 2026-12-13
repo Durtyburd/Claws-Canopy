@@ -63,7 +63,7 @@ namespace ClawCanopy.Prototype
         {
             if (!CanMutate || delivered || (state && !attached)) return;
             secured = state;
-            if (state) { Body.linearVelocity = Vector3.zero; Body.angularVelocity = Vector3.zero; }
+            if (state && !Body.isKinematic) { Body.linearVelocity = Vector3.zero; Body.angularVelocity = Vector3.zero; }
             Body.isKinematic = state;
             GetComponent<PrototypeCreatureRagdoll>()?.RefreshTransportState();
         }

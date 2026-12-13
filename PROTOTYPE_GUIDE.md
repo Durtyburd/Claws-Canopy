@@ -27,25 +27,30 @@ Follow the main road from camp to the split redwood. Turn left at the west loggi
 | T near truck | Secure a close body |
 | G near truck | Release hook or unload latest cargo |
 | Space while driving | Brake |
-| N at base | Begin expedition, or end early when living crew are back |
+| N aboard the ship | Deploy inside the landed pod. The 20-minute clock begins here. |
+| E on a pod chair | Sit. Space gets you up again. |
+| Hold E on the overhead screen | Fill the meter for two seconds. Release or look away to reset. |
+| E on the red cargo button | Launch unloaded bodies after the truck clears the square. Anyone still on the pad dies. |
 | J at base | Prototype free flashlight/truck charge and nearby truck repair |
-| B at base | Prototype $40 healing purchase; not the final upgrade system |
+| B on the ship | Prototype $40 healing purchase; not the final upgrade system |
 | Escape | Release/relock cursor |
 | F5 (development host) | Spawn/cheat menu: targets/corpses, healing, god mode, charge/repair and recovery |
 | Double-tap Space on foot (development host) | Toggle flight; WASD/look, Space up, Ctrl down, Shift faster |
 
 Development controls are implemented in `PrototypePlayer.Development.cs`; the Windows rebuild succeeded, and host flight/spawn checks passed. Standalone menu/keyboard verification remains open. Host authority and development-build gating are checked on the server. Flight has no collision; leave solid geometry before disabling it. World spawns are capped at 24 and use registered placeholder definitions, not unconfigured source GLBs. F5/Escape restores cursor state; menu input does not shoot the weapon.
 
-Start a night, drive up the road, shoot a target, hook its body, reel and secure it, then drive through the green processing area at camp. Delivery pays; killing does not. Truck supports three small cargo bodies OR one large tow. Other crew can operate the winch nearby. Cash purchases leave quota credit intact.
+Start a night, drive up the road, shoot a target, hook its body, reel and secure it, then stop near the middle of the striped pad. Press G once per load and drive clear. Check the crew is clear before pressing the red switch. Delivery pays; killing does not. Truck supports three small cargo bodies OR one large tow. Other crew can operate the winch nearby. Cash purchases leave quota credit intact.
 
 The green grass test volume reduces visibility. Solid rock/tree/low-roof geometry blocks the prototype creature's sight. These tests do not yet convert the existing species AI. Nighttime redwood trunks and vegetation are blockout geometry rather than final environment art. The separate generated forest includes a river and two road bridges. Water is visual only; swimming and vehicle recovery from the channel remain pending.
+
+When every survivor is seated the completed hold departs immediately. Otherwise the pod broadcasts a 30-second warning. Boarding everyone ends that wait early. Emptying the pod cancels the warning. Anyone without a seat at departure is lost. The hunt deadline still applies. Unlaunched bodies earn nothing.
 
 ## Implemented boundaries
 
 - Server-owned player movement, truck physics, cargo claims, damage, night timer and ledger; clients send bounded input requests.
 - Remote truck/cargo physics are kinematic and consume server transform snapshots.
 - Simple provoked targets exercise obstruction-aware sight, contact damage and knockback. Existing package raptor/iguanodon targets now have a first host-owned jointed corpse setup; remote poses, large towing and player ragdolls still need verification. See `Docs/RagdollPrototype.md`.
-- Quota is checked after three nights with configurable values. A missed quota fails the run; N at base restarts it.
+- Quota is checked after three nights with configurable values. A missed quota fails the run; N in the ship restarts it.
 - Expiry/wipe discards every unpaid body, including one parked at base outside the delivery bay. Delivered receipts remain credited. This is the prototype's explicit unpaid-haul rule.
 - Crew and truck reset after settlement to keep the test loop recoverable. Production rescue, exposed-seat extraction, teammate body retrieval, self-revive and spectating remain pending and must replace these temporary reset rules.
 
@@ -59,7 +64,7 @@ No model is considered gameplay-ready from file metadata alone. See [RIGGING_STA
 
 Unity menu `Claw & Canopy > Prototype` provides asset/ledger validation, host recovery smoke and a dedicated prototype build. Scene generation refuses to overwrite an existing recovery scene. Build uses an explicit scene list and leaves normal build settings intact.
 
-The host smoke actually starts Mirror, checks spawn/night start and truck movement, kills and secures a target, delivers through the trigger, and checks duplicate receipt rejection. It does not establish multi-client latency behavior, all cargo sizes, or long-route physics stability. Quota NUnit source tests were also executed using Unity's bundled compiler/Mono and cached NUnit; Unity Test Runner discovery is not yet configured.
+The host smoke actually starts Mirror, checks spawn/night start and truck movement, kills and secures a target, unloads and requests a pad launch, and checks duplicate receipt rejection. It does not establish multi-client latency behavior, all cargo sizes, or long-route physics stability. Quota NUnit source tests were also executed using Unity's bundled compiler/Mono and cached NUnit; Unity Test Runner discovery is not yet configured.
 
 Validation results and remaining manual checks are recorded in `IMPLEMENTATION_STATUS.md`. Development code is grouped under `Assets/Scripts/Prototype`, `Vehicles`, `Recovery`, and `Economy`, with editor tools under `Assets/Editor/Prototype`.
 

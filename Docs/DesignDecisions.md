@@ -77,3 +77,7 @@ December 13, 2026. These are user decisions, not claims of implemented gameplay.
 
 - The user rejected camp.glb. Preserve its original source, exclude its generated compound from the playable scene/build, and keep its old authoring entry disabled. Continue with the existing camp layout until a replacement is designed.
 - The map needs a visual border of trees and jungle/undergrowth. Use dense layered redwood/conifer silhouettes outside the playable routes, preserve road and extraction clearance, and keep distant dressing free of individual physics and lights. This does not establish a finished playable boundary or final terrain art.
+
+## Orbital extraction, December 13
+
+The ship shop replaces the daytime yard. The hunt clock starts on landing. A crew member sits in one of four seats and holds E on the overhead screen. If survivors are missing, allow 30 seconds to board before leaving them behind. The pod and the square cargo launcher are separate. The truck must unload and move clear. The red button folds the pad into a box and fires it into orbit. Anyone on it at activation dies.

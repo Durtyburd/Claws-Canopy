@@ -103,11 +103,11 @@ namespace ClawCanopy.Prototype
             }
             // Distinct crew positions keep the first host and late joiners out of the truck collider.
             int index = PrototypePlayer.Active.Count;
-            Vector3 spawn = new Vector3(-6f + index * 2f, 0.3f, -8f);
+            Vector3 spawn = PrototypeDeliveryBay.Ship + new Vector3(-2.25f+index*1.5f,0.25f,0);
             GameObject instance = Instantiate(playerPrefab, spawn, Quaternion.identity);
             instance.name = $"Prototype crew [connId={connection.connectionId}]";
             NetworkServer.AddPlayerForConnection(connection, instance);
-            if (instance.TryGetComponent<PrototypePlayer>(out var player)) player.PrepareForNight();
+            if (instance.TryGetComponent<PrototypePlayer>(out var player)) player.PrepareForNight(Run != null && Run.IsNightActive);
         }
 
         private void SubscribeToRun()
@@ -119,8 +119,7 @@ namespace ClawCanopy.Prototype
         }
 
         /// <summary>
-        /// Called only from a validated player request. Starting resets actors/cargo; ending requires
-        /// every living crew member at base. The run ledger alone advances days and settles quota.
+        /// Deploy from orbit. The pod handles return separately. The run ledger alone advances days and settles quota.
         /// </summary>
         public void BeginOrEndNight(PrototypePlayer requester)
         {
@@ -131,15 +130,7 @@ namespace ClawCanopy.Prototype
             _transitioning = true;
             try
             {
-                if (Run.IsNightActive)
-                {
-                    foreach (PrototypePlayer player in PrototypePlayer.Active)
-                        if (player != null && player.IsAlive && !player.IsAtBase) return;
-                    ClearExpeditionCargo();
-                    Run.EndNightEarly();
-                    ResetActorsAtBase();
-                    return;
-                }
+                if (Run.IsNightActive) return;
                 if (smallTargetPrefab == null || largeTargetPrefab == null)
                 {
                     Debug.LogError("Assign both hunt target prefabs before beginning an expedition.", this);
@@ -148,11 +139,40 @@ namespace ClawCanopy.Prototype
                 if (Run.RunFailed) Run.RestartRun();
                 ClearExpeditionCargo();
                 foreach (PrototypePlayer player in PrototypePlayer.Active)
-                    if (player != null) player.PrepareForNight();
+                    if (player != null) player.PrepareForNight(true);
                 SpawnHuntTargets();
                 Run.BeginNight();
             }
             finally { _transitioning = false; }
+        }
+
+        // Start once. Boarding early shortens the warning, and a vacated pod cannot depart.
+        internal void RequestDeparture(PrototypePlayer pilot)
+        {
+            if (!NetworkServer.active || _transitioning || !Run.IsNightActive || !pilot.Seated ||
+                !pilot.IsAlive || Run.DepartureTime > 0) return;
+            Run.DepartureTime = NetworkTime.time+30;
+        }
+
+        private bool TickDeparture()
+        {
+            if (Run.DepartureTime <= 0) return false;
+            bool aboard = false, outside = false;
+            foreach (var player in PrototypePlayer.Active)
+            {
+                if (!player || !player.IsAlive) continue;
+                if (player.Seated) aboard = true;
+                else outside = true;
+            }
+            if (!aboard) { Run.DepartureTime = 0; return false; }
+            if (outside && NetworkTime.time < Run.DepartureTime) return false;
+            _transitioning = true;
+            foreach (var player in PrototypePlayer.Active)
+                if (player && !player.Seated) player.LostOnExpedition();
+            ClearExpeditionCargo();
+            Run.EndNightEarly();
+            StartCoroutine(ResetCrewAfterSettlement());
+            return true;
         }
 
         private void SpawnHuntTargets()
@@ -222,7 +242,7 @@ namespace ClawCanopy.Prototype
             _transitioning = true;
             // Run has already closed delivery before invoking this event. Never advance the day here.
             foreach (PrototypePlayer player in PrototypePlayer.Active)
-                if (player != null && !player.IsAtBase) player.ExpireOutsideBase();
+                if (player != null) player.LostOnExpedition();
             ClearExpeditionCargo();
             StartCoroutine(ResetCrewAfterSettlement());
         }
@@ -243,6 +263,7 @@ namespace ClawCanopy.Prototype
             base.Update();
             if (!NetworkServer.active || _transitioning || Run == null || !Run.IsNightActive) return;
             SubscribeToRun();
+            if (TickDeparture()) return;
             bool hasCrew = false;
             foreach (PrototypePlayer player in PrototypePlayer.Active)
             {

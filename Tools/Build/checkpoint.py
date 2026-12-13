@@ -20,6 +20,8 @@ PROFILES['visual-refresh']=['supplied-creatures','forest-hunts','remove-camp','f
 PROFILES['border-polish']=['forest-border','forest-audit','forest-build','assets-check']
 PROFILES['environment']=['supplied-vegetation','forest-smoke','forest-audit','forest-build','environment-check']
 # Recheck gameplay changes against the already authored level without rebaking placement.
+PROFILES['orbital-route']=['loaded-smoke','forest-build','environment-check']
+PROFILES['orbital']=['forest-smoke','loaded-smoke','forest-build','environment-check']
 PROFILES['forest-recovery']=PROFILES['environment'][1:]
 PROFILES['environment-package']=['forest-build','environment-check']
 PROFILES['environment-check']=['environment-check']
@@ -75,7 +77,7 @@ def unity(command,profile,start,steps):
  fd=os.open(REQUEST,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
  with os.fdopen(fd,'w') as f:f.write(command)
  status(profile,'running',command,start,steps,'Waiting for Unity editor.')
- timeout=240 if command in {'forest-build','refresh'} else (180 if command in PLAY else 60); deadline=time.monotonic()+timeout; begun=False
+ timeout=240 if command in {'forest-build','refresh'} else (300 if command in PLAY else 60); deadline=time.monotonic()+timeout; begun=False
  while time.monotonic()<deadline:
   text=fresh(RESULT,stamp); line=text.splitlines()[0] if text else ''
   if line.startswith(command+' RUNNING') or line.startswith(command+' QUEUED'):begun=True
@@ -128,7 +130,7 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
   captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
   captures += [(f'environment-split-{mode}.png',f'standalone-environment-split-{mode}') for mode in ('dark','lit')]
   captures += [(f'environment-west-{view}.png',f'standalone-environment-west-{view}') for view in ('road','gate')]
-  captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud','ridge-rise','ridge-fall','east-bend','ridge-overview','ambush','beam-off','beam-red','beam-white','ridge-neutral','focus-wide','focus-medium','focus-narrow')]
+  captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud','ridge-rise','ridge-fall','east-bend','ridge-overview','ambush','beam-off','beam-red','beam-white','ridge-neutral','focus-wide','focus-medium','focus-narrow','shop','pod','pad','console','launch')]
  elif all_assets:
   captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
   captures += [('forest-base.png','standalone-forest-base')]

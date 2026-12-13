@@ -331,6 +331,19 @@ namespace ClawCanopy.Prototype
             }
         }
 
+        // Test-only world coordinates in metres. Bank uses the same z split as
+        // ForestHabitat, not a claim that the animal is standing on the shoreline.
+        private static string SpatialSample(PrototypeHuntTarget actor)
+        {
+            var position=actor.transform.position;
+            bool active=!actor.IsDead && actor.enabled && !actor.WaitingInCover;
+            var goal=active ? actor.Animal.SampleGoal : null;
+            var target=active ? actor.Animal.SampleTargetId : null;
+            var heading=active ? actor.Animal.SampleHeading : null;
+            string bank=position.z<70 ? "South" : "North";
+            return FormattableString.Invariant($"{position.x:F3},{position.y:F3},{position.z:F3},{target},{goal?.x:F3},{goal?.y:F3},{goal?.z:F3},{bank},{heading?.x:F3},{heading?.z:F3}");
+        }
+
         // Run only after the normal development host fixtures. Start a fresh night
         // so no staged needs, disabled brains, walls or test kills enter the sample.
         private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder)
@@ -356,7 +369,7 @@ namespace ClawCanopy.Prototype
                 since[i]=start;
             }
             using var writer=new StreamWriter(Path.Combine(folder,"night.csv"),false);
-            writer.WriteLine("seed,seconds,species,id,alive,predation,hunger,thirst,state,walkingStuckSeconds");
+            writer.WriteLine("seed,seconds,species,id,alive,predation,hunger,thirst,state,walkingStuckSeconds,x,y,z,targetId,goalX,goalY,goalZ,bank,intendedX,intendedZ");
             Wildlife.Predation+=RecordKill;
             manager.Run.NightExpired+=RecordExpiry;
             try
@@ -385,7 +398,7 @@ namespace ClawCanopy.Prototype
                             since[i]=Time.time;
                         }
                         float stalled=Time.time-since[i];
-                        writer.WriteLine(FormattableString.Invariant($"{Wildlife.NightSeed},{Time.time-start:F2},{keys[i]},{actor.netId},{alive},{killed.Contains(brain)},{brain.Hunger:F3},{brain.Thirst:F3},{brain.State},{(stalled>=5 ? stalled : 0):F1}"));
+                        writer.WriteLine(FormattableString.Invariant($"{Wildlife.NightSeed},{Time.time-start:F2},{keys[i]},{actor.netId},{alive},{killed.Contains(brain)},{brain.Hunger:F3},{brain.Thirst:F3},{brain.State},{(stalled>=5 ? stalled : 0):F1},{SpatialSample(actor)}"));
                     }
                     writer.Flush();
                     yield return null;

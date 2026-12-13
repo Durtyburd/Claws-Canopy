@@ -194,7 +194,7 @@ namespace ClawCanopy.Prototype
                     if (Button(new Rect(544,124,209,42),flight?"FLIGHT   ON":"FLIGHT   OFF",flight)) return 0;
                     if (Button(new Rect(764,124,209,42),god?"GOD MODE   ON":"GOD MODE   OFF",god)) return 1;
                     if (Button(new Rect(984,124,242,42),"RESET VITALS TO 100")) return 2;
-                    Label(new Rect(544,171,690,25),"Double Space toggles flight   /   Space up   /   Ctrl down   /   Shift fast",Muted);
+                    Label(new Rect(544,171,690,25),$"Double Space for flight  /  Space up  /  Left Ctrl down  /  {FieldKeys.Label(FieldAction.Sprint)} fast",Muted);
                     Label(new Rect(544,197,690,25),"Clear solid objects before disabling flight. The hunt stays live.",Muted);
                     Label(new Rect(544,233,690,32),"SPAWN AHEAD    /    24 TARGET LIMIT    /    LEAVE ROOM",Amber);
                     for(int i=0;i<Species.Length;i++)

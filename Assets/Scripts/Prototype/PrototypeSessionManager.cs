@@ -108,12 +108,16 @@ namespace ClawCanopy.Prototype
                 return;
             }
             // Distinct crew positions keep the first host and late joiners out of the truck collider.
-            int index = PrototypePlayer.Active.Count;
-            Vector3 spawn = PrototypeDeliveryBay.Ship + new Vector3(-2.25f+index*1.5f,0.25f,0);
+            bool waiting = Run != null && Run.IsNightActive;
+            Vector3 spawn = PrototypePlayer.ShopSpawn(PrototypePlayer.Active.Count);
             GameObject instance = Instantiate(playerPrefab, spawn, Quaternion.identity);
             instance.name = $"Prototype crew [connId={connection.connectionId}]";
+            // Include spectator state in the very first spawn snapshot. The connection
+            // keeps its identity so menus and roster work through the night boundary.
+            var player = instance.GetComponent<PrototypePlayer>();
+            if (waiting) player.WaitForDeployment();
             NetworkServer.AddPlayerForConnection(connection, instance);
-            if (instance.TryGetComponent<PrototypePlayer>(out var player)) player.PrepareForNight(Run != null && Run.IsNightActive);
+            if (!waiting) player.PrepareForNight();
         }
 
         private void SubscribeToRun()
@@ -178,7 +182,7 @@ namespace ClawCanopy.Prototype
             if (outside && NetworkTime.time < Run.DepartureTime) return false;
             _transitioning = true;
             foreach (var player in PrototypePlayer.Active)
-                if (player && !player.Seated) player.LostOnExpedition();
+                if (player && player.IsAlive && !player.Seated) player.LostOnExpedition();
             ClearExpeditionCargo();
             Run.EndNightEarly();
             StartCoroutine(ResetCrewAfterSettlement());
@@ -277,7 +281,7 @@ namespace ClawCanopy.Prototype
             _transitioning = true;
             // Run has already closed delivery before invoking this event. Never advance the day here.
             foreach (PrototypePlayer player in PrototypePlayer.Active)
-                if (player != null) player.LostOnExpedition();
+                if (player != null && player.IsAlive) player.LostOnExpedition();
             ClearExpeditionCargo();
             StartCoroutine(ResetCrewAfterSettlement());
         }
@@ -302,7 +306,7 @@ namespace ClawCanopy.Prototype
             bool hasCrew = false;
             foreach (PrototypePlayer player in PrototypePlayer.Active)
             {
-                if (player == null) continue;
+                if (player == null || player.IsSpectator) continue;
                 hasCrew = true;
                 if (player.IsAlive) return;
             }
@@ -316,7 +320,7 @@ namespace ClawCanopy.Prototype
         private IEnumerator ResetCrewAfterSettlement(bool showFall=false)
         {
             // Deadline handlers run inside ledger settlement. Wait until it has published the next
-            // day before preparing the crew; this initial slice has no down/revive/spectator loop.
+            // day before preparing active crew. Spectators wait for deployment.
             if (showFall) yield return new WaitForSeconds(3f);
             else yield return null;
             if (NetworkServer.active)

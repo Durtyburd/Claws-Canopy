@@ -1,11 +1,12 @@
 // Runtime art for the ship and its four-seat forest shuttle. No Inspector setup.
 // The session supplies world-space floor origins. Player interaction resolves the
-// named colliders, so the art has no networking, input or economy dependencies.
+// named colliders. Only the four action signs read the local keyboard layout.
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ClawCanopy.Prototype
 {
-    internal static class OrbitalArt
+    internal sealed class OrbitalArt : MonoBehaviour
     {
         private static Material _metal, _screen;
         private static readonly Color Hull = new Color32(80, 99, 108, 255);
@@ -81,7 +82,7 @@ namespace ClawCanopy.Prototype
             Box(root, "Display support", 0,3.1f,1.15f, 2,.48f,.1f, Hull);
             Box(root, "Signal line", 0,3.09f,1.07f, 5.85f,.035f,.03f, Cyan);
             Label(root, "RETURN TO ORBIT", 0,2.86f,1.06f,.39f,Cyan);
-            Label(root, "[ HOLD E ]   LAUNCH", 0,2.39f,1.06f,.31f,Color.white);
+            ActionLabel(root, FieldAction.Use, "LAUNCH", 0,2.39f,1.06f,.31f,5.7f,.54f);
             Label(root, "04   /   CREW POD", 0,2.84f,1.24f,.43f,Color.white,180);
             Label(root, "BOARD   >   SELECT SEAT", 0,2.36f,1.24f,.27f,Cyan,180);
             Lamp(root, 0,2.9f,-.7f, 6, 10, new Color(.69f,.88f,1));
@@ -125,13 +126,14 @@ namespace ClawCanopy.Prototype
                 Box(root, "Display", x,2.08f,6.27f, 4.22f,1.62f,.24f, Seal, true);
                 Box(root, "Service band", x,.77f,4.91f, 4.27f,.18f,.04f, side<0 ? Orange : Cyan);
                 Label(root, side<0 ? "MEDICAL" : "POWER", x,2.43f,6.13f,.42f,side<0 ? Orange : Cyan);
-                Label(root, side<0 ? "[ B ]   HEALTH   $40" : "[ J ]   RECHARGE", x,1.84f,6.13f,.29f,Color.white);
+                ActionLabel(root, side<0 ? FieldAction.Buy : FieldAction.Service,
+                    side<0 ? "HEALTH   $40" : "RECHARGE", x,1.84f,6.13f,.29f,3.96f,.74f);
                 Lamp(root, x,3.5f,4, 9, 15, new Color(.82f,.91f,1));
                 Lamp(root, x,3.5f,-4, 9, 12, new Color(1,.83f,.68f));
             }
             Box(root, "Departure console", 0,.7f,7, 3.8f,1.4f,1.2f, Seal, true);
             Box(root, "Departure display", 0,1.96f,7, 3.8f,1.12f,.2f, Hull, true);
-            Label(root, "[ N ]   DEPLOY", 0,1.96f,6.88f,.43f,Color.white);
+            ActionLabel(root, FieldAction.Deploy, "DEPLOY", 0,1.96f,6.88f,.43f,3.54f,.96f);
             Label(root, "ORBITAL   /   SUPPLY", 0,3.98f,8.56f,.58f,Cyan);
         }
 
@@ -162,7 +164,7 @@ namespace ClawCanopy.Prototype
             return t;
         }
 
-        private static void Label(Transform root,string caption,float x,float y,float z,
+        private static TextMesh Label(Transform root,string caption,float x,float y,float z,
             float size,Color color,float yaw = 0)
         {
             var t = new GameObject(caption).transform;
@@ -178,6 +180,63 @@ namespace ClawCanopy.Prototype
             text.characterSize = size*7.4f/64;
             text.color = color;
             text.text = caption;
+            return text;
+        }
+
+        private TextMesh _text;
+        private MeshRenderer _renderer;
+        private FieldAction _action;
+        private string _caption;
+        private float _width, _height;
+        private Key _key;
+        private Keyboard _keyboard;
+
+        // Dimensions are the available panel area in metres, excluding headers and margins.
+        private static void ActionLabel(Transform root, FieldAction action, string caption,
+            float x, float y, float z, float size, float width, float height)
+        {
+            var text = Label(root,caption,x,y,z,size,Color.white);
+            text.richText = false;
+            var sign = text.gameObject.AddComponent<OrbitalArt>();
+            sign._text = text;
+            sign._renderer = text.GetComponent<MeshRenderer>();
+            sign._action = action;
+            sign._caption = caption;
+            sign._width = width;
+            sign._height = height;
+            sign.RefreshLabel();
+        }
+
+        // PrototypeDeliveryBay culls entire sign objects. AddComponent also calls
+        // OnEnable before ActionLabel has supplied the text reference.
+        private void OnEnable()
+        {
+            if (_text) RefreshLabel();
+        }
+
+        private void Update() => RefreshLabel();
+
+        private void RefreshLabel()
+        {
+            var key = FieldKeys.For(_action);
+            var keyboard = Keyboard.current;
+            if (_key == key && _keyboard == keyboard) return;
+            _key = key;
+            _keyboard = keyboard;
+
+            string nameOnKey = FieldKeys.Label(_action);
+            string hint = _action == FieldAction.Use ? $"[ HOLD {nameOnKey} ]" : $"[ {nameOnKey} ]";
+            _text.text = hint + "   " + _caption;
+            var bounds = _renderer.localBounds.size;
+            if (bounds.x > _width)
+            {
+                _text.text = hint + "\n" + _caption;
+                bounds = _renderer.localBounds.size;
+            }
+            // Local bounds ignore the previous scale, so restoring defaults restores size too.
+            float scale = Mathf.Min(1f, Mathf.Min(_width / Mathf.Max(.001f,bounds.x),
+                _height / Mathf.Max(.001f,bounds.y)));
+            _text.transform.localScale = Vector3.one * scale;
         }
 
         private static void Lamp(Transform root,float x,float y,float z,float range,float power,Color color)

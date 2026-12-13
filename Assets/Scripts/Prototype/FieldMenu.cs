@@ -33,6 +33,8 @@ namespace ClawCanopy.Prototype
         {
             Open=!Open;
             _page=_row=0;
+            _showKeys=false;
+            _capture=-1;
             _lastMouse=Mouse.current!=null ? Mouse.current.position.ReadValue() : Vector2.zero;
             _crew.Clear();
             if(Open) RefreshCrew();
@@ -48,6 +50,7 @@ namespace ClawCanopy.Prototype
                 if (NetworkServer.active) manager.StopHost(); else manager.StopClient();
                 return;
             }
+            if (_showKeys) { HandleBindingKeys(keys); return; }
             if (keys.escapeKey.wasPressedThisFrame)
             {
                 if (_page!=0) _page=0; else Toggle();
@@ -147,7 +150,8 @@ namespace ClawCanopy.Prototype
             for(int i=0;i<12;i++)
             for(int j=0;j<10;j++) Block(new Rect(313+i*10+j*.6f,129-j,5,1.2f),Amber);
 
-            if (_page==0) DrawMain();
+            if (_showKeys) DrawBindings();
+            else if (_page==0) DrawMain(viewer.IsSpectator || viewer.SpectatingCrew);
             else DrawPage(run,viewer);
             float ratio=run && run.QuotaTarget>0 ? Mathf.Clamp01((float)run.QuotaCredit/run.QuotaTarget) : 0;
             Label(new Rect(68,591,180,32),$"QUOTA   {ratio:P0}",Paper);
@@ -155,12 +159,14 @@ namespace ClawCanopy.Prototype
             Block(new Rect(68,626,365,5),new Color(1,1,1,.18f));
             Block(new Rect(68,626,365*ratio,5),Amber);
             Label(new Rect(68,656,480,34),_page==0 ? "[ESC]  RESUME    [UP/DOWN]  NAVIGATE" : "[ESC]  BACK",Paper,13);
-            Label(new Rect(width-520,656,454,34),live ? "HUNT CONTINUES WHILE MENU IS OPEN" : "ORBITAL SUPPLY",Paper,13,true);
+            Label(new Rect(width-520,656,454,34),viewer.SpectatingCrew ? "SPECTATING CREW" :
+                viewer.IsSpectator ? "SPECTATOR  /  WAITING FOR NEXT DEPLOYMENT" :
+                live ? "HUNT CONTINUES WHILE MENU IS OPEN" : "ORBITAL SUPPLY",Paper,13,true);
             GUI.matrix=old;
             GUI.color=previous;
         }
 
-        private void DrawMain()
+        private void DrawMain(bool spectator)
         {
             Label(new Rect(65,132,370,97),"FIELD",Paper,82,false,_title);
             Label(new Rect(65,207,370,97),"MENU",Paper,82,false,_title);
@@ -173,7 +179,7 @@ namespace ClawCanopy.Prototype
                 Color ink=active ? (Color)new Color32(15,23,24,255) : i==4 ? Coral : Paper;
                 if(i<4 || active) Block(r,active?Amber:new Color(1,1,1,.055f));
                 if(!active && i<4) Block(new Rect(r.x,r.y,3,49),new Color(1,1,1,.14f));
-                Label(new Rect(88,r.y,249,49),Entries[i],ink,i==4 ? 16 : 20,false,_body);
+                Label(new Rect(88,r.y,249,49),spectator && i==0 ? "RESUME" : Entries[i],ink,i==4 ? 16 : 20,false,_body);
                 string hint=i==0?"ESC":i==1?$"{_crew.Count:00} / 04":i==2?"--":i==3?">":">";
                 Label(new Rect(328,r.y,88,49),hint,ink,13,true);
                 if(GUI.Button(r,GUIContent.none,GUIStyle.none)) Select(i);
@@ -192,7 +198,8 @@ namespace ClawCanopy.Prototype
                     if(!player)continue;
                     float y=246+44*i++;
                     Label(new Rect(68,y,240,40),player.isLocalPlayer?"YOU":"CREW "+player.netId,Paper,19,false,_body);
-                    Label(new Rect(270,y,163,40),!player.IsAlive?"LOST":player.Seated?"BOARDED":player.InShip?"ON SHIP":"IN FIELD",Amber,14,true);
+                    Label(new Rect(270,y,163,40),player.IsSpectator?"SPECTATOR":!player.IsAlive?"LOST":
+                        player.Seated?"BOARDED":player.InShip?"ON SHIP":"IN FIELD",Amber,14,true);
                 }
                 Label(new Rect(68,440,400,40),"VOICE CHAT UNAVAILABLE",Paper);
             }
@@ -201,7 +208,9 @@ namespace ClawCanopy.Prototype
                 if (!run || !run.IsNightActive) Label(new Rect(68,246,480,44),"OFFERS ARRIVE ON LANDING",Paper);
                 else
                 {
+                    bool readOnly=viewer.IsSpectator || viewer.SpectatingCrew;
                     string status=run.OfferPaid ? "BONUS PAID" : run.SelectedOffer>=0 ? "CONTRACT ACCEPTED" :
+                        readOnly ? "CONTRACTS  /  VIEW ONLY" :
                         viewer.IsAtBase ? "OPTIONAL   /   SELECT ONE" : "RETURN TO CAMP TO SELECT";
                     Label(new Rect(68,221,480,34),status+"    +"+run.BonusPercent+"%",Amber);
                     for(int i=0;i<run.Offers.Count;i++)
@@ -209,7 +218,10 @@ namespace ClawCanopy.Prototype
                         string[] offer=run.Offers[i].Split('|');
                         float y=263+i*73;
                         bool chosen=i==run.SelectedOffer;
-                        if(Action(y,(chosen?"* ":"")+offer[0].ToUpperInvariant(),chosen ? Amber : Paper)
+                        string title=(chosen?"* ":"")+offer[0].ToUpperInvariant();
+                        if (readOnly)
+                            Label(new Rect(84,y,335,46),title,chosen ? Amber : Paper,18,false,_body);
+                        else if(Action(y,title,chosen ? Amber : Paper)
                             && viewer.IsAtBase && run.SelectedOffer<0) viewer.CmdPickOffer(i);
                         Label(new Rect(76,y+44,440,23),"LAST SEEN   "+offer[1],Paper,13);
                     }
@@ -217,6 +229,7 @@ namespace ClawCanopy.Prototype
             }
             else if (_page==3)
             {
+                if(Action(434,"KEY BINDINGS",Amber)) _showKeys=true;
                 Label(new Rect(68,250,365,38),$"MASTER VOLUME   {_volume:P0}",Paper);
                 float volume=GUI.HorizontalSlider(new Rect(68,298,365,28),_volume,0,1);
                 Label(new Rect(68,348,365,38),$"MOUSE SENSITIVITY   {Sensitivity/.12f:0.00}x",Paper);

@@ -21,11 +21,16 @@ namespace ClawCanopy.Prototype
             Block(new Rect(x,y+26,180*fill,4),accent);
         }
 
+        // Resolve on repaint so swaps, resets and local keyboard layouts appear immediately.
+        private static string KeyName(FieldAction action) => FieldKeys.Label(action);
+
         private static void Prompt(float y,string text,bool warning=false)
         {
             Block(new Rect(338,y,604,33),Panel);
             Block(new Rect(338,y,3,33),warning ? Coral : Amber);
-            Label(new Rect(354,y,580,33),text,warning ? Coral : Paper,15);
+            // Leave room for longer modifier and numpad names at the 720p reference size.
+            int size = text.Length <= 66 ? 15 : text.Length <= 77 ? 13 : 12;
+            Label(new Rect(354,y,580,33),text,warning ? Coral : Paper,size);
         }
 
         private void DrawFieldHud(PrototypeRun run)
@@ -35,6 +40,8 @@ namespace ClawCanopy.Prototype
             try
             {
                 BeginView();
+                bool following=SpectatingCrew;
+                bool observing=following || IsSpectator;
                 if (run)
                 {
                     int seconds=Mathf.Max(0,Mathf.CeilToInt(run.SecondsRemaining));
@@ -44,10 +51,13 @@ namespace ClawCanopy.Prototype
                     Block(new Rect(1070,22,186,40),Panel);
                     Label(new Rect(1084,22,158,40),run.IsNightActive ? $"HUNT   {seconds/60:00}:{seconds%60:00}" : "ABOARD SHIP",
                         run.IsNightActive && seconds<=60 ? Coral : Amber,19,true);
-                    if (run.DepartureTime>0)
+                    if (!observing && run.DepartureTime>0)
                         Prompt(96,$"BOARD NOW   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost",true);
-                    else if (run.RunFailed) Prompt(96,"Quota failed   /   N  Restart from ship",true);
+                    else if (!observing && run.RunFailed) Prompt(96,$"Quota failed   /   {KeyName(FieldAction.Deploy)}  Restart from ship",true);
                 }
+                // Both fallen crew and late arrivals can follow a living teammate.
+                if (following) { Prompt(610,"SPECTATING   /   Left click  Next    Right click  Previous"); return; }
+                if (IsSpectator) { Prompt(610,"SPECTATOR   /   Waiting for the next deployment"); return; }
                 if (!IsAlive) { Prompt(610,"Crew member lost   /   Reset on next expedition",true); return; }
                 Block(new Rect(638,358,4,4),Paper);
                 Block(new Rect(24,606,208,92),Panel);
@@ -65,7 +75,13 @@ namespace ClawCanopy.Prototype
                     Meter(1062,565,"TRUCK POWER",truck.BatteryFraction*100,true);
                 }
                 if (DevelopmentCheatsEnabled)
-                    Label(new Rect(906,65,350,24),debugFlight ? "F5  CHEATS   /   FLIGHT ON" : "F5  CHEATS",Amber,14,true);
+                {
+                    // Keep the hint on a dark surface even when looking at the lit pod ceiling.
+                    Rect hint=debugFlight ? new Rect(996,65,260,26) : new Rect(1070,65,186,26);
+                    Block(hint,Panel);
+                    hint.xMax-=14;
+                    Label(hint,debugFlight ? "F5  CHEATS   /   FLIGHT ON" : "F5  CHEATS",Amber,14,true);
+                }
                 DrawFieldPrompts(run);
             }
             finally { GUI.matrix=matrix; GUI.color=color; }
@@ -78,42 +94,51 @@ namespace ClawCanopy.Prototype
             if (Seated)
             {
                 bool leaving=run && run.DepartureTime>0;
-                Prompt(624,leaving ? "Departure pending   /   Stay seated" : "Look up and hold E to launch   /   Space to stand");
-                if (!leaving) Block(new Rect(338,657,604*_boarding,6),Amber);
+                Prompt(624,leaving ? "Departure pending   /   Stay seated" : $"Look up + hold {KeyName(FieldAction.Use)} to launch  /  {KeyName(FieldAction.Brake)} to stand");
+                if (!leaving)
+                {
+                    // The full rail remains visible before the hold starts and as it fills.
+                    Block(new Rect(338,657,604,6),new Color32(67,83,85,255));
+                    Block(new Rect(338,657,604*Mathf.Clamp01(_boarding),6),Amber);
+                }
                 return;
             }
-            if (!string.IsNullOrEmpty(_launchNotice)) Prompt(542,_launchNotice);
+            // The shared delivery notice originates on the host. Show the local release key.
+            if (!string.IsNullOrEmpty(_launchNotice))
+                Prompt(542,_launchNotice == "Unload with G and move the truck clear"
+                    ? $"{KeyName(FieldAction.Release)}  Unload and move the truck clear" : _launchNotice);
             var winch=_winch;
             if (!winch && winchId!=0 && NetworkClient.spawned.TryGetValue(winchId,out var identity))
                 winch=identity.GetComponent<PrototypeWinch>();
             if (winch && winch.Status!="Hook ready") Prompt(581,"WINCH   /   "+winch.Status);
-            if (truckId!=0) Prompt(620,"Space  Brake    E  Exit truck    G  Unload");
-            else if (IsDragging || _dragHeld || Keyboard.current?.vKey.isPressed==true)
-                Prompt(620,"V  Drag   /   "+DragStatus);
+            if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Use)} Exit truck   {KeyName(FieldAction.Release)} Unload");
+            else if (IsDragging || _dragHeld || Keyboard.current?[FieldKeys.For(FieldAction.Drag)].isPressed==true)
+                Prompt(620,$"{KeyName(FieldAction.Drag)} Drag  /  {DragStatus}");
             else if (InShip)
             {
-                Prompt(510,"ORBITAL SHOP    /    Press N to land in the forest");
-                Prompt(620,health>=150 ? "N  Deploy    J  Recharge    Health full" :
-                "N  Deploy    J  Recharge    B  Buy 25 health ($40)");
+                Prompt(510,$"ORBITAL SHOP    /    Press {KeyName(FieldAction.Deploy)} to land in the forest");
+                string healthHint=health>=150 ? "Health full" : $"{KeyName(FieldAction.Buy)}  Buy 25 health ($40)";
+                Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge    {healthHint}");
             }
-            else if (debugFlight) Prompt(620,"Space  Rise    Ctrl  Descend    Shift  Fast");
+            else if (debugFlight) Prompt(620,$"Space  Rise    Left Ctrl  Descend    {KeyName(FieldAction.Sprint)}  Fast");
             else
             {
                 string hint=AimedPrompt();
                 if (hint!=null) Prompt(620,hint);
                 else if (Mathf.Abs(transform.position.x-PrototypeDeliveryBay.Pod.x)<3.3f &&
                     Mathf.Abs(transform.position.z-PrototypeDeliveryBay.Pod.z)<3.1f)
-                    Prompt(620,"W  Walk out through the open hatch");
+                    Prompt(620,$"{KeyName(FieldAction.Forward)}  Walk out through the open hatch");
                 else if (IsAtBase && run && run.IsNightActive)
-                    Prompt(620,transform.position.x>3 ? "G  Unload    Clear pad    E  Red switch" : "E  Board pod chair    J  Service");
+                    Prompt(620,transform.position.x>3 ? $"{KeyName(FieldAction.Release)} Unload   Clear pad   {KeyName(FieldAction.Use)} Red switch" :
+                        $"{KeyName(FieldAction.Use)} Board pod chair   {KeyName(FieldAction.Service)} Service");
             }
-            if (winch && winch.Target && truckId==0) Prompt(659,"Hold R  Reel    T  Secure    G  Release");
-            else if (!InShip && truckId==0 && charge<=20) Prompt(659,"Low flashlight power   /   J  Recharge at base",true);
+            if (winch && winch.Target && truckId==0) Prompt(659,$"Hold {KeyName(FieldAction.Reel)} Reel   {KeyName(FieldAction.Secure)} Secure   {KeyName(FieldAction.Release)} Release");
+            else if (!InShip && truckId==0 && charge<=20) Prompt(659,$"Low flashlight power   /   {KeyName(FieldAction.Service)}  Recharge at base",true);
             else if (truckId==0 && !InShip && (Mouse.current!=null && Mouse.current.scroll.ReadValue().y!=0 ||
-                Keyboard.current?.fKey.wasPressedThisFrame==true || Mouse.current?.middleButton.wasPressedThisFrame==true))
+                Keyboard.current?[FieldKeys.For(FieldAction.Light)].wasPressedThisFrame==true || Mouse.current?.middleButton.wasPressedThisFrame==true))
                 _lightHintUntil=Time.unscaledTime+3;
             if (Time.unscaledTime<_lightHintUntil && (!winch || !winch.Target) && !InShip && truckId==0 && charge>20)
-                Prompt(659,$"F  Light    Middle click  Lens    Scroll  Focus {_focus:P0}");
+                Prompt(659,$"{KeyName(FieldAction.Light)}  Light    Middle click  Lens    Scroll  Focus {_focus:P0}");
         }
 
         // Reflect the server interaction ray. The server still resolves range and ownership.
@@ -122,14 +147,14 @@ namespace ClawCanopy.Prototype
             if (!_camera || !Physics.Raycast(_camera.transform.position,_camera.transform.forward,
                 out var hit,4,~0,QueryTriggerInteraction.Ignore)) return null;
             var part=hit.collider;
-            if (part.name.StartsWith("OrbitalSeat",System.StringComparison.Ordinal)) return "E  Sit in pod";
-            if (part.name=="OrbitalButton") return "E  Launch cargo";
+            if (part.name.StartsWith("OrbitalSeat",System.StringComparison.Ordinal)) return $"{KeyName(FieldAction.Use)}  Sit in pod";
+            if (part.name=="OrbitalButton") return $"{KeyName(FieldAction.Use)}  Launch cargo";
             var vehicle=part.GetComponentInParent<PrototypeTruck>();
-            if (vehicle) return vehicle.IsDriven ? "Truck occupied" : "E  Drive truck";
+            if (vehicle) return vehicle.IsDriven ? "Truck occupied" : $"{KeyName(FieldAction.Use)}  Drive truck";
             var body=part.GetComponentInParent<PrototypeCarcass>();
             var animal=part.GetComponentInParent<PrototypeHuntTarget>();
             if (body && (!animal || animal.IsDead) && !body.IsDelivered && !body.IsAttached)
-                return "Hold V  Drag body    E  Hook to nearby truck";
+                return $"Hold {KeyName(FieldAction.Drag)} Drag body   {KeyName(FieldAction.Use)} Hook to nearby truck";
             return null;
         }
     }

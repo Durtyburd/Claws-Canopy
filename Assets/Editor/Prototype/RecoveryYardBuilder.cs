@@ -70,6 +70,8 @@ namespace ClawCanopy.EditorTools
                 else if (command == "supplied-roster-check") SuppliedRosterValidation.InspectAndCapture();
                 else if (command == "forest-build") BuildForest();
                 else if (command == "wildlife-art") AdditionalSpeciesBuilder.Build();
+                // Keep the active night recording and playable install untouched during UI/crew QA.
+                else if (command == "crew-build") BuildScene(LoggingForestBlockoutBuilder.ScenePath,"Builds/CrewPreview");
                 else if (command == "wildlife-build") BuildScene(LoggingForestBlockoutBuilder.ScenePath,"Builds/WildlifePreview");
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.

@@ -54,6 +54,7 @@ namespace ClawCanopy.Prototype
 
         public override void OnStopLocalPlayer()
         {
+            SetFollowing(null);
             _weather?.Restore();
             base.OnStopLocalPlayer();
         }
@@ -64,10 +65,60 @@ namespace ClawCanopy.Prototype
         private Vector3 _impact;
         private float _vertical;
         private PrototypeTruck _truck;
+        // Separate client cache. Only the host owns _truck and may issue vehicle input.
+        private PrototypeTruck _viewTruck;
+        internal Vector3 ViewPosition
+        {
+            get
+            {
+                if (truckId!=0)
+                {
+                    if (_truck && _truck.netId==truckId) return _truck.DriverViewPosition;
+                    if ((!_viewTruck || _viewTruck.netId!=truckId) &&
+                        NetworkClient.spawned.TryGetValue(truckId,out var identity) && identity)
+                        _viewTruck=identity.GetComponent<PrototypeTruck>();
+                    if (_viewTruck && _viewTruck.netId==truckId) return _viewTruck.DriverViewPosition;
+                }
+                return transform.position + Vector3.up * EyeHeight;
+            }
+        }
         private PrototypeWinch _winch;
         private PrototypeSessionManager _session;
         private bool _cursorLocked = true;
-        public bool IsAlive => health > 0;
+        // A late joiner is waiting, never dead. Do not spawn a corpse or count
+        // this connection in gameplay until the next host deployment.
+        [SyncVar(hook=nameof(ShowSpectatorState))] private bool _waitingForDeployment;
+        public bool IsSpectator => _waitingForDeployment;
+        public bool IsAlive => !IsSpectator && health > 0;
+
+        internal void WaitForDeployment()
+        {
+            _waitingForDeployment = true;
+            _controller.enabled = false;
+            ShowSpectatorState(false,true);
+        }
+
+        private void ShowSpectatorState(bool previous, bool waiting)
+        {
+            var visual = transform.Find("SuppliedCrewVisual");
+            if (visual) visual.gameObject.SetActive(!waiting);
+        }
+
+        // Disconnected crew can leave gaps. Search the other three positions
+        // before placing a new player alongside an occupied shop lane.
+        internal static Vector3 ShopSpawn(int index, PrototypePlayer self=null)
+        {
+            for (int i=0;i<4;i++)
+            {
+                Vector3 spot=PrototypeDeliveryBay.Ship+new Vector3(-2.25f+((index+i)%4)*1.5f,.25f,0);
+                bool occupied=false;
+                foreach (var other in Players)
+                    if (other && other!=self && other.IsAlive && (other.transform.position-spot).sqrMagnitude<1f)
+                    { occupied=true; break; }
+                if (!occupied) return spot;
+            }
+            return PrototypeDeliveryBay.Ship+new Vector3(0,.25f,-2);
+        }
         public bool IsAtBase => InShip || Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
         public float EyeHeight => Seated ? 1.15f : low ? 0.65f : 1.65f;
         public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (!BeamActive ? 0.52f : whiteLight ? 1.5f : 0.82f);
@@ -80,7 +131,9 @@ namespace ClawCanopy.Prototype
         public override void OnStopServer() { CancelDragging("Crew disconnected"); LeaveTruck(true); Players.Remove(this); }
         public override void OnStartClient()
         {
+            if (!ViewRoster.Contains(this)) ViewRoster.Add(this);
             if (!isServer) _controller.enabled = false;
+            ShowSpectatorState(false,IsSpectator);
             var beam = new GameObject("Crew flashlight"); beam.transform.SetParent(transform, false);
             _remoteLight = beam.AddComponent<Light>(); _remoteLight.type = LightType.Spot;
             _remoteLight.range = 32; _remoteLight.spotAngle = 58; _remoteLight.innerSpotAngle = 24;
@@ -101,7 +154,7 @@ namespace ClawCanopy.Prototype
             _light = view.AddComponent<Light>(); _light.type = LightType.Spot;
             _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
-            foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
             _weather = new RiverNightView(_camera);
             _torch = new FieldTorch(view.transform);
             _menu = new FieldMenu();
@@ -116,8 +169,14 @@ namespace ClawCanopy.Prototype
 
         private void Update()
         {
-            if (!isLocalPlayer || Keyboard.current == null) return;
+            if (!isLocalPlayer) return;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (kb == null)
+            {
+                // Only spectator cycling is mouse-only. SpectatorInput checks menus and night state.
+                if (!IsAlive) SpectatorInput(mouse);
+                return;
+            }
             if (_menu.Open)
             {
                 _menu.HandleKeys(kb,Session);
@@ -133,38 +192,42 @@ namespace ClawCanopy.Prototype
                     _sendTimer = 0;
                 }
             }
+            if (!IsAlive) { SpectatorInput(mouse); return; }
             if (_cursorLocked && mouse != null)
             {
                 Vector2 look = mouse.delta.ReadValue() * _menu.Sensitivity;
                 _yaw += look.x; _pitch = Mathf.Clamp(_pitch - look.y, -80, 80);
             }
+            bool Held(FieldAction action) => kb[FieldKeys.For(action)].isPressed;
+            bool Pressed(FieldAction action) => kb[FieldKeys.For(action)].wasPressedThisFrame;
+
             _sendTimer -= Time.deltaTime;
             if (_sendTimer <= 0)
             {
                 _sendTimer = 0.05f;
-                Vector2 movement = _cursorLocked ? new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
-                    (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0)) : Vector2.zero;
-                CmdInput(movement, _yaw, _pitch, _cursorLocked && kb.leftShiftKey.isPressed,
-                    _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed,
-                    _cursorLocked && kb.vKey.isPressed, !_cursorLocked || kb.spaceKey.isPressed, _cursorLocked && kb.eKey.isPressed);
-                if (DevelopmentCheatsEnabled && debugFlight)
+                Vector2 movement = _cursorLocked ? new Vector2((Held(FieldAction.Right) ? 1 : 0) - (Held(FieldAction.Left) ? 1 : 0),
+                    (Held(FieldAction.Forward) ? 1 : 0) - (Held(FieldAction.Back) ? 1 : 0)) : Vector2.zero;
+                CmdInput(movement, _yaw, _pitch, _cursorLocked && Held(FieldAction.Sprint),
+                    _cursorLocked && Held(FieldAction.Crouch), _cursorLocked && Held(FieldAction.Reel),
+                    _cursorLocked && Held(FieldAction.Drag), !_cursorLocked || Held(FieldAction.Brake), _cursorLocked && Held(FieldAction.Use));
+                if (DevelopmentCheatsEnabled && debugFlight && !Seated)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }
             if (!_cursorLocked) return;
             if (Seated)
             {
-                // Holding Space across a network seat acknowledgement must still stand.
-                if (kb.spaceKey.isPressed && Time.unscaledTime >= _nextStandRequest)
+                // Holding the stand key across a network seat acknowledgement must still stand.
+                if (Held(FieldAction.Brake) && Time.unscaledTime >= _nextStandRequest)
                 {
                     _nextStandRequest = Time.unscaledTime + .2f;
                     CmdAction(8);
                 }
                 return;
             }
-            if (kb.eKey.wasPressedThisFrame) CmdAction(0);
-            if (kb.tKey.wasPressedThisFrame) CmdAction(1);
-            if (kb.gKey.wasPressedThisFrame) CmdAction(2);
-            if (kb.fKey.wasPressedThisFrame) CmdLamp(false);
+            if (Pressed(FieldAction.Use)) CmdAction(0);
+            if (Pressed(FieldAction.Secure)) CmdAction(1);
+            if (Pressed(FieldAction.Release)) CmdAction(2);
+            if (Pressed(FieldAction.Light)) CmdLamp(false);
             if (mouse != null && mouse.middleButton.wasPressedThisFrame) CmdLamp(true);
             float scroll = mouse == null ? 0 : mouse.scroll.ReadValue().y;
             if (scroll != 0 && IsAlive)
@@ -173,10 +236,10 @@ namespace ClawCanopy.Prototype
                 float ticks = Mathf.Abs(scroll)>10f ? scroll/120f : scroll;
                 RequestFocus(Mathf.Clamp01(_localFocus+ticks*0.1f));
             }
-            if (kb.nKey.wasPressedThisFrame) CmdAction(4);
-            if (kb.jKey.wasPressedThisFrame) CmdAction(5);
+            if (Pressed(FieldAction.Deploy)) CmdAction(4);
+            if (Pressed(FieldAction.Service)) CmdAction(5);
             if (mouse != null && mouse.leftButton.wasPressedThisFrame) CmdAction(6);
-            if (kb.bKey.wasPressedThisFrame) CmdAction(7);
+            if (Pressed(FieldAction.Buy)) CmdAction(7);
         }
 
         private void RequestFocus(float amount)
@@ -205,6 +268,19 @@ namespace ClawCanopy.Prototype
 
         private void LateUpdate()
         {
+            if (IsSpectator)
+            {
+                if (_remoteLight) _remoteLight.enabled=false;
+                if (isLocalPlayer && _camera)
+                {
+                    if (FollowCrewView()) return;
+                    _camera.transform.SetPositionAndRotation(transform.position+Vector3.up*EyeHeight,Quaternion.identity);
+                    _light.enabled=false;
+                    _torch.Show(false,false,false,_focus);
+                    _weather.Tick(Session ? Session.Run : null);
+                }
+                return;
+            }
             if (!IsAlive && Fall==null) Fall=new CrewRagdoll(this);
             if (Fall!=null)
             {
@@ -216,11 +292,12 @@ namespace ClawCanopy.Prototype
             if (_remoteLight != null)
             {
                 ApplyBeam(_remoteLight,!isLocalPlayer);
-                _remoteLight.transform.position = transform.position + Vector3.up * EyeHeight;
+                _remoteLight.transform.position = ViewPosition;
                 _remoteLight.transform.rotation = Quaternion.Euler(viewPitch, transform.eulerAngles.y, 0);
             }
             if (!isLocalPlayer || _camera == null) return;
-            _camera.transform.position = transform.position + Vector3.up * EyeHeight;
+            if (FollowCrewView()) return;
+            _camera.transform.position = ViewPosition;
             _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
             _weather.Tick(Session ? Session.Run : null);
             _torch.Show(IsAlive && !InShip && !Seated && truckId==0 &&
@@ -243,6 +320,7 @@ namespace ClawCanopy.Prototype
         // Called on the server after Mirror dispatch or by the editor physics fixture.
         private void ReceiveMovement(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake)
         {
+            if (IsSpectator) return;
             if (!float.IsFinite(movement.x) || !float.IsFinite(movement.y) || !float.IsFinite(yaw) || !float.IsFinite(pitch)) return;
             _move = Vector2.ClampMagnitude(movement, 1); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
             viewPitch = _serverPitch;
@@ -270,6 +348,7 @@ namespace ClawCanopy.Prototype
                 CancelDragging("Entered vehicle");
                 _controller.enabled = false;
                 transform.position = _truck.Seat.position;
+                transform.rotation = Quaternion.Euler(0,_serverYaw,0);
                 _truck.SetDriverInput(fresh ? _move.y : 0, fresh ? _move.x : 0, _brake || !fresh);
             }
             else
@@ -338,7 +417,7 @@ namespace ClawCanopy.Prototype
             beam.range = whiteLight ? Mathf.Lerp(15,53,_focus) : Mathf.Lerp(7,23,_focus);
             beam.intensity = whiteLight ? Mathf.Lerp(46,322,concentration) : Mathf.Lerp(10,62,concentration);
             beam.spotAngle = Mathf.Lerp(85,19,_focus);
-            float wet = RiverNightView.Submerged(transform.position + Vector3.up*EyeHeight);
+            float wet = RiverNightView.Submerged(ViewPosition);
             if (wet>0)
             {
                 // Suspended sediment scatters even a tightly focused beam.
@@ -438,13 +517,20 @@ namespace ClawCanopy.Prototype
         {
             if (!isServer) return;
             CancelDragging("Expedition reset");
+            if (IsSpectator)
+            {
+                if (!deploy) return;
+                _waitingForDeployment=false;
+                ShowSpectatorState(true,false);
+                health=100;
+            }
             if (!deploy) health = 100;
             charge = 100; stamina = 100;
             _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
             float offset = -2.25f + Players.IndexOf(this)*1.5f;
             MoveCrew(deploy ? HatchPosition(offset)
-                            : PrototypeDeliveryBay.Ship + new Vector3(offset,0.25f,0));
+                            : ShopSpawn(Players.IndexOf(this),this));
             if (deploy) FaceHatch();
             _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; grassZones = 0;
             _winch = null; winchId = 0;
@@ -487,11 +573,32 @@ namespace ClawCanopy.Prototype
         private void MoveCrew(Vector3 destination)
         {
             _controller.enabled = false;
-            transform.position = destination;
-            GetComponent<NetworkTransformBase>()?.ServerTeleport(destination,Quaternion.identity);
+            SnapCrewPose(destination);
+            RpcSnapCrewPose(destination);
             _controller.enabled = !Seated;
             _vertical = 0;
             _impact = Vector3.zero;
+        }
+
+        // A host also receives its own reliable RPC. Never reset the host's
+        // delta-compression history after its first position packet has gone out.
+        [ClientRpc]
+        private void RpcSnapCrewPose(Vector3 destination)
+        {
+            if (!isServer) SnapCrewPose(destination);
+        }
+
+        private void SnapCrewPose(Vector3 destination)
+        {
+            transform.SetPositionAndRotation(destination, Quaternion.identity);
+            // Discard pre-move interpolation only. NetworkTransformReliable.ResetState
+            // would also zero both baselines while other clients still use the old one.
+            if (TryGetComponent<NetworkTransformBase>(out var stream))
+            {
+                stream.clientSnapshots.Clear();
+                stream.serverSnapshots.Clear();
+            }
+            Physics.SyncTransforms();
         }
 
         private bool UseStation(Collider part)

@@ -133,3 +133,14 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 ## December 13 - Hatch exit
 
 Teleporting to the truck skipped the spawn path. The HUD check now walks out after deployment and from every chair with the action cooldown still set. Both resolutions passed.
+
+## 2026-12-13 — Field keyboard bindings
+- Worked — 272 isolated layout cases passed and Roslyn reported zero errors across 86 sources.
+- Gap — The orbital deploy sign still showed N. Live input and disk persistence remain unverified.
+- Adjustment — Exposed local labels to HUD and handed sign review and packaged checks to Lead.
+
+## December 13 - Crew preview
+
+- Worked. Two resolutions showed a clear road after shifting the driver camera in truck space. Six packaged multiplayer cases passed.
+- Failed. Solo hatch walks missed a doubled remote pose in the previous package.
+- Change. Preserve compression history across crew transfers and run paired exits before release.

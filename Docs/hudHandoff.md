@@ -24,7 +24,7 @@ All paths below are in Assets/Scripts/Prototype. Include both new .meta files.
 
 Open [HudReview.html](HudReview.html) beside the repository updates directory. Regenerate with `python Tools/Build/hud_review.py` using Pillow. For new captures use a dated prefix followed by `_hud-foot.png`, `_hud-truck.png`, `_hud-pod.png` or `_hud-f5.png`. Existing named captures can be identified with repeated `--tag truck=filename.png` arguments. Dimensions come from PNG data. A labeled capture still needs manual verification.
 
-Current sheet has three archival references. The staged trail uses the prior HUD, the Escape menu is separate from F5 and the pod inspection suppresses gameplay UI. All eight requested gameplay captures remain unconfirmed.
+The initial sheet had three archival references. The 22:59 UTC packaged sets now cover all eight gameplay slots. See the review below for limits.
 
 ## Windows HUD capture fixture
 
@@ -54,3 +54,31 @@ Repeat at 1920 by 1080 after exit. The menu run writes MenuChecks/result.txt and
 The first three frames require an offline manager, unchanged address and unlocked visible pointer. The fixture sets the existing private lobby selection, page and focus request by reflection. It checks that Join consumes the focus request and Back displays the original list with Join selected. No address is submitted. It starts one local host, deploys, opens the actual field menu during the active hunt and checks cursor restoration after closing. A failure after four PNGs still counts as failure. Read the result before using captures.
 
 Roslyn returned 0 for editor, Windows development and development-define-removed compiles. Both fixture paths appeared only in the development DLL. No live player run or UI changes. Physical Back and Escape inputs, actual text caret behavior, network joins and image readability still need manual checks. Renaming private lobby fields requires updating this development fixture.
+
+## Controls coordination
+
+PrototypePlayer.Hud.cs and SessionMenus.cs consume FieldKeys.Label on repaint. Forward at the pod hatch, Deploy, Use and hold, Brake and stand, shop, truck, recovery, light and flight sprint use local bindings. Held drag and light presses use FieldKeys.For. Fixed Escape, F5, mouse, double Space, Space rise and Left Ctrl descent match the current input code. The HUD translates the existing delivery warning locally by exact text. If the server message changes, check that mapping. Lead owns OrbitalArt.cs and its two physical signs.
+
+Editor and Windows development Roslyn compiles passed with FieldKeys included. CheckHud.ps1 passed at six sizes. Twenty interpolated samples with Numpad Multiply as a long binding fit the 720p text boxes using Windows Consolas measurements. Verify actual rendered swaps and reset on a client, including a release key different from the host. No staging or Unity builds.
+
+## Packaged HUD review · 2026-12-13
+
+The [approved logging crew concept](../updates/2026-12-13_pause-concept-1.png) and [packaged Escape menu](../updates/2026-12-13_22-58-56_UTC_standalone-environment-field-menu.png) share amber selection, ivory text and a dark left panel. The packaged title takes two lines. Rows and quota still fit. Compared with the [prior controls overlay](../updates/2026-12-13_22-16-44_UTC_standalone-environment-trail-hud.png), the [compact HUD](../updates/2026-12-13_22-59-04-622_UTC_hud-foot.png) clears the upper-left view. No overlapping HUD labels observed in the reviewed frames. The eight 22:59 UTC PNGs in updates match the corresponding RecoveryPrototype/HudChecks files byte for byte. They predate the spectator changes.
+
+1. **Driver sightline.** A dark surface reaches just below the reticle at [720p](../updates/2026-12-13_22-59-04-622_UTC_hud-truck.png) and [1080p](../updates/2026-12-13_22-59-18-428_UTC_hud-truck.png). The near road is hidden. Verify the driver eye position and cab clearance on a lit road before changing the HUD. The stationary images alone cannot identify the surface.
+2. **F5 hint contrast.** In the [pod](../updates/2026-12-13_22-59-04-622_UTC_hud-pod.png), the small orange hint sits below the dark timer panel against the blue ceiling. Brightest glyph versus median blue background measures about 3.8 to 1 at both sizes. Extend the timer backing behind the hint. The [F5 panel](../updates/2026-12-13_22-59-04-622_UTC_hud-f5.png) itself fits at 720p.
+3. **Pod progress.** The amber fill below the launch instruction has no visible empty track. At partial hold its endpoint is clear but the remaining distance is hard to judge. Use a dim full-width rail like the reference quota bar.
+
+## Isolated spectator and camera QA · planned, unexecuted
+
+Use a private local session on one candidate build without capture flags. Record build ID, role, resolution and time for each paired subject and observer capture. Repeat at 1280×720 and 1920×1080. Use separate runs for late arrival and crew death. Keep the host alive when testing a target disconnect.
+
+| Case | Steps | Pass criteria |
+| --- | --- | --- |
+| Late arrival | Deploy host A and crew B and C. Join D mid-hunt. Give survivors distinct poses or lamp colors. | D sees a living first-person view, hunt timer and switch hint. Crew list shows spectator. No death, action, boarding or restart prompts. |
+| Direction and camera | On D, left-click three times then right-click three times. Compare each view with the subject while turning, looking up, crouching, switching lamps, driving and sitting. | Each click cycles one living subject in the indicated direction and wraps. Eye height, aim and light follow the subject. No visible head interior, doubled flashlight or lingering hidden crew after switching. D never moves or acts for the subject. |
+| Menu isolation | Open Escape on D. Visit Crew and Contract, click an offer, then resume. | Selection stays unchanged. Menu clicks do not cycle the view. Pointer releases and relocks. No click carries into gameplay. |
+| Fallen crew and target loss | In a fresh hunt let one crew member die. Follow B, then have B disconnect or die. Repeat with only A alive. | Fallen crew can follow survivors. Invalid targets are skipped. One survivor remains stable when cycling. Check the previous subject is visible again, including the fallen body. |
+| Return and reset | Join D during a departure warning while another active player is outside. Board remaining active crew. Repeat with a crew wipe. Observe D between hunts and deploy again. | D neither delays departure nor keeps a wiped crew alive. With no target D sees waiting for next deployment. Next deployment restores D's own camera, vitals and controls and clears switch hints. |
+
+For each failure save both viewpoints and the input sequence. Mark cases without a matching build or sufficient peers untested. The four solo HUD captures cannot verify this matrix.

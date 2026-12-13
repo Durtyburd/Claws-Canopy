@@ -92,6 +92,13 @@ namespace ClawCanopy.Prototype
         // The approach uses locomotion. Only the stationary consumption window drives the pose.
         internal Activity Meal => _mealTime > 0 ? State : Activity.Rest;
         internal bool NeedsAttention => _hungry || _thirsty || State==Activity.Flee;
+        // Read-only diagnostics for the host night CSV. Goals are decision samples,
+        // never live positions of hidden targets. Zero heading means no usable stride.
+        internal Vector3? SampleGoal => Alive && State!=Activity.Rest ? _goal : (Vector3?)null;
+        internal uint? SampleTargetId => Alive && _food!=null && _food._owner &&
+            (State==Activity.Hunt && _food.Alive || State==Activity.Feed && _food._body.Edible)
+            ? _food._owner.netId : (uint?)null;
+        internal Vector3? SampleHeading => Alive && Walking ? _heading : (Vector3?)null;
         private bool Alive => _owner && !_owner.IsDead;
         private Vector3 Feet => _root.position;
         private bool Predator => _diet==Diet.Carnivore;

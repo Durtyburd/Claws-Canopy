@@ -47,3 +47,54 @@ After the 22:48 UTC wildlife-build pass, changed only Wildlife.cs under Assets. 
 Wildlife.cs now supplies two recent failed destinations per animal and resource to ForestHabitat.cs. Its existing nearest-site pass skips those patches for their separate 12 s cooldowns. Alternatives must pass same-bank and standing-room checks and a short first-stride probe for the requesting motor. This adds no per-frame index scans. With no usable alternate the animal can pursue another need or roam until retry. A clear initial stride cannot guarantee the full path.
 
 Tools/Ecosystem/run_wildlife.py now compiles both production files. OfflineStubs.cs substitutes level ground, occupancy and motor responses. WildlifeTests.cs seeds the real buckets. All 144 assertions passed at four frame rates, including drinking and grazing at the nearest valid alternate, rejection of the far bank, failed patches, missing starting ground and occupied sites, independent actors, no usable fallback, two stalls and cooldown expiry. All 12 Python tests and the standalone project compile passed. The 22:51 build predates this fallback. Check forest detours and fallback probe cost in the next integration run.
+
+## Twenty-minute benchmark and social audit | December 13
+
+Run `python -B Tools/Ecosystem/run_wildlife.py --night`. [Recorded output](../Tools/Ecosystem/NightResults.txt) includes the per-seed fingerprints and timings. NightBenchmark.cs runs the actual Wildlife.cs and ForestHabitat.cs at 30 Hz for 1,200 seconds with seeds 19, 41, 73, 101, 211 and 503. Each scenario starts 13 actors. The six placed animals use rounded scene XZ coordinates. The groups use host offset ranges with no terrain rejection, synthetic IDs and forward-facing starts. OfflineStubs.cs now models yaw steering, accumulated damage and the four-meal cap. No gameplay files changed.
+
+The flat fixture uses a level bounded plane, a two-metre impassable river strip and regular indexed water and plant sites. Pin90 holds the Parasaurolophus stationary for the first 90 seconds. Open removes the movement barrier but keeps same-bank sensing and resource rules. Each result matched a second execution within the same process, including one-second position, need, state, health and meal fingerprints plus query totals. This is local repeatability only. All 212 C# assertions and 17 Python tests passed.
+
+| Six nights per case | Deaths / duplicate events | End hungry / thirsty | Median time hungry / thirsty | Stalls / longest | Median process CPU per night |
+| --- | --- | --- | --- | --- | --- |
+| Flat | 35 / 0 | 10 / 5 | 21.18% / 15.30% | 74 / 16.5 s | 62.5 ms |
+| Pin90 | 35 / 0 | 11 / 6 | 21.68% / 16.84% | 138 / 86.6 s | 62.5 ms |
+| Open | 34 / 0 | 9 / 7 | 21.09% / 16.55% | 0 / 0 s | 54.7 ms |
+
+Percentages use each night's living actor ticks at hunger ≥0.67 or thirst ≥0.72. End counts can overlap. A stall begins at five seconds of continuous walking intent within 0.5 m of an anchor. Brief movement interruptions can split a pinned interval. Deaths count unique Predation victims per night, cross-checked against final living counts.
+
+| Species | Initial across six nights | Flat survivors | Pin90 survivors | Open survivors |
+| --- | --- | --- | --- | --- |
+| Raptor | 18 | 15 | 15 | 15 |
+| Iguanodon | 6 | 6 | 6 | 5 |
+| Parasaurolophus | 6 | 6 | 6 | 4 |
+| TRex | 6 | 6 | 6 | 6 |
+| Compsognathus | 30 | 9 | 9 | 11 |
+| Pachycephalosaurus | 12 | 1 | 1 | 3 |
+
+Flat averaged 2.48 linecasts, 198.00 ground rays and 175.03 overlap queries per simulated second across 13 starting animals. Query counts are calls into substitutes. CPU includes sampling, excludes startup and uses a coarse process clock. Flat ranged from 46.9 to 156.2 ms per entire simulated night. Thread allocations measured 1,336–1,448 bytes during those loops. These costs cannot predict Unity frame times. No real collider resolution, player interaction, cover, networking, animation or cargo transport was simulated.
+
+### Findings and next checks
+
+- All 74 flat stalls crossed five seconds within 3 m of the river centre. Removing the barrier removed all stalls. Inspect real bank approaches and steering trajectories before changing movement. The synthetic barrier lacks bridge crossings.
+- Seed 101 lost all Compys and Pachys. In seed 211 raptor 2 spent 963 seconds hungry and 28 hunting. A 3 m raptor's 1.7× limit excludes the 9 m and 10 m herbivores. Tests reproduced hunger with only oversized prey and successful feeding after adding small prey. Compare against real night data and offer value before approving any population intervention.
+- Passive proximity under 6 m re-arms per predator after two seconds without close observation. A second visible predator can start a new escape. A visible hunt within 15 m alarms eligible witnesses even when aimed at another animal. Tests cover habituation, independent predators, sight interruption and hunt override.
+- Following uses the nearest visible lower network ID of the same species inside 24 m, only beyond 8 m. A peer at 4 m suppresses following a leader at 14 m. A dead leader's existing position sample can persist until commitment expires. Tests cover this rule, cycle prevention, lost leaders, blocked sight and solitary TRex. No shared panic or group alignment was observed in the selection code.
+
+## Host telemetry revision | 23:09:19 UTC build remains unchanged
+
+The build stamped 23:09:19 UTC began its full check at 23:11:37 UTC. Its original ten columns do not contain position, heading or goal. No separate positional trace was recorded. Use activity and actor attribution only for this recording.
+
+Subsequent builds will append x, y, z (root world metres), targetId (retained Hunt/Feed network identity), goalX/Y/Z (last chosen destination), bank (South if z < 70, otherwise North) and intendedX/Z (cached flat steering heading). A blocked stride can report zero. Empty direction means no current walking intent. Rest, death and cover suppress stale goal or target values. Follow, Flee and Search use position snapshots without a retained target. Bank means river side, not distance to shore, bridge presence or a collision diagnosis. No extra raycasts, lookups of unseen locations or changes to the simulation. No running package was edited.
+
+Changed ObserveNight in WildlifeCheck.cs and read-only sample properties in Wildlife.cs. Tools/Ecosystem/analyze_night.py accepts the legacy and extended headers. It emits per-ID live/needs observations, first sampled death and predation, activity and bank counts for flagged samples, and each stall's first/last observation with the sequence of activities. A single stall can span several states. Old locations are null. A break in samples splits an episode and may leave a pre-gap duration in the next recorded timer. Validation passed standalone project compilation, 232 offline C# assertions including blocked, hidden and dead trace cases, and 19 Python tests including both CSV formats. The new CSV has not yet been written by a packaged host.
+
+### Geometry checked independently of animal locations
+
+The scene's north and south terrain mesh colliders reference Assets/Art/ForestEnvironment/NorthTerrain.asset and SouthTerrain.asset. Reading each serialized 4,141-vertex mesh gave 101 edge vertices at z=78 and z=62 respectively, both y≈−0.05. ForestRiverBanks.BuildSide interpolates each edge at 1 m intervals. Reconstructing its sine offsets and applying ForestHabitat's bridge and perimeter exclusions gives the following ranges in world metres before runtime clearance tests. Floating-point values at exclusion boundaries can shift individual candidates.
+
+| Side | Waterline z at y=−0.62 | Goal z after 0.45 m inland offset |
+| --- | --- | --- |
+| South | 63.39–65.79 | 62.94–65.34 |
+| North | 74.19–76.59 | 74.64–77.04 |
+
+The bed is y=−2.75. CanStep rejects ground below y=−0.92 or with upward normal below 0.788, and checks obstacles and height changes. The bank index excludes points within 9 m of bridge centre lines x=0 and x=65 and beyond |x|=146. The offline benchmark's synthetic z=68/72 sites and central barrier do not reproduce this geometry. A Drink state identifies a water objective, never the actor's current location.

@@ -2,6 +2,35 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 23:21 UTC crew preview
+
+All six local multiplayer cases passed on CrewPreview. Exit and occupied lanes passed after preserving the reliable transform history. Late join, real countdown, disconnect and four-client spectator switching passed. This is local process evidence. Steam invites and internet latency remain open. The 23:18 crew captures show the road at both resolutions. The truck camera uses the same eye for spectators. Turning behavior and input handoff remain pending owner feedback.
+
+The 23:11 wildlife run recorded multi-minute Compy stalls. Its older telemetry lacks positions. Investigate before attributing stalls to terrain or changing balance.
+
+## December 13, 23:09 UTC preview
+
+Wildlife host, two-client late join and three-client countdown passed. The observer stayed spectating until next deployment. Mouse switch, dropout, exit, occupied and disconnect tests remain. Right-side crew fall collected 101 frames and confirmed 11-body reset. Animator reviewing.
+
+At 23:11 UTC lead launched the full-night preview. Do not overwrite WildlifePreview or reuse 17984 until the player has exited. Check WildlifeChecks/result.txt, FullNight.log and night.csv. Ecosystem owns analysis. Next queue the remaining directional views and multiplayer tests. Keep the 22:58 playable build until integration checks pass. Track source changes made after preview separately.
+
+## Live integration queue
+
+Lead manages the build queue and checks the DinoGame threads every 15 minutes through a local Codex automation while available. Confirm work from current handoffs and evidence before reassigning. Avoid duplicate builds.
+
+| Owner | Current work | Handoff |
+| --- | --- | --- |
+| Lead | First-person spectator camera, admission rules, Windows builds and testing | PROJECT_TRACKER.md |
+| Online | Late join, three-player countdown and pod regression evidence | multiplayerHandoff.md |
+| Ecosystem | Long simulation benchmark and stall analysis independent of carry decisions | ecosystemHandoff.md |
+| Animator | Directional capture and joint motion analysis | animatorHandoff.md |
+| HUD | Spectator and binding labels, layout review | hudHandoff.md |
+| Controls | Keybinding audit and regression tests. Wheel deferred. | controlsHandoff.md |
+
+## Directional fall review queued
+
+Animator owns the isolated CrewFallCaptureCheck helper. Lead owns Tools/Build/capture_falls.py, fresh preview packaging and review. Compare side and three-quarter views for four directions and the original diagonal control. Check normal playback before evaluating peak frames and settled joint angles. Leave solver tuning pending evidence.
+
 ## December 13, 22:58 UTC - Playable hatch fix
 
 The Windows environment check passed. At 720p and 1080p the host deployed via the N command and walked through the open hatch, then exited each of four seats during the action cooldown. All ten scripted walkouts reached z=4.53 relative to the pod without crouch or flight. [HUD captures](HudReview.html) cover foot, truck, seated launch and F5. Physical key delivery, concurrent crew exits and remote latency remain unverified. Key remapping is a subsequent change.

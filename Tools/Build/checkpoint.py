@@ -21,6 +21,7 @@ PROFILES['border-polish']=['forest-border','forest-audit','forest-build','assets
 PROFILES['environment']=['supplied-vegetation','forest-smoke','forest-audit','forest-build','environment-check']
 # Recheck gameplay changes against the already authored level without rebaking placement.
 PROFILES['wildlife']=['wildlife-build','wildlife-check']
+PROFILES['crew-preview']=['crew-build']
 PROFILES['wildlife-test']=['wildlife-check']
 PROFILES['orbital-route']=['loaded-smoke','forest-build','environment-check']
 PROFILES['orbital']=['forest-smoke','loaded-smoke','forest-build','environment-check']
@@ -79,7 +80,7 @@ def unity(command,profile,start,steps):
  fd=os.open(REQUEST,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
  with os.fdopen(fd,'w') as f:f.write(command)
  status(profile,'running',command,start,steps,'Waiting for Unity editor.')
- timeout=300 if command in {'wildlife-build','forest-build','refresh'} else (300 if command in PLAY else 60); deadline=time.monotonic()+timeout; begun=False
+ timeout=300 if command in {'crew-build','wildlife-build','forest-build','refresh'} else (300 if command in PLAY else 60); deadline=time.monotonic()+timeout; begun=False
  while time.monotonic()<deadline:
   text=fresh(RESULT,stamp); line=text.splitlines()[0] if text else ''
   if line.startswith(command+' RUNNING') or line.startswith(command+' QUEUED'):begun=True

@@ -5,7 +5,7 @@ import subprocess
 import time
 from PIL import Image
 
-build = "RecoveryPrototype" if "--playable" in sys.argv else "WildlifePreview"
+build = "RecoveryPrototype" if "--playable" in sys.argv else "CrewPreview" if "--crew" in sys.argv else "WildlifePreview"
 root = Path(__file__).resolve().parents[2] / "Builds" / build
 checks = root / "HudChecks"
 

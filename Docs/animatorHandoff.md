@@ -25,3 +25,30 @@ Final preview after tighter solver settings on four distal links only, December 
 | Right | 0.77 | 26.96 | 0.05 |
 
 All four 11-body resets succeeded. Peak separation was 3.5 cm. The residual right-impact elbow excursion is transient and needs visual review. The final audit repeated the meal and turn results with SampleScene clean before and after. Lead owns packaged verification. The final solver change compiled after the 22:54 UTC forest build.
+
+## Packaged directional comparison plan • awaiting lead scheduling
+
+The lead confirmed the latest solver in RecoveryPrototype, built 22:58:13 UTC. At planning time WildlifePreview was dated 22:51:13 UTC. The wildlife-test profile targets WildlifePreview. Current WildlifeCheck uses one diagonal impulse (1, 0, 2) and frames the player after 1.55 seconds. That still cannot establish whether the transient is visible.
+
+1. Lead to schedule a development-only directional capture in a fresh package and record the build stamp and revision. Keep the existing diagonal check as a control. Use one fresh host setup per direction, with matched spawn, facing, lighting, idle phase and flat ground. Match RigMotionAudit with world forward, back, left and right impacts at 3 m/s.
+2. Capture the full body from before impact through two seconds, then confirm the 11-body reset. Record a side view and a three-quarter view that exposes the affected arm. Save timestamped frames with the physics-step index, signed bend per limb and anchor separation. Check for skipped physics steps before drawing conclusions.
+3. Review at normal speed first, then inspect frames around peak extension and the final 200 ms. Compare left versus right for visible backward folding, arm clipping, snapping and persistent distortion. Record the clearest frame sequence, actual playback timing and reset outcome for each direction. Repeat visible anomalies from the same start.
+4. Send evidence to lead before proposing limits or changing the solver. Leave surface contact pending host-point and network-cost review. No directional packaged captures have been claimed by this plan.
+
+## Windows directional helper • ready for lead packaging
+
+CrewFallCaptureCheck.cs and its .meta are isolated in Assets/Scripts/Prototype. Windows development players only. Launch one graphical process at a time on port 17984, 1280×720 window, 120 s launcher deadline. Example arguments follow.
+
+```
+-csdev -cs-fall-check -cs-fall-direction right -cs-fall-view side
+```
+
+Use each combination of right, left, forward, back, control with side and quarter. Values and flags are case sensitive. The four cardinal velocities are ±X and ±Z at 3 m/s. Control uses (1, 0, 2) m/s. No other -cs flags may accompany this mode. Mixed checks decline capture. Invalid selectors or duplicates on an explicit fall launch exit 2 before using paths. Use a fresh process per combination. The 110 s internal timeout leaves launcher margin.
+
+Under FallChecks/<direction>/<view>/ beside the executable, expect these files.
+
+- result.txt starts RUNNING with a UTC timestamp. Await a fresh PASS and exit 0 or FAIL and exit 1. Includes frame count, max_gap_m, reset_verified and per-limb peak reverse degrees, peak step and settled maximum reverse degrees. Treat timeout, stale output and missing terminal status as failures. Do not review old frames from an incomplete run.
+- frame_0000.jpg through frame_0100.jpg are 960×540 at JPEG quality 90, at most 1 MiB each. The separate camera follows the pelvis from +X or an elevated +X, -Z angle with its own light. This is an inspection view. Numbered paths are reused. Frame zero is the pose after impact before the first physics integration. Play at 50 fps for normal simulation speed. The process temporarily sets captureDeltaTime to 0.02 s and restores it before reset and on cleanup.
+- samples.csv has 101 data rows. Columns are filename, simulation_time_s, physics_step, unity_frame, left_elbow_deg, right_elbow_deg, left_knee_deg, right_knee_deg, max_gap_m, peak_reverse_deg and settled_reverse_deg. Times are relative to handoff. Positive bends mean flexion. Negative bends mean extension past straight in the initial projected bend plane. The final two columns are running maxima of reverse magnitude across all four limbs, with settled starting at step 90 (1.8 s). Success requires uninterrupted steps through 2 s, rendered frames, active 11-body fall, the existing gap and pelvis bounds, return to ship alive, enabled controller and animator, and all eleven bodies inactive and kinematic.
+
+Read-only Roslyn check against the Windows development response file passed with 250 references and 86 sources. Exclusion checks passed for editor, non-Windows and non-development configurations. No package, runtime capture or visual acceptance performed by animation. Lead to verify the first process output before collecting the remaining views.

@@ -26,7 +26,7 @@ namespace ClawCanopy.Prototype
         }
 
         // Populate the real spatial buckets without adding a gameplay test hook.
-        static void Site(string name,float x,float z=69)
+        internal static void Site(string name,float x,float z=69)
         {
             if (!float.IsFinite(x)) return;
             const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Static |
@@ -154,6 +154,100 @@ namespace ClawCanopy.Prototype
             Expect(pinned.animal.State==Graze,"first failed site did not reopen");
         }
 
+        // Characterization: which observed animal can cause a flight or follow?
+        // Record current behavior without promoting the heuristics to design rules.
+        static void Social()
+        {
+            PrototypeHuntTarget Peer(float x,uint id,string species="Compsognathus") =>
+                new(species=="TRex",x,.1f,species,id);
+
+            Reset();
+            var follower=Peer(0,3);
+            var leader=Peer(14,1);
+            Advance(follower,.2f);
+            Expect(follower.animal.State==Follow,"visible lower ID");
+            Advance(leader,.2f);
+            Expect(leader.animal.State!=Follow,"cyclic following");
+            leader.WildBite(60);
+            Advance(follower,4.5f);
+            Expect(follower.animal.State!=Follow,"expired leader sample");
+
+            Reset();
+            follower=Peer(0,3);
+            Peer(14,1);
+            Peer(4,2);
+            Advance(follower,.2f);
+            Expect(follower.animal.State!=Follow,"closer peer masks distant leader");
+            Reset();
+            follower=Peer(0,3);
+            Peer(14,1);
+            Physics.blocked=true;
+            Advance(follower,.2f);
+            Expect(follower.animal.State!=Follow,"hidden leader");
+            Reset();
+            follower=Peer(0,3,"TRex");
+            Peer(14,1,"TRex");
+            Advance(follower,.2f);
+            Expect(follower.animal.State!=Follow,"solitary rex");
+
+            Reset();
+            var prey=Peer(0,5);
+            var first=Peer(4,1,"TRex");
+            Advance(prey,4);
+            Expect(prey.animal.State!=Flee,"first predator habituation");
+            Peer(5,2,"TRex");
+            Advance(prey,1);
+            Expect(prey.animal.State==Flee,"second predator mistaken for first");
+            Advance(prey,4);
+            Expect(prey.animal.State!=Flee,"two passive threats kept refreshing");
+            first.transform.position=new Vector3(-4,0,30);
+            Advance(prey,1);
+            Expect(prey.animal.State!=Flee,"continuous close sight changed identity");
+
+            Reset();
+            var hunter=new PrototypeHuntTarget(true,0,1,"TRex",1);
+            Peer(5,2);
+            var witness=Peer(10,3);
+            witness.transform.rotation=Quaternion.LookRotation(new Vector3(-1,0,0));
+            Advance(hunter,.2f);
+            Advance(witness,.2f);
+            Expect(witness.animal.State==Flee,"visible hunt also alarms nearby witness");
+
+            Reset();
+            var raptor=new PrototypeHuntTarget(false,0,1,"Raptor",1,3);
+            new PrototypeHuntTarget(true,4,.1f,"Iguanodon",2,10);
+            new PrototypeHuntTarget(true,6,.1f,"Parasaurolophus",3,9);
+            Advance(raptor,10);
+            Expect(raptor.animal.Hunger==1 && raptor.animal.State!=Wildlife.Activity.Hunt,"raptor size rule");
+            var target=Peer(1,4);
+            Advance(raptor,10);
+            Expect(target.IsDead && target.cargo.meals==1,"accumulated raptor damage and one meal");
+            for (int i=0;i<3;i++) Expect(target.cargo.TryFeed(),"unused meal");
+            Expect(!target.cargo.TryFeed(),"fifth meal on depleted carcass");
+        }
+
+        static void Trace()
+        {
+            var grazer=Grazer(.2f,1,float.NaN,9);
+            Expect(!grazer.animal.SampleGoal.HasValue && !grazer.animal.SampleHeading.HasValue,"idle trace");
+            Physics.noGround=true;
+            Advance(grazer,.2f);
+            Expect(grazer.animal.SampleGoal==new Vector3(9,0,69) &&
+                grazer.animal.SampleHeading==Vector3.zero,"blocked trace");
+            Reset();
+            var rex=new PrototypeHuntTarget(true,0,1);
+            var prey=new PrototypeHuntTarget(false,5,.1f);
+            Advance(rex,.2f);
+            Expect(rex.animal.SampleTargetId==prey.netId && rex.animal.SampleHeading.HasValue,"pursuit trace");
+            var seen=prey.transform.position;
+            Physics.blocked=true;
+            prey.transform.position=new Vector3(15,0,30);
+            Advance(rex,.5f);
+            Expect(rex.animal.SampleGoal==seen && !rex.animal.SampleTargetId.HasValue,"hidden target trace");
+            rex.WildBite(60);
+            Expect(!rex.animal.SampleGoal.HasValue && !rex.animal.SampleHeading.HasValue,"dead trace");
+        }
+
         static void Danger()
         {
             var grazer = Grazer(.9f, .1f, 0, float.NaN);
@@ -206,11 +300,12 @@ namespace ClawCanopy.Prototype
             Expect(feeding > 0 && Math.Abs(Time.time - feeding - 2.4f) < dt * 1.1f, "meal timing");
         }
 
-        static int Main()
+        static int Main(string[] args)
         {
             try
             {
                 RunAll();
+                if (Array.IndexOf(args,"--night")>=0) NightBenchmark.Run();
                 return 0;
             }
             catch (Exception ex)
@@ -236,6 +331,8 @@ namespace ClawCanopy.Prototype
                 Needs();
                 Alternatives();
                 Danger();
+                Social();
+                Trace();
                 Hunt(false);
                 Hunt(true);
             }

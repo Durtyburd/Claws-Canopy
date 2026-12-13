@@ -277,6 +277,10 @@ namespace ClawCanopy.Prototype
             _pitch = 0;
             yield return new WaitForSecondsRealtime(.3f);
             yield return end;
+            // Check the actual rendered eye, including truck movement since the
+            // last physics tick. Crouching must never move the eye into the cab.
+            HudCaptureCheck.Require(Vector3.Distance(_camera.transform.position, truck.DriverViewPosition)<.02f,
+                "Driver camera not attached to truck view");
             CaptureHudFrame(check, "truck", truck.IsDriven && _truck == truck && truckId == truck.netId && truckId != 0);
 
             LeaveTruck(true);

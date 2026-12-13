@@ -81,3 +81,9 @@ December 13, 2026. These are user decisions, not claims of implemented gameplay.
 ## Orbital extraction, December 13
 
 The ship shop replaces the daytime yard. The hunt clock starts on landing. A crew member sits in one of four seats and holds E on the overhead screen. If survivors are missing, allow 30 seconds to board before leaving them behind. The pod and the square cargo launcher are separate. The truck must unload and move clear. The red button folds the pad into a box and fires it into orbit. Anyone on it at activation dies.
+
+## December 13 - Spectating and controls review
+
+- Players joining during an expedition, including the departure warning, spectate until the next deployment. Their connection does not count toward boarding or crew survival.
+- Spectators follow a living teammate's first-person view. Left and right mouse buttons cycle through surviving teammates.
+- Seth put the radial wheel on hold pending a review of current bindings. See controlsHandoff.md. No new wheel behavior is approved.

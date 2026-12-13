@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 
 
 def main():
@@ -20,12 +21,12 @@ def main():
         output = Path(folder) / "Offline.dll"
         shutil.copyfile(compiler / "csc.runtimeconfig.json", output.with_suffix(".runtimeconfig.json"))
         refs = [f"-r:{libraries / name}" for name in ("System.Private.CoreLib.dll", "System.Runtime.dll",
-                "System.Console.dll", "System.Collections.dll", "System.Linq.dll")]
-        subprocess.run([dotnet, compiler / "csc.dll", "/noconfig", "/nostdlib", *refs, f"/out:{output}",
-                        here / "OfflineStubs.cs", here / "WildlifeTests.cs",
+                "System.Console.dll", "System.Collections.dll", "System.Linq.dll", "System.Diagnostics.Process.dll", "System.ComponentModel.Primitives.dll")]
+        subprocess.run([dotnet, compiler / "csc.dll", "/noconfig", "/nostdlib", "/optimize+", *refs, f"/out:{output}",
+                        here / "NightBenchmark.cs", here / "OfflineStubs.cs", here / "WildlifeTests.cs",
                         root / "Assets/Scripts/Prototype/ForestHabitat.cs",
                         root / "Assets/Scripts/Prototype/Wildlife.cs"], check=True)
-        subprocess.run([dotnet, output], check=True)
+        subprocess.run([dotnet, output, *sys.argv[1:]], check=True)
 
 
 if __name__ == "__main__":

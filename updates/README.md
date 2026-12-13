@@ -51,3 +51,5 @@ The 13 views in [Forest review](../Docs/ForestReview.md) include the north loop,
 
 
 [Compy in the Windows preview](2026-12-13_22-14-45_UTC_wildlife-Compsognathus.png) uses inspection lighting for checking the silhouette.
+
+Stationary truck view after cab clearance changes, [720p](2026-12-13_23-19-00-816_UTC_hud-truck.png) and [1080p](2026-12-13_23-19-16-895_UTC_hud-truck.png). These views check forward visibility on level ground.

@@ -62,37 +62,47 @@ namespace UnityEngine
         public bool enabled = true;
         public float height = 2, radius;
         public static bool pinned;
+        public static bool bounded;
+        public bool immobilized;
         public void Move(Vector3 v)
         {
-            if (pinned)
+            if (pinned || immobilized)
                 return;
             v.y = 0;
-            transform.position += v;
+            var next=transform.position+v;
+            if (!bounded || Physics.InBounds(next)) transform.position=next;
         }
     }
 
     public class Physics
     {
         public const int DefaultRaycastLayers = 0;
-        public static bool blocked, noGround, blockPositive;
+        public static bool blocked, noGround, blockPositive, openRiver;
+        public static long rays, overlaps, lines;
+        public static bool InBounds(Vector3 p) => Math.Abs(p.x)<=141 && p.z>=-22 && p.z<=163 &&
+            (openRiver || Math.Abs(p.z-70)>=1);
+        private static readonly Hit obstruction=new();
         public static float occupiedX;
         private static readonly Collider Ground=new();
         public static int RaycastNonAlloc(Vector3 p,Vector3 d,RaycastHit[] hits,float range,int mask,int q)
         {
-            if (noGround || (blockPositive && p.x>0)) return 0;
+            rays++;
+            if ((CharacterController.bounded && !InBounds(p)) || noGround || (blockPositive && p.x>0)) return 0;
             hits[0]=new RaycastHit { collider=Ground, point=new Vector3(p.x,0,p.z),
                 normal=Vector3.up, distance=p.y };
             return 1;
         }
         public static int OverlapCapsuleNonAlloc(Vector3 low,Vector3 high,float radius,Collider[] hits,int mask,int q)
         {
+            overlaps++;
             if (low.x!=occupiedX) return 0;
             hits[0]=Ground;
             return 1;
         }
         public static bool Linecast(Vector3 a, Vector3 b, out Hit hit, int mask, int q)
         {
-            hit = new Hit();
+            lines++;
+            hit = obstruction;
             return blocked;
         }
     }
@@ -159,13 +169,23 @@ namespace UnityEngine
     public struct Quaternion
     {
         public Vector3 dir;
-        public static Quaternion Euler(float a, float b, float c) => default;
+        // Production steering uses only yaw on a flat XZ plane.
+        public static Quaternion Euler(float a, float b, float c)
+        {
+            float angle=b*MathF.PI/180;
+            return new Quaternion { dir=new Vector3(MathF.Sin(angle),0,MathF.Cos(angle)) };
+        }
         public static Quaternion LookRotation(Vector3 d) => new()
         {
             dir = d.normalized
         };
-        public static Quaternion RotateTowards(Quaternion a, Quaternion b, float c) => b;
-        public static Vector3 operator *(Quaternion q, Vector3 v) => v;
+        public static Quaternion RotateTowards(Quaternion a, Quaternion b, float c)
+        {
+            float angle=MathF.Atan2(a.dir.z*b.dir.x-a.dir.x*b.dir.z,Vector3.Dot(a.dir,b.dir))*180/MathF.PI;
+            return MathF.Abs(angle)<=c ? b : LookRotation(Euler(0,Math.Clamp(angle,-c,c),0)*a.dir);
+        }
+        public static Vector3 operator *(Quaternion q, Vector3 v) =>
+            new(q.dir.z*v.x+q.dir.x*v.z,v.y,q.dir.z*v.z-q.dir.x*v.x);
     }
 }
 
@@ -191,7 +211,9 @@ namespace ClawCanopy.Prototype
         public int meals;
         public bool TryFeed()
         {
+            if (!Edible) return false;
             meals++;
+            if (meals>=4) Edible=false;
             return true;
         }
     }
@@ -200,6 +222,8 @@ namespace ClawCanopy.Prototype
     {
         public uint netId;
         public bool IsDead;
+        public float health=60;
+        public CharacterController motor;
         public Transform transform = new();
         public PrototypeCarcass cargo;
         public Wildlife animal;
@@ -210,23 +234,27 @@ namespace ClawCanopy.Prototype
 
         public void WildBite(float d)
         {
-            if (d >= 60)
+            if (IsDead) return;
+            health-=d;
+            if (health <= 0)
                 IsDead = cargo.Edible = true;
         }
 
-        public PrototypeHuntTarget(bool big, float x, float hunger, string species = null)
+        public PrototypeHuntTarget(bool big, float x, float hunger, string species = null,
+            uint id=0, float length=0, float radius=0, float height=2)
         {
-            netId = big ? 1u : 2u;
+            netId = id!=0 ? id : big ? 1u : 2u;
             transform.position = new(x, 0, 30);
             transform.rotation = Quaternion.LookRotation(new Vector3(1, 0, 0));
             cargo = new()
             {
                 SpeciesKey = species ?? (big ? "TRex" : "Compsognathus"),
-                BodyLengthMetres = big ? 12 : 1,
+                BodyLengthMetres = length>0 ? length : big ? 12 : 1,
                 IsLarge = big
             };
-            animal = new(this, cargo, new CharacterController() { transform = transform, radius = big ? 1.2f : .11f });
-            animal.ProbeNeeds(hunger, .1f);
+            motor=new CharacterController { transform=transform, radius=radius>0 ? radius : big ? 1.2f : .11f, height=height };
+            animal=new(this,cargo,motor);
+            if (float.IsFinite(hunger)) animal.ProbeNeeds(hunger,.1f);
         }
 
         public void Step(float dt)

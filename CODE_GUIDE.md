@@ -31,6 +31,8 @@ Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking 
 
 ## Script inventory
 
+Keyboard controls live in [FieldKeys.cs](Assets/Scripts/Prototype/FieldKeys.cs). The Settings subpage saves a local layout. PrototypePlayer.Update reads held and pressed actions before sending the existing Mirror commands. HUD reads FieldKeys.Label for local prompts. Keep enum order, defaults and menu titles aligned. See [controls handoff](Docs/controlsHandoff.md).
+
 Supplied art: `SuppliedPlayerVisualBuilder` owns the player child/controller/clip derivatives; `PrototypeCrewVisual` reads replicated movement for presentation. `SuppliedRaptorVisualBuilder` and `SkinWeightTransfer` bind the supplied mesh to the working rig. `SuppliedVisualValidation` captures sampled poses; `PrototypeModelBuildCheck` is an explicit development-command-line packaged asset check. Source GLBs stay untouched. Setup, verified scope and art/lifecycle limits: `Docs/SuppliedModelIntegration.md`.
 
 Creature scale: `CreatureScaleProfile` stores target height, body length and wingspan in metres (one Unity unit per metre). `CreatureScaleLibrary` creates defaults only for missing profile assets and preserves existing values. `CreatureScalePreview` makes art-only comparisons; a preview does not imply that the species is integrated or supported in gameplay. See [Docs/CreatureScale.md](Docs/CreatureScale.md) and [Docs/BuildAutomation.md](Docs/BuildAutomation.md).
@@ -144,3 +146,9 @@ The host runs Wildlife decisions via PrototypeHuntTarget. ForestHabitat locates 
 ## Prototype HUD and menus
 
 [HUD handoff](Docs/hudHandoff.md) maps the local PrototypePlayer.Hud view, PrototypeSessionManager lobby, FieldMenu styling and SessionMenus controls. The prototype uses a live network session while menus are open. F5 uses the existing host command checks and the player launch flag.
+
+## Crew view and regression checks
+
+PrototypePlayer.ViewPosition resolves the truck-local DriverViewPosition for the camera, remote flashlight and first-person observer. Player collision stays at the seat. PrototypePlayer.Spectator keeps a client-only roster, restores hidden meshes when switching and never transfers ownership. MoveCrew clears interpolation buffers during a snap while preserving the reliable position history on host and clients.
+
+Use python Tools/Build/checkpoint.py crew-preview for an independent package while a wildlife night occupies the other build. Run python Tools/Build/capture_hud.py --crew or python Tools/Multiplayer/pod_pair.py switch --build Builds/CrewPreview. The four-player switch test generates local mouse input in a development player. Leave its window focused.

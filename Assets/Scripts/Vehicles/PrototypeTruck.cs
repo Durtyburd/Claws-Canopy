@@ -45,6 +45,11 @@ namespace ClawCanopy.Prototype
         private readonly RaycastHit[] _groundHits = new RaycastHit[12];
 
         public Transform Seat => seat != null ? seat : transform;
+        // The imported cab has opaque glass. Anchor the camera on the clear side
+        // of the upper windscreen, in metres relative to the driver feet. Rotate
+        // with the chassis on slopes without moving the crew or collision anchor.
+        public Vector3 DriverViewPosition => Seat.position + transform.rotation * new Vector3(0,1.75f,.32f);
+
         public Transform ExitPoint => exitPoint != null ? exitPoint : transform;
         public Transform WinchPoint => winchPoint != null ? winchPoint : transform;
         public Rigidbody Body => _body;

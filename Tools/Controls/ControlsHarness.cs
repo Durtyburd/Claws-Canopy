@@ -1,0 +1,257 @@
+// Offline collaborators for the production methods extracted by test_controls.py.
+// Commands are recorded before network dispatch. No Unity installation state is changed.
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace UnityEngine
+{
+    // Only Save writes, so forgetting to flush is observable in the next process.
+    static class PlayerPrefs
+    {
+        static string path, pending;
+        public static string GetString(string key, string fallback)
+        {
+            path = key;
+            return pending = File.Exists(key) ? File.ReadAllText(key) : fallback;
+        }
+        public static void SetString(string key, string value) { path = key; pending = value; }
+        public static void DeleteKey(string key) { path = key; pending = null; }
+        public static void Save()
+        {
+            if (pending == null) File.Delete(path);
+            else File.WriteAllText(path, pending);
+        }
+    }
+
+    record struct Vector2(float x, float y)
+    {
+        public static Vector2 zero => default;
+        public Vector2 ReadValue() => this;
+        public static Vector2 operator *(Vector2 v, float f) => new(v.x*f, v.y*f);
+    }
+    static class Time { public const float deltaTime = .06f, unscaledTime = 1; }
+    static class Mathf
+    {
+        public static float Clamp(float v, float min, float max) => Math.Clamp(v,min,max);
+        public static float Clamp01(float v) => Clamp(v,0,1);
+        public static float Abs(float v) => Math.Abs(v);
+    }
+}
+
+namespace UnityEngine.InputSystem
+{
+    record Button(Key keyCode = Key.None, bool isPressed = false, bool wasPressedThisFrame = false)
+    {
+        public string displayName => keyCode.ToString();
+    }
+    class Keyboard
+    {
+        public static Keyboard current;
+        public Button[] allKeys;
+        public Keyboard(params Key[] keys) => allKeys = keys.Select(k => new Button(k,true,true)).ToArray();
+        public Button this[Key key] => allKeys.FirstOrDefault(b => b.keyCode == key) ?? new Button(key);
+        public Button escapeKey => this[Key.Escape];
+        public Button spaceKey => this[Key.Space];
+        public Button leftCtrlKey => this[Key.LeftCtrl];
+        public Button upArrowKey => this[Key.UpArrow];
+        public Button downArrowKey => this[Key.DownArrow];
+        public Button wKey => this[Key.W];
+        public Button sKey => this[Key.S];
+        public Button enterKey => this[Key.Enter];
+        public Button numpadEnterKey => this[Key.NumpadEnter];
+    }
+    class Mouse
+    {
+        public static Mouse current;
+        public Button leftButton = new(), middleButton = new(), rightButton = new();
+        public Vector2 delta, scroll;
+    }
+}
+
+namespace ClawCanopy.Prototype
+{
+    static class NetworkServer { public static bool active => false; }
+    class PrototypeSessionManager
+    {
+        public PrototypeSessionManager Run => this;
+        public bool IsNightActive = true;
+        public static bool operator !(PrototypeSessionManager session) => session == null;
+        public void StopHost() => throw new Exception("Unexpected disconnect");
+        public void StopClient() => StopHost();
+    }
+    partial class FieldMenu
+    {
+        public bool Open, _confirmLeave;
+        public int _page, _row;
+        public float Sensitivity => 1;
+        public void Toggle() => Open = !Open;
+        public void Capture(FieldAction action) { _showKeys = true; _page = 3; _capture = (int)action; }
+        public bool Capturing => _capture >= 0;
+        void Select(int row) => throw new Exception("Unexpected menu selection");
+        void RefreshCrew() {}
+    }
+
+    partial class PrototypePlayer
+    {
+        readonly FieldMenu _menu = new();
+        readonly PrototypeSessionManager Session = new();
+        bool _cursorLocked = true, isLocalPlayer = true, IsSpectator, dead;
+        bool _debugMenu = false, debugFlight = false, Seated = false;
+        bool IsAlive => !IsSpectator && !dead;
+        bool DevelopmentCheatsEnabled => false;
+        float _sendTimer, _yaw, _pitch, _nextStandRequest, _localFocus = .5f;
+        bool UpdateDevelopmentControls() => false;
+        void SetFieldCursor() => _cursorLocked = !_menu.Open;
+
+        readonly List<string> events = new();
+        void CmdAction(int n) => events.Add("action" + n);
+        void CmdLamp(bool lens) => events.Add("lamp");
+        void CmdDebugLift(float lift) => events.Add("lift");
+        void RequestFocus(float amount) => events.Add("focus");
+        void CycleCrew(int step) => events.Add("cycle" + step);
+        void CmdInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
+                      bool reel, bool drag, bool brake, bool interact)
+        {
+            if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
+                events.Add("neutral");
+            else events.Add(move.y > 0 ? "forward" : "input");
+        }
+
+        static void Check(bool ok, string detail)
+        {
+            if (!ok) throw new Exception(detail);
+        }
+
+        // Each call supplies fresh edges. Exact event sequences also catch extra commands.
+        void Frame(Keyboard keyboard, Mouse mouse, params string[] expected)
+        {
+            Keyboard.current = keyboard;
+            Mouse.current = mouse;
+            events.Clear();
+            Update();
+            Check(events.SequenceEqual(expected),
+                $"expected [{string.Join(",",expected)}], got [{string.Join(",",events)}]");
+        }
+
+        void Run(string test)
+        {
+            var click = new Button(Key.None,true,true);
+            var busy = new Mouse { leftButton=click, middleButton=click,
+                                   delta=new(3,4), scroll=new(0,120) };
+            var keys = new Keyboard(Key.W, Key.E);
+            var esc = new Keyboard(Key.Escape);
+            switch (test)
+            {
+                case "save":
+                    Check(FieldKeys.Assign(FieldAction.Use, Key.Space), "swap");
+                    Check(FieldKeys.Assign(FieldAction.Light, Key.L), "unused key");
+                    Check(!FieldKeys.Assign(FieldAction.Light, Key.Escape), "reserved key");
+                    break;
+                case "reload-reset":
+                    Check(FieldKeys.For(FieldAction.Brake)==Key.E, "swapped binding lost");
+                    Frame(new Keyboard(Key.Space,Key.L), null, "input","action0","lamp");
+                    Frame(new Keyboard(Key.E,Key.F), null, "neutral");
+                    FieldKeys.Reset();
+                    break;
+                case "defaults":
+                    Check(FieldKeys.For(FieldAction.Brake)==Key.Space, "reset brake");
+                    Frame(new Keyboard(Key.E,Key.F), null, "input","action0","lamp");
+                    break;
+                case "invalid":
+                    var defaults = FieldKeys.Load("");
+                    foreach (string value in new[]{"bad", "1,2", "999", ((int)Key.Escape).ToString()})
+                    {
+                        string saved = string.Join(",",defaults.Select((k,i) =>
+                            i==1 ? value : i==0 ? ((int)Key.L).ToString() : ((int)k).ToString()));
+                        Check(FieldKeys.Load(saved).SequenceEqual(defaults), "partial fallback " + value);
+                    }
+                    Check(FieldKeys.Load(string.Join(",",defaults.Select(k=>"1"))).SequenceEqual(defaults),
+                          "duplicate layout");
+                    break;
+                case "devices":
+                    Frame(keys,null,"forward","action0");
+                    Frame(null,busy);
+                    Check(FieldKeys.Label(FieldAction.Use)=="E", "missing keyboard label");
+                    Frame(keys,null,"forward","action0");
+                    isLocalPlayer = false;
+                    Frame(keys,busy);
+                    isLocalPlayer = true;
+                    Frame(keys,busy,"forward","action0","lamp","focus","action6");
+                    break;
+                case "capture":
+                    Frame(esc,busy,"neutral");
+                    _menu.Capture(FieldAction.Light);
+                    Frame(new Keyboard(Key.F5),busy,"neutral");
+                    Check(_menu.Capturing, "reserved key ended capture");
+                    Frame(esc,busy,"neutral");
+                    Check(!_menu.Capturing && _menu.Open, "escape leaked");
+                    _menu.Capture(FieldAction.Light);
+                    Frame(new Keyboard(Key.E),busy,"neutral");
+                    Check(!_menu.Capturing && FieldKeys.For(FieldAction.Light)==Key.E, "capture swap");
+                    Frame(esc,busy,"neutral"); // bindings to settings
+                    Frame(esc,busy,"neutral"); // settings to main
+                    Frame(esc,busy);           // resume consumes the closing frame
+                    Check(_yaw==0 && _pitch==0, "menu leaked look");
+                    Frame(keys,null,"forward","lamp");
+                    break;
+                case "mouse-only":
+                    Frame(null,busy);
+                    IsSpectator = true;
+                    Frame(null,busy,"cycle1");
+                    Frame(null,new Mouse {rightButton=click},"cycle-1");
+                    Frame(null,null);
+                    isLocalPlayer = false;
+                    Frame(null,busy);
+                    isLocalPlayer = true;
+                    _menu.Open = true;
+                    Frame(null,busy);
+                    _menu.Open = false;
+                    _debugMenu = true;
+                    Frame(null,busy);
+                    _debugMenu = false;
+                    _cursorLocked = false;
+                    Frame(null,busy);
+                    _cursorLocked = true;
+                    Session.IsNightActive = false;
+                    Frame(null,busy);
+                    Session.IsNightActive = true;
+                    IsSpectator = false;
+                    dead = true;
+                    Frame(null,busy,"cycle1");
+                    dead = false;
+                    Frame(null,busy);
+                    Check(_yaw==0 && _pitch==0, "mouse-only input leaked look");
+                    break;
+                case "spectator":
+                    Frame(keys,null,"forward","action0");
+                    IsSpectator = true;
+                    Frame(keys,busy,"cycle1");
+                    Frame(keys,new Mouse {rightButton=click},"cycle-1");
+                    Frame(keys,null);
+                    Session.IsNightActive = false;
+                    Frame(keys,busy);
+                    Session.IsNightActive = true;
+                    Frame(esc,busy);
+                    Frame(keys,busy);
+                    Frame(esc,busy);
+                    Check(_yaw==0 && _pitch==0, "spectator leaked look");
+                    IsSpectator = false;
+                    dead = true;
+                    Frame(keys,busy,"cycle1");
+                    dead = false;
+                    Frame(keys,null,"forward","action0");
+                    break;
+                default: throw new ArgumentException(test);
+            }
+        }
+        static int Main(string[] args)
+        {
+            try { new PrototypePlayer().Run(args.Single()); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+    }
+}

@@ -36,6 +36,46 @@ namespace ClawCanopy.Prototype
             }
         }
 
+        // Replay actual foot positions from night -1719103292 against this scene's
+        // collision geometry. Test local clearance separately from goal selection.
+        internal static bool StrideOnly => Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-stride-check");
+
+        private static void CheckStrides(PrototypeHuntTarget compy)
+        {
+            var motor=compy.GetComponent<CharacterController>();
+            void Replay(int id,Vector3 start,Vector3 away,bool bank)
+            {
+                motor.enabled=false;
+                compy.transform.position=start;
+                motor.enabled=true;
+                Physics.SyncTransforms();
+                int open=0;
+                Vector3 best=Vector3.zero;
+                float score=-1;
+                for(int angle=0;angle<360;angle+=5)
+                {
+                    var direction=Quaternion.Euler(0,angle,0)*Vector3.forward;
+                    if (!ForestHabitat.CanStep(start,start+direction*.82f,motor)) continue;
+                    open++;
+                    float dot=Vector3.Dot(direction,away);
+                    if(dot>score) { best=direction; score=dot; }
+                }
+                Debug.Log($"Stride #{id} open={open}/72 best={best} alignment={score}");
+                Check(score>.5f,$"No usable escape at #{id}");
+                if(bank) Check(!ForestHabitat.CanStep(start,start+Vector3.forward*.82f,motor),
+                    $"Riverward stride accepted at #{id}");
+                // Apply one checked stride in 20 ms increments with normal walking gravity.
+                for(int frame=0;frame<24;frame++) motor.Move((best*1.65f+Vector3.down*7)*.02f);
+                Vector3 travel=compy.transform.position-start;
+                Debug.Log($"Stride #{id} travel={travel:F4}");
+                Check(Vector3.Dot(travel,best)>.5f && (!bank || travel.y>0),
+                    $"Controller could not leave #{id}, displaced {travel:F4}");
+            }
+            Replay(23,new Vector3(-16.436f,-.956f,65.193f),Vector3.back,true);
+            Replay(24,new Vector3(-43.856f,.603f,20.287f),new Vector3(1.261f,0,2.123f).normalized,false);
+            Replay(27,new Vector3(-112.383f,-.977f,65.698f),Vector3.back,true);
+        }
+
         internal static IEnumerator Run(string folder)
         {
             var manager=UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
@@ -76,6 +116,7 @@ namespace ClawCanopy.Prototype
                 }
                 throw new InvalidOperationException($"Observer timeout live={live.Count} kills={killed.Count} feed={feeding}");
             }
+            if(StrideOnly) NetworkServer.listen=false;
             manager.StartHost();
             float end=Time.realtimeSinceStartup+20;
             while (PrototypePlayer.Active.Count==0 && Time.realtimeSinceStartup<end) yield return null;
@@ -104,6 +145,12 @@ namespace ClawCanopy.Prototype
             Check(roster.Count==6,"Spawned "+string.Join(", ",roster.Keys));
             Check(manager.Run.Offers.Count==3,"Missing sightings");
             foreach(string offer in manager.Run.Offers) Check(roster.ContainsKey(offer.Split('|')[0]),"Invalid flyer");
+            if(StrideOnly)
+            {
+                foreach(var actor in animals) actor.enabled=false;
+                CheckStrides(roster["Compsognathus"]);
+                yield break;
+            }
             viewer.CmdPickOffer(1);
             yield return new WaitForSeconds(.3f);
             Check(manager.Run.SelectedOffer==1,"Cannot take optional flyer");

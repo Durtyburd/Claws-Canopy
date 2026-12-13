@@ -59,6 +59,7 @@ namespace ClawCanopy.Prototype
         private Wildlife _food;
         private float _think, _steer, _until, _nextBite, _speed, _blocked, _mealTime;
         private int _avoid;
+        private float _bankStrideLeft;
         private bool _hungry, _thirsty;
         private Approach _bank, _plants;
         private readonly Dictionary<uint,float> _passiveUntil=new();
@@ -368,16 +369,19 @@ namespace ClawCanopy.Prototype
         {
             _steer-=dt;
             bool fast=State==Activity.Flee || State==Activity.Hunt;
-            if (_steer<=0)
+            bool nearWater=ForestHabitat.NearWater(Feet);
+            if (_steer<=0 || (nearWater && _heading!=Vector3.zero && _bankStrideLeft<=0))
             {
                 _steer=.16f;
                 _heading=Vector3.zero;
+                _bankStrideLeft=0;
                 for(int i=0;i<=8;i++)
                 {
                     float angle=((i+1)/2)*32*_avoid*(i%2==0 ? -1 : 1);
                     var d=Quaternion.Euler(0,angle,0)*delta.normalized;
                     var probe=Feet+d*Mathf.Min(delta.magnitude,fast ? 1.45f : .82f);
-                    if (!ForestHabitat.CanStep(Feet,probe,_motor.radius,_root)) continue;
+                    if (!ForestHabitat.CanStep(Feet,probe,_motor)) continue;
+                    if (nearWater) _bankStrideLeft=(probe-Feet).magnitude;
                     _heading=d; break;
                 }
             }
@@ -392,6 +396,16 @@ namespace ClawCanopy.Prototype
             float speed=State==Activity.Hunt ? (_body.IsLarge ? 6.8f : 6.1f) :
                 fast ? (_body.IsLarge ? 4.5f : 5.6f) : _species=="Compsognathus" ? 1.65f : 1.2f;
             _speed=Mathf.MoveTowards(_speed,speed*Mathf.Clamp01(Vector3.Dot(_root.forward,_heading)),dt*4);
+            // During a bank turn the old forward vector can still point into
+            // the river. Move only along the sampled heading and within its length.
+            if (nearWater)
+            {
+                if (Vector3.Dot(_root.forward,_heading)<.98f) { _speed=0; return; }
+                float step=Mathf.Min(_bankStrideLeft,_speed*dt);
+                _bankStrideLeft-=step;
+                _motor.Move(_heading*step+Vector3.down*(7*dt));
+                return;
+            }
             _motor.Move((_root.forward*_speed+Vector3.down*7)*dt);
         }
     }

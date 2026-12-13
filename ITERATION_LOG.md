@@ -152,3 +152,5 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 - A matching HUD string can still clip at the edge of the screen. Compare the full sign at identical camera poses.
 
 2026-12-13 | A passing key label check still cropped LAUNCH. Wait for the seat camera, match both poses and check projected corners. All four replacement frames passed visual review.
+
+2026-12-13 | Record feet and intended heading during stalls. Replaying three exact poses isolated geometry from AI decisions in seconds. Keep separate checks for each.

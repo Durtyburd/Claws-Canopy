@@ -33,7 +33,7 @@ namespace ClawCanopy.Prototype
             check._wildlife=wildlife;
             bool observer=wildlife && Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-observe");
             if (wildlife) HideInspectionHud=true;
-            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
+            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife && WildlifeCheck.StrideOnly ? "StrideChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
             Directory.CreateDirectory(check._output);
             File.WriteAllText(Path.Combine(check._output, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             Application.runInBackground = true;
@@ -50,7 +50,7 @@ namespace ClawCanopy.Prototype
                 catch (Exception error) { Finish(false, error.ToString()); yield break; }
                 yield return next;
             }
-            Finish(true, _output.EndsWith("ObserverChecks") ? "Remote death, feeding, release and salvage 90 -> 68 -> 54" : _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
+            Finish(true, _output.EndsWith("ObserverChecks") ? "Remote death, feeding, release and salvage 90 -> 68 -> 54" : _wildlife && WildlifeCheck.StrideOnly ? "Compy controller cleared both riverbanks and redwood 032 test poses" : _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
         }
 
         private IEnumerator Execute()

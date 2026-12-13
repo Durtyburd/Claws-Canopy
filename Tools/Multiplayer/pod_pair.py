@@ -1,7 +1,9 @@
 """Launch local development players. Countdown uses three and switch uses four."""
 import argparse
 import json
+import math
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -46,6 +48,52 @@ def verify(folder, case, role):
     for check in required:
         if report.get("checks", {}).get(check) is not True:
             raise ValueError(f"{role} missing or failed {check}")
+
+
+def verify_disconnect_poses(folder):
+    """Cross-check seated pilot samples independently of the legacy role JSON."""
+    try:
+        pilot = int((folder / "client.id").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise ValueError("UNVERIFIED stable-350ms: missing or invalid client.id") from error
+    reference = None
+    for role, field in (("host", "sentQ"), ("client", "receivedQ")):
+        try:
+            lines = (folder / f"{role}.log").read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        except OSError as error:
+            raise ValueError(f"UNVERIFIED stable-350ms: cannot read {role}.log") from error
+        found = False
+        for line in lines:
+            # An earlier stable standing pose and the host's later seat reuse
+            # are different observations. Never substitute either for the pilot.
+            if not line.startswith(f"PodPose disconnect/{role} "):
+                continue
+            match = re.search(rf" stable-350ms {pilot} pos=\(([^)]+)\) chair=2 ", line)
+            if not match:
+                continue
+            baseline = re.search(rf" {field}=\(([^)]+)\)", line)
+            precision = re.search(r" step=(\S+)", line)
+            if not baseline or not precision:
+                raise ValueError(f"UNVERIFIED stable-350ms: {role} missing {field} or step")
+            pos = tuple(map(float, match[1].split(",")))
+            quantized = tuple(map(int, baseline[1].split()))
+            step = float(precision[1])
+            if (len(pos) != 3 or len(quantized) != 3 or not all(map(math.isfinite, pos))
+                    or not math.isfinite(step) or step <= 0):
+                raise ValueError(f"Invalid stable-350ms values in {role}.log")
+            # World positions print to two decimals. Allow half a printed unit
+            # plus half the quantization step and a small floating-point margin.
+            if any(abs(x - q * step) > step / 2 + .005001 for x, q in zip(pos, quantized)):
+                raise ValueError(f"stable-350ms {role} position {pos} disagrees with {field} {quantized}")
+            if reference is None:
+                reference = pos, quantized, step
+            expected, sent, scale = reference
+            if scale != step or sent != quantized or any(abs(a - b) > .010001 for a, b in zip(expected, pos)):
+                raise ValueError(f"stable-350ms pilot {pilot} mismatch: host {reference}, "
+                                 f"{role} {(pos, quantized, step)}")
+            found = True
+        if not found:
+            raise ValueError(f"UNVERIFIED stable-350ms: {role} missing pilot {pilot} in chair 2")
 
 
 def wait_marker(folder, marker, players, seconds=45):
@@ -133,6 +181,8 @@ def run(build, case, folder=None):
             if pending and time.monotonic() >= deadline:
                 raise TimeoutError(f"Waiting for {pending}")
             time.sleep(.2)
+        if case == "disconnect":
+            verify_disconnect_poses(folder)
         print("PASS", case)
     finally:
         for player in players.values():

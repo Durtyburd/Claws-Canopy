@@ -149,7 +149,7 @@ namespace ClawCanopy.Prototype
                             delta.y=0;
                             if (delta.sqrMagnitude>.45f &&
                                 !CanStep(from,from+delta.normalized*Mathf.Min(.82f,delta.magnitude),
-                                    motor.radius,motor.transform)) continue;
+                                    motor)) continue;
                         }
                         best = distance;
                         point = p;
@@ -161,10 +161,14 @@ namespace ClawCanopy.Prototype
 
         // Ignore the requester's own hierarchy and non-solid foliage triggers. Keep a
         // little ankle clearance so the forward edge of the body can climb a slope.
-        private static bool StandingRoom(Vector3 feet, float radius, Transform self)
+        private static bool StandingRoom(Vector3 feet, float radius, Transform self, CharacterController motor=null)
         {
-            Vector3 low = feet+Vector3.up*(radius*1.28f+0.13f);
-            int count = Physics.OverlapCapsuleNonAlloc(low,low+Vector3.up*0.72f,radius,Obstacles,
+            // All current wildlife controllers have their base at the root. Keep
+            // the shared site filter for static indexing, but never project the
+            // generic probe above a short animal when checking its own stride.
+            float top=motor ? motor.height-radius+motor.skinWidth : radius*1.28f+.85f;
+            float bottom=Mathf.Min(top,radius*1.28f+(motor ? motor.skinWidth : .13f));
+            int count = Physics.OverlapCapsuleNonAlloc(feet+Vector3.up*bottom,feet+Vector3.up*top,radius,Obstacles,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if (count == Obstacles.Length) return false;
             for (int i=0; i<count; i++)
@@ -172,39 +176,63 @@ namespace ClawCanopy.Prototype
             return true;
         }
 
-        /// <summary>Validate a local stride in metres. Only XZ controls the destination.
-        /// Ground is sampled along the sweep so a long probe cannot skip deep water.</summary>
-        internal static bool CanStep(Vector3 from, Vector3 to, float radius, Transform self)
+        // The forest's shaped banks begin at z=62 and z=78. Include a margin
+        // for controller skin and for the next horizontal stride on the approach.
+        internal static bool NearWater(Vector3 feet) =>
+            Mathf.Abs(feet.z-RiverCentre)<=9.5f && feet.y<WaterLevel+.45f;
+
+        private static bool TryGround(Vector3 p,Transform self,out RaycastHit ground)
         {
-            Vector3 delta = to-from;
-            delta.y = 0;
-            float length = delta.magnitude;
-            if (!float.IsFinite(length) || !float.IsFinite(radius) || length>350) return false;
-            radius = Mathf.Max(0.15f,radius);
-            int steps = Mathf.Max(1,Mathf.CeilToInt(length/Mathf.Min(radius,0.8f)));
-            float previous = from.y;
-            for (int step=1; step<=steps; step++)
+            ground=default;
+            int count=Physics.RaycastNonAlloc(p+Vector3.up*1.5f,Vector3.down,GroundHits,3f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            if (count==GroundHits.Length) return false;
+            float distance=float.PositiveInfinity;
+            for(int i=0;i<count;i++)
             {
-                Vector3 p = from + delta*(step/(float)steps);
-                p.y = previous + 1.5f;
-                int count = Physics.RaycastNonAlloc(p,Vector3.down,GroundHits,3f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
-                if (count==GroundHits.Length) return false;
-                float distance = float.PositiveInfinity;
-                RaycastHit ground = default;
-                for (int i=0;i<count;i++)
+                var hit=GroundHits[i];
+                if (hit.distance>=distance || (self && hit.transform.IsChildOf(self))) continue;
+                ground=hit;
+                distance=hit.distance;
+            }
+            return ground.collider && !ground.rigidbody && !(ground.collider is CharacterController) &&
+                ground.normal.y>=MinimumUp;
+        }
+
+        /// <summary>Validate a local XZ stride in metres. An animal already past
+        /// the wading limit can only recover by climbing at every underwater sample.</summary>
+        internal static bool CanStep(Vector3 from,Vector3 to,CharacterController motor)
+        {
+            Vector3 delta=to-from;
+            delta.y=0;
+            float length=delta.magnitude;
+            float radius=motor.radius;
+            if (!float.IsFinite(length) || !float.IsFinite(radius) || radius<=0 || length<=0 || length>350) return false;
+            Transform self=motor.transform;
+            float previous=from.y;
+            bool climbing=false;
+            if (NearWater(from))
+            {
+                // Feet include the controller skin. Compare support heights instead.
+                if (!TryGround(from,self,out var origin)) return false;
+                previous=origin.point.y;
+                climbing=previous<WaterLevel;
+            }
+            int steps=Mathf.Max(1,Mathf.CeilToInt(length/(climbing ? .05f : Mathf.Min(radius,.8f))));
+            for(int step=1;step<=steps;step++)
+            {
+                Vector3 p=from+delta*(step/(float)steps);
+                p.y=previous;
+                if (!TryGround(p,self,out var ground)) return false;
+                float y=ground.point.y;
+                if (climbing)
                 {
-                    var hit = GroundHits[i];
-                    if (hit.distance >= distance || (self && hit.transform.IsChildOf(self))) continue;
-                    ground = hit;
-                    distance = hit.distance;
+                    if (previous<WaterLevel ? y<=previous : y<WaterLevel) return false;
                 }
-                if (!ground.collider || ground.rigidbody || ground.collider is CharacterController ||
-                    ground.normal.y < MinimumUp ||
-                    ground.point.y < WaterLevel-0.3f ||
-                    Mathf.Abs(ground.point.y-previous) > 0.35f + 0.79f*length/steps ||
-                    !StandingRoom(ground.point,radius,self)) return false;
-                previous = ground.point.y;
+                else if (y<WaterLevel-.3f) return false;
+                if (Mathf.Abs(y-previous)>.35f+.79f*length/steps ||
+                    !StandingRoom(ground.point,radius,self,motor)) return false;
+                previous=y;
             }
             return true;
         }

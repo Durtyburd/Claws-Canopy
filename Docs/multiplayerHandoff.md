@@ -2,6 +2,23 @@
 
 ## Packaged results on 2026-12-13
 
+### Guarded WildlifePreview disconnect at 23:44:55–23:45:12 UTC
+
+Lead reported a 17.286 s launcher pass for `pod-disconnect-13i18a32`. Both role reports passed. The original logs identify WildlifePreview. Pilot 4 in chair 2 was at (−8.25, 0.12, −12.00) m on host frame 1928 and client frame 142 at stable-350ms. Host sentQ and client receivedQ both read (−825, 12, −1200) at 0.01 m precision. The countdown samples retained that position and baseline. The host removed the client, canceled the timer and reused the seat. This was a normal pilot disconnect.
+
+### WildlifePreview disconnect evidence at 23:37:46–23:37:56 UTC
+
+Both role reports in `pod-disconnect-dt2xeiym` passed. Times above are from the original files. Both logs identify WildlifePreview and confirm diagnostic subscription before networking. The current build stamp postdates the test.
+
+The client identity file identifies pilot 4. Both logs show the chair 2 snap at network time 11.7804 s and the following measurements. Position is in world metres and the compression step is 0.01 m.
+
+| Peer | Stable frame | Stable time (s) | Position (X, Y, Z) | Baseline | Later countdown sample (s) |
+| --- | ---: | ---: | --- | --- | ---: |
+| Host | 1829 | 12.1605 | (−8.25, 0.12, −12.00) | sentQ (−825, 12, −1200) | 13.8368 |
+| Client | 138 | 12.1324 | (−8.25, 0.12, −12.00) | receivedQ (−825, 12, −1200) | 13.7938 |
+
+Both stable-350ms samples matched, and the later pilot_seated samples retained the same positions and baselines. The client also buffered the same position. This verifies the seated pilot during this run. It does not establish stability for every exit or network condition. The host subsequently removed the pilot, canceled the timer and reused the seat.
+
 ### CrewPreview at 23:34:14 UTC
 
 Verified the packaged host-loss and disconnect reports, markers and Unity logs in the Windows temporary directory. Both runs used the LoggingForestBlockout player. Assembly-CSharp.dll SHA-256 was `CC3C8233D2AB80410F94E9085EE11598FB06475594B4471AE77F73072677BB28`.
@@ -12,7 +29,7 @@ Verified the packaged host-loss and disconnect reports, markers and Unity logs i
 
 The disconnect logs contained seven manual pose lines and no RPC or stable-350ms lines. The packaged fixture recognizes RpcSnapCrewPose. RuntimeInitializeOnLoads.json lists PodPairCheck.Launch at index 5 and Mirror.NetworkDiagnostics.ResetStatics at index 15 in the same phase. The latter clears both diagnostic events. This could erase earlier subscriptions, although the manifest alone does not prove invocation order. One matching pilot sample per peer cannot establish continuous stability.
 
-**Follow-up pending packaged verification.** The fixture now waits one frame before subscribing and subscribes before starting networking. It also watches live crew without requiring an RPC. On the next disconnect run, check both logs for the subscription marker and a stable-350ms line for the seated pilot. The timer measures sampled positions within 1 cm of the reference point. Compare host sentQ and client receivedQ separately.
+**Follow-up verified in WildlifePreview above.** The fixture waits one frame before subscribing and subscribes before starting networking. It also watches live crew without requiring an RPC. The timer measures sampled positions within 1 cm of the reference point. Older reports without paired stable samples remain unverified for stability.
 
 ### CrewPreview at 23:21:15 UTC
 
@@ -66,11 +83,31 @@ Record positions, chair, crew counts, timer, owner and failure reason in the cor
 | --- | --- |
 | exit | Ship. Verify distinct deploy positions (deploy), simultaneous attempts at the same seat yield one occupant (seat_exclusive), immediate stand across acknowledgement clears chair and progress (stand), then move forward to relative Z ≥ 4.5 within 2 seconds without crouch or flight (walk). Repeat all four seats and swap roles. |
 | occupied | Ship. Deploy together. Park host on the client's preferred exit (blocked_lane). Stand into the next clear lane, including wrap from 3 to 0, with host unmoved (alternate_lane). Repeat walk. |
-| disconnect | Ship. Deploy, seat client (pilot_seated), hold console for two seconds with host outside (countdown), then stop client normally (disconnect). Host additionally verifies removed, timer_cancelled and seat_reused. Repeat manually with abrupt process loss and with the outside player leaving. |
+| disconnect | Ship. Deploy, seat client (pilot_seated), hold console for two seconds with host outside (countdown), then stop client normally (disconnect). Host additionally verifies removed, timer_cancelled and seat_reused. The launcher requires stable-350ms lines for the client ID in chair 2 on both peers, matching positions and host sentQ versus client receivedQ. Missing samples are UNVERIFIED and fail a new run. Legacy role reports remain readable separately. |
 | late | Active expedition (active_night). Client joins as spectator (spectate) and confirms SpectatingCrew (observer_view). Host loses its only living crew member. Spectator stays inactive through wipe and ship reset (settlement), then deploys once (next_deploy). |
 | countdown | Host holds the console with a living outside player. All three verify the real timer (countdown) and spectate. Client confirms observer_view. Outside player stops its client and writes outside.json with disconnect. Host and late joiner verify settlement before expiry and next_deploy. |
 | switch | Host deploys with alpha and beta before the observer joins. Check left/right mouse cycling, wrap, hold, menu suppression, renderer restoration, removal of the unviewed player, fallback after viewed player loss, settlement and redeployment. |
 | host-loss | The launcher stops its own armed host child abruptly. The surviving client checks authority, spectator and lobby cleanup. A new host starts after the offline marker. The same client joins a fresh daytime session. |
+
+## Wildlife replication audit
+
+Source review of `Tools/Build/wildlife_pair.py`, `WildlifeCheck.Run` and the prototype wildlife components. The launcher uses two players on port 17984 and checks both result timestamps and exit codes. The on-disk WildlifePreview observer result was dated 22:49:33 UTC and the host result 23:32:14 UTC. They do not establish a paired pass for the current code.
+
+| Area | Verified by current fixture | Missing evidence |
+| --- | --- | --- |
+| Death | Observer polls every 50 ms, rejects client wildlife brains and non-resting dead actors, and tracks one Compy network ID from live value 90 to dead 68 and salvage 54. Host checks a single death and unchanged cargo ID. | Observer never matches the staged victim's cargo ID or checks remote physics authority, ragdoll activation or bone playback. Polling can miss transitions. |
+| Autonomous meals | The host forces needs and positions before a real predator pursuit and feed. The observer checks T. rex Feed and Rest. | Feed and Rest flags are shared across predators. They do not identify a specific predator and prey pair. The disabled grazer's manually stepped drink and graze checks bypass the normal update that publishes Meal. The optional full-night sample runs on the host after the observer leaves. |
+| Carried remains | Host verifies free, edible remains with unchanged identity after feeding. PrototypeCarcass excludes attached and secured cargo from Edible. | The pair never claims, moves, secures or releases that carcass. No proof of replicated ownership, blocked feeding or resumed eligibility. Compy group lifting is separately modeled offline in Tools/Ecosystem/CompyCarry.md. |
+| Observer pose | CheckMealPose directly samples and restores the host jaw. The observer checks the replicated activity enum. | PrototypeDinosaurVisual suppresses the pose during movement or attack. A correct enum can coexist with a missing visual. The observer exits before damage interruption, predator death and the host's six ragdoll checks. It never verifies the unreliable RpcBonePose stream. |
+
+### Minimal isolated follow-up proposal
+
+Add an opt-in paired extension using a unique evidence directory. Keep the normal short fixture unchanged. Use file acknowledgments between the existing players and leave gameplay replication unchanged.
+
+1. Publish the staged predator, victim and grazer network IDs and victim cargo ID. Require the same entities throughout. Keep the observer connected until both sides acknowledge the final phase. Treat an early disconnect as failure.
+2. Let the grazer run normal updates at an existing site. Record host meal transitions and target ID. On the observer, require the same actor's graze or drink, then rest. Compare jaw height relative to the root after LateUpdate against its idle baseline and verify release. Staged needs test ordinary decision execution. Natural meal frequency still needs a separate paired night.
+3. Follow the existing hunt through 90 → 68 → 54. Require the exact predator to feed and return to rest. Check the dead victim remains kinematic on the observer with an active rig. Compare selected local bone transforms after settling against a host sample, allowing the one-second settled resend interval.
+4. Before a second serving, claim the same remains using the existing server cargo API. Check owner, attachment, unchanged identity and value on both sides while moving the root. Keep it claimed past the 2.4 s meal interval, then release and verify eligibility. A scripted claim tests ownership and transport replication only. Physical drag and coordinated Compy carrying need separate tests. Keep the observer through the existing damage and death interruptions and require release without an additional debit.
 
 ## Host checkpoint review
 

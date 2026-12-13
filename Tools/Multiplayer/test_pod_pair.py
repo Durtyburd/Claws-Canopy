@@ -49,6 +49,41 @@ class SuiteTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pod_pair.verify(self.root, "exit", "client")
 
+    def pilot_logs(self, position="-8.25, 0.12, -12.00", received="-825 12 -1200"):
+        (self.root / "client.id").write_text("17", encoding="utf-8")
+        for role in ("host", "client"):
+            pos = position if role == "client" else "-8.25, 0.12, -12.00"
+            sent = "-825 12 -1200" if role == "host" else "0 0 0"
+            recv = received if role == "client" else "0 0 0"
+            line = (f"PodPose disconnect/{role} frame=123 phase=pilot seated stable-350ms "
+                    f"17 pos=({pos}) chair=2 alive=True sentQ=({sent}) receivedQ=({recv}) step=0.01\n")
+            (self.root / f"{role}.log").write_text(line, encoding="utf-8")
+
+    def test_pilot_pose_matches(self):
+        self.pilot_logs()
+        pod_pair.verify_disconnect_poses(self.root)
+
+    def test_doubled_stable_pose_fails_even_with_matching_local_baseline(self):
+        self.pilot_logs("-16.50, 0.24, -24.00", "-1650 24 -2400")
+        with self.assertRaisesRegex(ValueError, "pilot 17 mismatch"):
+            pod_pair.verify_disconnect_poses(self.root)
+        self.pilot_logs("-16.50, 0.24, -24.00")
+        with self.assertRaisesRegex(ValueError, "disagrees with receivedQ"):
+            pod_pair.verify_disconnect_poses(self.root)
+
+    def test_missing_stable_pose_cannot_pass_on_legacy_json_or_other_samples(self):
+        self.pilot_logs()
+        report = {"case": "disconnect", "role": "client", "pass": True,
+                  "checks": dict.fromkeys(pod_pair.CASES["disconnect"], True)}
+        (self.root / "client.json").write_text(json.dumps(report), encoding="utf-8")
+        pod_pair.verify(self.root, "disconnect", "client")
+        log = self.root / "client.log"
+        line = log.read_text(encoding="utf-8")
+        log.write_text(line.replace("chair=2", "chair=0") + line.replace("17 pos=", "3 pos=") +
+                       line.replace("stable-350ms", "pilot_seated"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "UNVERIFIED.*client missing"):
+            pod_pair.verify_disconnect_poses(self.root)
+
     @patch.object(pod_pair.time, "sleep")
     @patch.object(pod_pair.subprocess, "Popen")
     def test_loss_terminates_only_original_child_and_reuses_client(self, popen, sleep):

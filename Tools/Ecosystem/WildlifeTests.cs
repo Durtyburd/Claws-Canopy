@@ -226,6 +226,129 @@ namespace ClawCanopy.Prototype
             Expect(!target.cargo.TryFeed(),"fifth meal on depleted carcass");
         }
 
+        // Test the production CanStep loop at measured first-probe planes. The
+        // Python counterpart reconstructs those planes from the actual mesh data.
+        static void StalledPoses()
+        {
+            Reset();
+            var bank=new Vector3(-16.436f,-.956f,65.193f);
+            var inland=new Vector3(-43.856f,.603f,20.287f);
+            var tree=new Vector3(-45.11671f,4.082296f,18.16353f);
+            var compy=new CharacterController { radius=.11f,height=.43246284f,skinWidth=.015f };
+            bool CanMove(Vector3 start,Vector3 end) => ForestHabitat.CanStep(start,end,compy);
+            int ClearBearings(Vector3 start,float stride)
+            {
+                int free=0;
+                for(int angle=0;angle<360;angle++)
+                {
+                    var direction=Quaternion.Euler(0,angle,0)*Vector3.forward;
+                    if (CanMove(start,start+direction*stride)) free++;
+                }
+                return free;
+            }
+            try
+            {
+                Physics.groundPoint=p=>new Vector3(p.x,-.979332f+.032256f*(p.x-bank.x)-.397657f*(p.z-bank.z),p.z);
+                Physics.groundNormal=new Vector3(-.032256f,1,.397657f).normalized;
+                foreach (float length in new[]{.82f,1.45f})
+                {
+                    Expect(CanMove(bank,bank+Vector3.forward*(-length)),"uphill exit rejected");
+                    Expect(!CanMove(bank,bank+Vector3.forward*length),"deeper step accepted");
+                    for (int deg=0;deg<360;deg++)
+                    {
+                        var end=bank+(Quaternion.Euler(0,deg,0)*Vector3.forward)*length;
+                        if (CanMove(bank,end))
+                            Expect(Physics.groundPoint(end).y>Physics.groundPoint(bank).y,"non-uphill bearing accepted");
+                    }
+                }
+                Physics.overhead=(high,r)=>true;
+                Expect(!CanMove(bank,bank+Vector3.forward*(-.82f)),"escape crossed obstacle");
+                Physics.overhead=null;
+                Physics.noGround=true;
+                Expect(!CanMove(bank,bank+Vector3.forward*(-.82f)),"escape skipped missing ground");
+                Physics.noGround=false;
+                Physics.groundPoint=p=>new Vector3(p.x,-.98f,p.z);
+                Expect(!CanMove(bank,bank+Vector3.forward*(-.82f)),"flat submerged step accepted");
+                Physics.groundPoint=p=>new Vector3(p.x,-.98f+Math.Abs(bank.z-p.z-.25f)*(-.4f)+.1f,p.z);
+                Expect(!CanMove(bank,bank+Vector3.forward*(-.82f)),"mid-stride descent accepted");
+                Physics.groundPoint=p=>new Vector3(p.x,-.61f-(p.z-bank.z)*.5f,p.z);
+                Expect(!CanMove(bank,bank+Vector3.forward*.82f),"new deep entry accepted");
+                Physics.groundPoint=p=>new Vector3(p.x,.586929f+.118567f*(p.x-inland.x)-.082521f*(p.z-inland.z),p.z);
+                Physics.groundNormal=new Vector3(-.118567f,1,.082521f).normalized;
+                Expect(ClearBearings(inland,.82f)==360,"inland ground alone");
+                Physics.overhead=(point,radius)=>Vector3.Distance(point,tree)<=radius+3.432068f;
+                Expect(CanMove(inland,inland+Vector3.forward*.82f),"body-sized redwood exit");
+                Expect(CanMove(inland,inland+Vector3.forward*(-.82f)),"short stride has clearance");
+                Expect(!CanMove(inland,inland+Vector3.forward*(-1.45f)),"body enters trunk");
+                var tall=new CharacterController {radius=.11f,height=1.5f};
+                Expect(!ForestHabitat.CanStep(inland,inland+Vector3.forward*.82f,tall),"tall capsule ignored overhead");
+                Physics.overhead=(high,r)=>true;
+                Expect(ClearBearings(inland,.82f)==0,"actual obstacle ignored");
+            }
+            finally
+            {
+                Physics.groundPoint=null;
+                Physics.groundNormal=Vector3.up;
+                Physics.overhead=null;
+            }
+        }
+
+        // Exercise normal decision and turning updates at the two recorded poses.
+        // Fixtures use the local supporting plane and a controller-height surrogate.
+        static void EscapeMotion()
+        {
+            void CheckPose(bool bank)
+            {
+                Reset();
+                CharacterController.pinned=false;
+                Vector3 start=bank ? new Vector3(-16.436f,-.956f,65.193f) :
+                    new Vector3(-43.856f,.603f,20.287f);
+                var actor=new PrototypeHuntTarget(false,start.x,.1f,"Compsognathus",23,1,.11f,.43246284f);
+                actor.transform.position=start;
+                actor.transform.rotation=Quaternion.LookRotation(Vector3.forward);
+                if (bank)
+                {
+                    Site("Banks",-16,63.875f);
+                    actor.animal.ProbeNeeds(.1f,.95f);
+                    Physics.groundPoint=p=>new Vector3(p.x,-.979332f+.032256f*(p.x-start.x)-.397657f*(p.z-start.z),p.z);
+                    Physics.groundNormal=new Vector3(-.032256f,1,.397657f).normalized;
+                }
+                else
+                {
+                    Site("Plants",-44.404f,22.938f);
+                    actor.animal.ProbeNeeds(.95f,.1f);
+                    Physics.groundPoint=p=>new Vector3(p.x,.586929f+.118567f*(p.x-start.x)-.082521f*(p.z-start.z),p.z);
+                    Physics.groundNormal=new Vector3(-.118567f,1,.082521f).normalized;
+                    var tree=new Vector3(-45.11671f,4.082296f,18.16353f);
+                    Physics.overhead=(point,radius)=>Vector3.Distance(point,tree)<=radius+3.432068f;
+                }
+                float last=Physics.groundPoint(start).y;
+                bool deeper=false;
+                for(int frame=0;frame<10/dt;frame++)
+                {
+                    Advance(actor,dt);
+                    float y=Physics.groundPoint(actor.transform.position).y;
+                    deeper|=y<last-.00001f;
+                    last=y;
+                    if ((bank ? actor.animal.Thirst : actor.animal.Hunger)<.2f) break;
+                }
+                Expect(!bank || !deeper,"bank turn moved downhill");
+                Expect(Vector3.Distance(start,actor.transform.position)>.8f,"recorded pose stayed pinned");
+                Expect((bank ? actor.animal.Thirst : actor.animal.Hunger)<.2f,"no completed consumption after recovery");
+            }
+            try
+            {
+                CheckPose(true);
+                CheckPose(false);
+            }
+            finally
+            {
+                Physics.groundPoint=null;
+                Physics.groundNormal=Vector3.up;
+                Physics.overhead=null;
+            }
+        }
+
         static void Trace()
         {
             var grazer=Grazer(.2f,1,float.NaN,9);
@@ -333,10 +456,12 @@ namespace ClawCanopy.Prototype
                 Danger();
                 Social();
                 Trace();
+                EscapeMotion();
                 Hunt(false);
                 Hunt(true);
             }
 
+            StalledPoses();
             Console.WriteLine($"PASS {checks} offline assertions across four frame rates");
         }
     }

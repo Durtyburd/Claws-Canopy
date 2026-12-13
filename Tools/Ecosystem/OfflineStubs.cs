@@ -60,7 +60,7 @@ namespace UnityEngine
     public class CharacterController : Collider
     {
         public bool enabled = true;
-        public float height = 2, radius;
+        public float height = 2, radius, skinWidth=.015f;
         public static bool pinned;
         public static bool bounded;
         public bool immobilized;
@@ -70,7 +70,11 @@ namespace UnityEngine
                 return;
             v.y = 0;
             var next=transform.position+v;
-            if (!bounded || Physics.InBounds(next)) transform.position=next;
+            if (!bounded || Physics.InBounds(next))
+            {
+                if (Physics.groundPoint!=null) next.y=Physics.groundPoint(next).y+skinWidth;
+                transform.position=next;
+            }
         }
     }
 
@@ -78,6 +82,10 @@ namespace UnityEngine
     {
         public const int DefaultRaycastLayers = 0;
         public static bool blocked, noGround, blockPositive, openRiver;
+        // Geometry fixtures can replace the flat plane without changing ForestHabitat.
+        public static Func<Vector3, Vector3> groundPoint;
+        public static Vector3 groundNormal=Vector3.up;
+        public static Func<Vector3,float,bool> overhead;
         public static long rays, overlaps, lines;
         public static bool InBounds(Vector3 p) => Math.Abs(p.x)<=141 && p.z>=-22 && p.z<=163 &&
             (openRiver || Math.Abs(p.z-70)>=1);
@@ -88,14 +96,14 @@ namespace UnityEngine
         {
             rays++;
             if ((CharacterController.bounded && !InBounds(p)) || noGround || (blockPositive && p.x>0)) return 0;
-            hits[0]=new RaycastHit { collider=Ground, point=new Vector3(p.x,0,p.z),
-                normal=Vector3.up, distance=p.y };
+            hits[0]=new RaycastHit { collider=Ground, point=groundPoint==null ? new Vector3(p.x,0,p.z) : groundPoint(p),
+                normal=groundNormal, distance=p.y };
             return 1;
         }
         public static int OverlapCapsuleNonAlloc(Vector3 low,Vector3 high,float radius,Collider[] hits,int mask,int q)
         {
             overlaps++;
-            if (low.x!=occupiedX) return 0;
+            if (low.x!=occupiedX && !(overhead?.Invoke(high,radius) ?? false)) return 0;
             hits[0]=Ground;
             return 1;
         }

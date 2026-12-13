@@ -2,6 +2,11 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 23:48 UTC controller replay
+
+- WildlifePreview 23:47:23 passed -csdev -cs-wildlife-check -cs-stride-check. Compys 23 and 27 climbed 0.315 and 0.356 m. Both rejected riverward movement. Compy 24 cleared redwood 032. All three traveled 0.792 m horizontally under direct controller input. Independent AI decisions and steep slope 26 remain open.
+- Disconnect passed in 17.286 s with paired stable positions required in pod-disconnect-13i18a32. Offline tests passed in 8 multiplayer and 24 ecosystem cases.
+
 ## December 13, 23:42 UTC preview checks
 
 - Lead and Controls reviewed all four 23:40 UTC 1080p images. Matched cameras show complete pod and shop text, with remapped and reset labels matching the HUD. Saved bindings stayed unchanged. This resolves the earlier capture cropping.

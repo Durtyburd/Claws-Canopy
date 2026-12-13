@@ -73,7 +73,11 @@ namespace ClawCanopy.Prototype
             Require(player.ApplyDevelopmentAction(0), "Could not enable validation flight");
             Vector3 origin = target.transform.position;
             target.transform.rotation = Quaternion.Euler(0, 180, 0);
-            player.transform.position = origin + Vector3.back * 6;
+            // Clear Mirror interpolation history as well as moving the host transform. A raw
+            // transform assignment can be restored to the spawn snapshots before capture.
+            var networkTransform = player.GetComponent<NetworkTransformBase>();
+            Require(networkTransform != null, "Packaged player network transform missing");
+            networkTransform.ServerTeleport(origin + Vector3.back * 6, Quaternion.identity);
             var fixture = new GameObject("Crew visual fixture - not a network player");
             fixture.transform.position = origin + Vector3.right * 2.2f;
             fixture.transform.rotation = Quaternion.Euler(0, 180, 0);
@@ -81,6 +85,8 @@ namespace ClawCanopy.Prototype
             Require(visual != null, "Packaged crew source fixture missing");
             Instantiate(visual.gameObject, fixture.transform);
             yield return new WaitForSeconds(0.6f);
+            Require(Vector3.Distance(player.transform.position, origin + Vector3.back * 6) < 1,
+                "Inspection player staging was overwritten before capture");
             ScreenCapture.CaptureScreenshot(Path.Combine(_output, "supplied-models-living.png"));
             yield return new WaitForSeconds(0.4f);
             Require(File.Exists(Path.Combine(_output, "supplied-models-living.png")), "Living model capture was not written");

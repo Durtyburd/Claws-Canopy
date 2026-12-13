@@ -33,6 +33,8 @@ Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking 
 
 Supplied art: `SuppliedPlayerVisualBuilder` owns the player child/controller/clip derivatives; `PrototypeCrewVisual` reads replicated movement for presentation. `SuppliedRaptorVisualBuilder` and `SkinWeightTransfer` bind the supplied mesh to the working rig. `SuppliedVisualValidation` captures sampled poses; `PrototypeModelBuildCheck` is an explicit development-command-line packaged asset check. Source GLBs stay untouched. Setup, verified scope and art/lifecycle limits: `Docs/SuppliedModelIntegration.md`.
 
+Creature scale: `CreatureScaleProfile` stores target height, body length and wingspan in metres (one Unity unit per metre). `CreatureScaleLibrary` creates defaults only for missing profile assets and preserves existing values. `CreatureScalePreview` makes art-only comparisons; a preview does not imply that the species is integrated or supported in gameplay. See [Docs/CreatureScale.md](Docs/CreatureScale.md) and [Docs/BuildAutomation.md](Docs/BuildAutomation.md).
+
 Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentation; `PrototypeCorpseHull` enables the authored colliders. `PrototypeCreatureRagdoll` owns host articulation, remote bone presentation and cargo freeze/relocation. `ExistingDinosaurVisualBuilder` fits package rigs from sampled skin vertices and rejects nonuniform bone scales. First jointed implementation and evidence limits: `Docs/RagdollPrototype.md`. `ForestHuntPlacement` authors checked clearing starts; `ForestOverviewCapture` renders a temporary inspection view. Player rescue remains a separate lifecycle.
 
 | Script | Responsibility |

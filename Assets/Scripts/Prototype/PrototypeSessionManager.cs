@@ -178,7 +178,7 @@ namespace ClawCanopy.Prototype
             if (!Physics.Raycast(new Vector3(requestedPosition.x, 150, requestedPosition.z), Vector3.down,
                 out var ground, 200, ~0, QueryTriggerInteraction.Ignore) || ground.normal.y < 0.7f) return false;
             Vector3 position = ground.point + Vector3.up * 0.1f;
-            Vector3 halfSize = large ? new Vector3(1.3f, 1.3f, 2.2f) : new Vector3(0.7f, 1.1f, 1.3f);
+            Vector3 halfSize = prefab.GetComponent<PrototypeCarcass>().FittedDimensionsMetres * 0.5f;
             if (Physics.CheckBox(position + Vector3.up * (halfSize.y + 0.05f), halfSize, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)) return false;
             var instance = Instantiate(prefab, position, Quaternion.identity);
             NetworkServer.Spawn(instance); _spawnedTargets.Add(instance);

@@ -24,3 +24,5 @@ Dated PNGs will be added at meaningful visual/playable checkpoints, with one sho
 - `2026-12-13_00-52-46_forest-recovery.png`: inspected initial generated forest blockout, before existing-asset replacement. Shows cylinder trees and oversized floating test signs; retained as iteration evidence.
 
 - `2026-12-12_23-31-13_recovery-prototype.png`: inspected first recovery blockout with a secured placeholder body. This exposed an unintended daylight sky and mirrored signs; both are being corrected. Models, vegetation and truck are test geometry, not finished art. The truck-motion check had not passed at this checkpoint.
+
+- 2026-12-13_16-21-01_UTC_standalone-models.png and 2026-12-13_16-21-04_UTC_standalone-ragdoll.png: inspected actual Windows player captures after scale integration and corrected capture staging. Show supplied crew visual fixture beside living raptor, then articulated death. Fixture is not remote multiplayer evidence. Earlier 16-18 captures exposed a camera staging failure and are retained as diagnostic evidence, not model presentation acceptance.

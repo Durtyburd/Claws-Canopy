@@ -35,10 +35,7 @@ namespace ClawCanopy.EditorTools
                 File.WriteAllText("prototype-result.txt", command + " RUNNING " + DateTime.UtcNow.ToString("O"));
                 if (command == "refresh")
                 {
-                    // Defer import until the polling callback returns; a domain reload may replace
-                    // this assembly. QUEUED is deliberate, not a claim that compilation passed.
-                    File.WriteAllText("prototype-result.txt", "refresh QUEUED " + DateTime.UtcNow.ToString("O"));
-                    EditorApplication.delayCall += () => AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+                    PrototypeAutomationStatus.RequestCompilation();
                     return;
                 }
                 if (command == "create") Create();
@@ -63,6 +60,8 @@ namespace ClawCanopy.EditorTools
                 else if (command == "player-visuals") SuppliedPlayerVisualBuilder.Build();
                 else if (command == "raptor-visuals") SuppliedRaptorVisualBuilder.Build();
                 else if (command == "supplied-visuals-check") SuppliedVisualValidation.InspectAndCapture();
+                else if (command == "creature-scales") CreatureScaleLibrary.EnsureDefaults();
+                else if (command == "scale-previews") CreatureScalePreview.CaptureAll();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.
@@ -322,6 +321,7 @@ namespace ClawCanopy.EditorTools
 
         private static void BuildScene(string scenePath)
         {
+            PrototypeAutomationStatus.EnsureBuildReady();
             Validate(); Directory.CreateDirectory("Builds/RecoveryPrototype");
             if (!File.Exists(scenePath)) throw new FileNotFoundException("Create the scene first", scenePath);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {

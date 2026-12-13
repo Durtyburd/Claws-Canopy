@@ -8,6 +8,9 @@ echo LIVE GAME DEVELOPMENT - COMMAND PROMPT
 echo %date% %time%
 echo Project: %cd%
 echo.
+echo AUTOMATED CHECKPOINT
+if exist "prototype-validation\checkpoint-status.txt" type "prototype-validation\checkpoint-status.txt"
+echo.
 echo LATEST UNITY TASK
 if exist "prototype-result.txt" type "prototype-result.txt"
 echo.

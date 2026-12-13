@@ -1,0 +1,12 @@
+# Creature Scale Preview Report
+
+Visual measurements from sampled source poses, uniformly fitted to authored metric targets. These previews do not establish gameplay or rig quality.
+
+- **Raptor** — captured; source: `Assets/Prefabs/Prototype/SmallTarget.prefab`; target body length 3 m; measured rendered bounds (1.48/3.00/1.39) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Raptor.png`. 
+- **Iguanodon** — captured; source: `Assets/polyperfect/Low Poly Animated Dinosaurs/- Prefabs/Dinosaurs/Iguanodon.prefab`; target body length 10 m; measured rendered bounds (3.62/10.00/2.02) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Iguanodon.png`. Source is an existing package/legacy visual; gameplay scaling is not implied.
+- **Parasaurolophus** — captured; source: `Assets/Art/ImportedModels/Parasaurolophus.glb`; target body length 9 m; measured rendered bounds (3.58/9.00/2.27) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Parasaurolophus.png`. 
+- **Tyrannosaurus rex** — captured; source: `Assets/Art/ImportedModels/trex.glb`; target body length 12 m; measured rendered bounds (5.66/12.00/5.00) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_TRex.png`. 
+- **Stegosaurus** — captured; source: `Assets/In-use Assets/DinoVariants/Stegosaurus_G.prefab`; target body length 9 m; measured rendered bounds (4.26/9.00/1.97) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Stegosaurus.png`. Source is an existing package/legacy visual; gameplay scaling is not implied.
+- **Pachycephalosaurus** — captured; source: `Assets/In-use Assets/DinoVariants/Pachycephalosaurus.prefab`; target body length 3 m; measured rendered bounds (1.39/3.00/0.65) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Pachycephalosaurus.png`. Source is an existing package/legacy visual; gameplay scaling is not implied.
+- **Pteranodon** — captured; source: `Assets/In-use Assets/DinoVariants/Pteranodon.prefab`; target wingspan 6 m; measured rendered bounds (1.45/6.00/2.78) m (H/W/D); crew reference (1.80/0.77/0.96) m (H/W/D). Preview: `creature_scale_Pteranodon.png`. Source is an existing package/legacy visual; gameplay scaling is not implied.
+- **Compsognathus** — preview pending: no matching source model is assigned; no substitute used.

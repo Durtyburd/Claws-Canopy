@@ -12,6 +12,10 @@ namespace ClawCanopy.Prototype
     {
         [SerializeField, Min(1)] private int value = 80;
         [SerializeField] private bool isLarge;
+        [SerializeField, Tooltip("Authored species dimensions used by recovery clearance; source art keeps uniform proportions.")]
+        private CreatureScaleProfile scaleProfile;
+        [SerializeField, Tooltip("Measured standing art bounds in metres; used to keep development spawns clear of geometry.")]
+        private Vector3 fittedDimensions = new Vector3(1.4f, 1.8f, 3f);
         [SyncVar] private string cargoId;
         [SyncVar] private bool delivered;
         [SyncVar] private bool attached;
@@ -20,6 +24,8 @@ namespace ClawCanopy.Prototype
         private Rigidbody _body;
         public int Value => value;
         public bool IsLarge => isLarge;
+        public float BodyLengthMetres => scaleProfile != null && scaleProfile.BodyLength > 0 ? scaleProfile.BodyLength : (isLarge ? 6.5f : 3f);
+        public Vector3 FittedDimensionsMetres => fittedDimensions;
         public bool IsDelivered => delivered;
         public bool IsAttached => attached;
         public bool IsSecured => secured;
@@ -33,6 +39,13 @@ namespace ClawCanopy.Prototype
 
         /// <summary>Builder configuration, before networking starts.</summary>
         public void Configure(int price, bool large) { value = Mathf.Max(1, price); isLarge = large; }
+
+        /// <summary>Editor prefab setup; recovery reads dimensions from the same authored profile as art.</summary>
+        public void ConfigureScale(CreatureScaleProfile profile, Vector3 dimensions)
+        {
+            scaleProfile = profile;
+            fittedDimensions = Vector3.Max(dimensions, Vector3.one * 0.1f);
+        }
 
         /// <summary>Atomically claim a free carcass for a truck; zero is allowed for an offline truck.</summary>
         public bool TryClaim(uint claimant)

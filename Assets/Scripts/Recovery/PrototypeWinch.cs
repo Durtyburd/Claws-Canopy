@@ -183,7 +183,8 @@ namespace ClawCanopy.Prototype
                 PrototypeCarcass body = _cargo[i];
                 if (body.IsLarge)
                 {
-                    Vector3 towPosition = _truck.transform.TransformPoint(new Vector3(0f, 0f, -5f));
+                    float towDistance = Mathf.Max(5f, 3.5f + body.BodyLengthMetres * 0.5f);
+                    Vector3 towPosition = _truck.transform.TransformPoint(new Vector3(0f, 0f, -towDistance));
                     Pull(body, towPosition);
                 }
                 else

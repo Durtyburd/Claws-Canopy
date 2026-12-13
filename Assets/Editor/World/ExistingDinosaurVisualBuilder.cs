@@ -18,8 +18,6 @@ namespace ClawCanopy.EditorTools
         private const string SmallModelPath = "Assets/polyperfect/Low Poly Animated Dinosaurs/- Prefabs/Dinosaurs/Velociraptor_New.prefab";
         private const string LargeModelPath = "Assets/polyperfect/Low Poly Animated Dinosaurs/- Prefabs/Dinosaurs/Iguanodon.prefab";
         private const string VisualChildName = "DinosaurVisual";
-        private const float SmallLength = 3.0f;
-        private const float LargeLength = 6.5f;
 
         [MenuItem("Tools/Claw & Canopy/Build Dinosaur Visuals")]
         public static void Build()
@@ -28,16 +26,17 @@ namespace ClawCanopy.EditorTools
                 throw new InvalidOperationException("Exit Play Mode before updating saved target prefabs.");
             Directory.CreateDirectory("Assets/Art/CreatureVisuals/Materials");
             AssetDatabase.Refresh();
-            BuildTarget(SmallTargetPath, SmallModelPath, SmallLength);
-            BuildTarget(LargeTargetPath, LargeModelPath, LargeLength);
+            BuildTarget(SmallTargetPath, SmallModelPath, CreatureScaleLibrary.Get("Raptor"));
+            BuildTarget(LargeTargetPath, LargeModelPath, CreatureScaleLibrary.Get("Iguanodon"));
             AssetDatabase.SaveAssets();
             if (AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Art/CreatureVisuals/SuppliedRaptor/RaptorWorkingRig.asset") != null)
                 SuppliedRaptorVisualBuilder.Build();
             Debug.Log("Animated dinosaur visuals added to the saved prototype target prefabs.");
         }
 
-        private static void BuildTarget(string targetPath, string modelPath, float desiredLength)
+        private static void BuildTarget(string targetPath, string modelPath, CreatureScaleProfile scaleProfile)
         {
+            float desiredLength = scaleProfile.BodyLength;
             if (!AssetDatabase.LoadAssetAtPath<GameObject>(targetPath))
                 throw new InvalidOperationException("Prototype target prefab not found: " + targetPath);
             var modelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
@@ -93,6 +92,7 @@ namespace ClawCanopy.EditorTools
                 if (bounds.size.z <= 0.001f) throw new InvalidOperationException("Dinosaur has no measurable longitudinal extent.");
                 model.transform.localScale *= desiredLength / bounds.size.z;
                 bounds = PoseBounds(model);
+                root.GetComponent<PrototypeCarcass>().ConfigureScale(scaleProfile, bounds.size);
                 Vector3 offset = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
                 model.transform.localPosition = offset;
 

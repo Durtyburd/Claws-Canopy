@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Queue Unity recovery checkpoint profiles and require fresh results."""
+import argparse, csv, io, json, os, shutil, subprocess, sys, time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+VALID=ROOT/'prototype-validation'; LOCK=VALID/'checkpoint.lock'; STATUS=VALID/'checkpoint-status.json'
+REQUEST=ROOT/'.prototype-request'; RESULT=ROOT/'prototype-result.txt'
+PROFILES={
+ 'scale':['refresh','creature-scales','player-visuals','dinosaur-visuals','forest-hunts','scale-previews','supplied-visuals-check','forest-smoke','loaded-smoke','forest-build','model-check'],
+ 'models':['refresh','player-visuals','dinosaur-visuals','supplied-visuals-check','forest-smoke','loaded-smoke','forest-build','model-check'],
+ 'quickrefresh':['refresh'], 'validate':['refresh','validate','forest-audit'], 'forest-audit':['refresh','forest-audit'],
+ 'package':['forest-build','model-check'], 'model-check':['model-check']}
+PLAY={'smoke','forest-smoke','loaded-smoke'}
+def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+def status(profile,state,step,start,steps,message=''):
+ VALID.mkdir(parents=True,exist_ok=True); tmp=STATUS.with_suffix('.tmp')
+ tmp.write_text(json.dumps({'profile':profile,'state':state,'step':step,'started_utc':start,'updated_utc':now(),'message':message,'steps':steps},indent=2)+'\n',encoding='utf-8'); os.replace(tmp,STATUS)
+ summary=VALID/'checkpoint-status.txt'; summary_tmp=summary.with_suffix('.tmp')
+ summary_tmp.write_text(f'{profile}: {state} | {step or "complete"}\nUpdated UTC: {now()}\n{message}\n',encoding='utf-8'); os.replace(summary_tmp,summary)
+def alive(pid):
+ if pid<=0:raise RuntimeError('Invalid checkpoint owner PID')
+ if os.name=='nt':
+  # Query Windows process inventory read-only rather than using Unix signal-zero semantics.
+  tool=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32'/'tasklist.exe'
+  inventory=subprocess.run([str(tool),'/FI',f'PID eq {pid}','/FO','CSV','/NH'],capture_output=True,text=True,check=False)
+  if inventory.returncode:raise RuntimeError('Cannot verify checkpoint owner; retaining lock')
+  return any(len(row)>1 and row[1]==str(pid) for row in csv.reader(io.StringIO(inventory.stdout)))
+ try: os.kill(pid,0); return True
+ except PermissionError: return True
+ except ProcessLookupError: return False
+ except OSError as e: return getattr(e,'winerror',None)==5
+def lock():
+ VALID.mkdir(parents=True,exist_ok=True)
+ for n in range(2):
+  try:
+   fd=os.open(LOCK,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+   with os.fdopen(fd,'w') as f: json.dump({'pid':os.getpid(),'started_utc':now()},f)
+   return
+  except FileExistsError:
+   try: rec=json.loads(LOCK.read_text()); pid=int(rec['pid'])
+   except Exception as e: raise RuntimeError('Checkpoint lock is malformed; inspect manually: '+str(LOCK)) from e
+   if alive(pid): raise RuntimeError(f'Checkpoint already active (PID {pid})')
+   if n: raise RuntimeError('Could not claim checkpoint lock after stale-lock removal')
+   LOCK.unlink()
+def unlock():
+ try:
+  if int(json.loads(LOCK.read_text()).get('pid',-1))==os.getpid(): LOCK.unlink()
+ except Exception: pass
+def fresh(path,stamp):
+ try:
+  if path.stat().st_mtime_ns<stamp:return None
+  return path.read_text(encoding='utf-8',errors='replace').strip()
+ except OSError:return None
+def terminal(line):
+ u=line.upper()
+ if ' FAIL' in u or u.startswith(('FAIL:','FAIL ')):return 'FAIL'
+ if ' PASS' in u or u.startswith(('PASS:','PASS ')):return 'PASS'
+ return None
+def unity(command,profile,start,steps):
+ if REQUEST.exists(): raise RuntimeError('Refusing to overwrite queued request: '+str(REQUEST))
+ stamp=time.time_ns(); RESULT.write_text(f'{command} RUNNING {now()}\n',encoding='utf-8')
+ fd=os.open(REQUEST,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+ with os.fdopen(fd,'w') as f:f.write(command)
+ status(profile,'running',command,start,steps,'Waiting for Unity editor.')
+ timeout=240 if command in {'forest-build','refresh'} else (180 if command in PLAY else 60); deadline=time.monotonic()+timeout; begun=False
+ while time.monotonic()<deadline:
+  text=fresh(RESULT,stamp); line=text.splitlines()[0] if text else ''
+  if line.startswith(command+' RUNNING') or line.startswith(command+' QUEUED'):begun=True
+  if line.startswith(command+' '):
+   outcome=terminal(line)
+   if outcome:
+    if outcome=='FAIL':raise RuntimeError('Unity '+command+' failed:\n'+'\n'.join(text.splitlines()[:20]))
+    return
+  if begun and command in PLAY:
+   paths=[ROOT/'prototype-play-result.txt',ROOT/'forest-play-result.txt']
+   if command=='loaded-smoke':paths=[ROOT/'loaded-recovery-result.txt']
+   for path in paths:
+    artifact=fresh(path,stamp)
+    if artifact:
+     outcome=terminal(artifact.splitlines()[0])
+     if outcome:
+      if outcome=='FAIL':raise RuntimeError(path.name+': '+artifact.splitlines()[0])
+      return
+   if text:
+    outcome=terminal(line)
+    if outcome:
+     if outcome=='FAIL':raise RuntimeError('Unity play validation failed: '+line)
+     return
+  time.sleep(.5)
+ raise TimeoutError(f'Timed out after {timeout}s waiting for {command}; see {STATUS}')
+def model_check(profile,start,steps):
+ exe=ROOT/'Builds/RecoveryPrototype/ClawCanopyPrototype.exe'; result=ROOT/'Builds/RecoveryPrototype/ModelChecks/result.txt'
+ if not exe.is_file():raise FileNotFoundError('Missing packaged model-check executable: '+str(exe))
+ stamp=time.time_ns(); log=(VALID/'model-check-process.log').open('w',encoding='utf-8')
+ status(profile,'running','model-check',start,steps,'Launching packaged model check.')
+ proc=subprocess.Popen([str(exe),'-csdev','-cs-model-check'],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
+ try:
+  try:code=proc.wait(timeout=60)
+  except subprocess.TimeoutExpired as e:
+   proc.terminate()
+   try:proc.wait(timeout=5)
+   except subprocess.TimeoutExpired:proc.kill();proc.wait()
+   raise TimeoutError('Packaged model check timed out after 60s') from e
+ finally:
+  if proc.poll() is None:proc.terminate();proc.wait(timeout=5)
+  log.close()
+ text=fresh(result,stamp)
+ if text is None:raise RuntimeError(f'No fresh model-check result; process exit={code}: {result}')
+ line=text.splitlines()[0]
+ if code!=0 or not line.upper().startswith('PASS'):raise RuntimeError(f'Model check failed (exit {code}): {line}')
+ artifacts=[]
+ for name,label in [('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]:
+  source=result.parent/name
+  if source.stat().st_mtime_ns<stamp or source.stat().st_size<64 or source.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':
+   raise RuntimeError('Missing or invalid fresh model capture: '+str(source))
+  captured=datetime.fromtimestamp(source.stat().st_mtime,timezone.utc).strftime('%Y-%m-%d_%H-%M-%S_UTC')
+  target=ROOT/'updates'/f'{captured}_{label}.png';target.parent.mkdir(exist_ok=True)
+  shutil.copy2(source,target);artifacts.append(str(target.relative_to(ROOT)))
+ return artifacts
+def run(profile):
+ start=now(); steps=[]; status(profile,'starting','',start,steps)
+ for command in PROFILES[profile]:
+  item={'command':command,'state':'running','started_utc':now()};steps.append(item);status(profile,'running',command,start,steps)
+  print(f'[{now()}] {profile}: {command}',flush=True)
+  try:
+   if command=='model-check':item['artifacts']=model_check(profile,start,steps)
+   else:unity(command,profile,start,steps)
+   item.update(state='passed',finished_utc=now()); print(f'[{now()}] PASS {command}',flush=True); status(profile,'running',command,start,steps)
+  except Exception as e:
+   item.update(state='failed',finished_utc=now(),message=str(e));status(profile,'failed',command,start,steps,str(e));print(f'FAIL {command}: {e}',file=sys.stderr,flush=True);return 1
+ status(profile,'passed','',start,steps);print(f'[{now()}] Profile {profile} passed.',flush=True);return 0
+def main():
+ ap=argparse.ArgumentParser(description='Run a Unity recovery checkpoint profile.');ap.add_argument('profile',choices=sorted(PROFILES));args=ap.parse_args()
+ try:lock()
+ except RuntimeError as e:print('ERROR:',e,file=sys.stderr);return 2
+ try:return run(args.profile)
+ except KeyboardInterrupt:print('Interrupted; inspect checkpoint-status.json.',file=sys.stderr);return 130
+ finally:unlock()
+if __name__=='__main__':raise SystemExit(main())

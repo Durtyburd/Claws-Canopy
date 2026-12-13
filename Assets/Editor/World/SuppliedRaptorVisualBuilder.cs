@@ -51,9 +51,11 @@ namespace ClawCanopy.EditorTools
                 sourceBake = new Mesh(); sourceSkin.BakeMesh(sourceBake, true);
                 var sourceBounds = WorldBounds(sourceSkin.transform, sourceBake.vertices);
                 if (sourceBounds.size.z < 0.1f) throw new InvalidOperationException("Invalid supplied raptor length.");
-                probe.transform.localScale *= 3f / sourceBounds.size.z;
+                var scaleProfile = CreatureScaleLibrary.Get("Raptor");
+                probe.transform.localScale *= scaleProfile.BodyLength / sourceBounds.size.z;
                 sourceSkin.BakeMesh(sourceBake, true);
                 sourceBounds = WorldBounds(sourceSkin.transform, sourceBake.vertices);
+                root.GetComponent<PrototypeCarcass>().ConfigureScale(scaleProfile, sourceBounds.size);
                 probe.transform.position += new Vector3(-sourceBounds.center.x, -sourceBounds.min.y, -sourceBounds.center.z);
                 var liveController = root.GetComponent<CharacterController>();
                 liveController.height = Mathf.Max(0.8f, sourceBounds.size.y);

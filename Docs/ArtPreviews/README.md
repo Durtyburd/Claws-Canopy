@@ -18,6 +18,12 @@ The generated set is the more recent pose/fit inspection pass; it is still evide
 
 `raptor_source_front.png`, `raptor_rebound_idle0.png`, and `raptor_rebound_idle_side.png` are source/rebound comparison diagnostics. `reference_raptor_side.png` is a side reference view. `raptor-unity-bones.txt` is a text bone inventory, not an image preview. Keep these distinct from the supplied-raptor animation renders when comparing source anatomy, rebound behavior, or Unity skeleton setup.
 
-## Review and retention
+## Creature scale comparisons
+
+`creature_scale_*.png` compares available art against the 1.8 m crew reference. [CreatureScaleReport.md](CreatureScaleReport.md) records measured dimensions and sources. These use disposable static snapshots of sampled skins so legacy rigs retain their pose during capture; source models are preserved. Compy art remains pending. A comparison does not establish gameplay integration, rig acceptance or hauling balance.
+
+Current visual review: raptor, iguanodon, Parasaurolophus and T. rex comparisons show their subjects. Stegosaurus, Pachycephalosaurus and Pteranodon captures still have a framing defect and are not accepted; measured report dimensions alone do not resolve it.
+
+## Review and retention notes
 
 File timestamps can help identify a generated batch, but the newest timestamp does not establish visual acceptance. Review the image itself for deformation, grounding, orientation, proportions, and pose readability, then record any acceptance in the relevant task or rigging notes. Preserve imported source previews and diagnostic evidence. If repository size becomes a concern, consider excluding regenerable duplicate pose renders from commits only after retaining an accessible generated copy and documenting how to recreate them; do not discard original source references.

@@ -72,7 +72,10 @@ namespace ClawCanopy.EditorTools
                     if (hit.collider.name.IndexOf("shaped forest terrain", StringComparison.OrdinalIgnoreCase) >= 0)
                     { ground = hit.point; found = true; break; }
                 if (!found) continue;
-                float radius = large ? 0.85f : 0.6f, height = large ? 3.5f : 2;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(large ? "Assets/Prefabs/Prototype/LargeTarget.prefab" : "Assets/Prefabs/Prototype/SmallTarget.prefab");
+                var controller = prefab != null ? prefab.GetComponent<CharacterController>() : null;
+                float radius = controller != null ? controller.radius + 0.1f : (large ? 0.85f : 0.6f);
+                float height = controller != null ? controller.height : (large ? 3.5f : 2);
                 Vector3 position = ground + Vector3.up * 0.15f;
                 if (Physics.CheckCapsule(position + Vector3.up * radius,
                     position + Vector3.up * (height - radius), radius, ~0, QueryTriggerInteraction.Ignore)) continue;

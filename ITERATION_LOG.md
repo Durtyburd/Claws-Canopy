@@ -49,3 +49,9 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked: reused Claude's existing official relay, installed its matching project bridge, registered the project-scoped Codex server and verified a console read through MCP.
 - Failed: sandbox probes returned empty tools or timed out while the identical outside-sandbox probe succeeded.
 - Adjustment: test local IPC outside the sandbox when authorized; distinguish configured, discovered and actually callable tools. Avoid adding a second Unity bridge unnecessarily.
+
+## Scale and checkpoint automation — December 13
+
+- Worked: one-command scale pipeline passed; host recovery, loaded route, rebuilt EXE and packaged model/ragdoll probe passed. Targeted package-only rerun completed in about 35 seconds.
+- Failed: unchanged-script requests lacked completion callbacks; legacy preview re-cloning lost skin poses, and raw host teleport produced wrongly framed captures.
+- Adjustment: reserve explicit full compilation for milestones, use short profiles after relevant checks, snapshot preview skins and clear network interpolation when staging captures; inspect images separately from script PASS.

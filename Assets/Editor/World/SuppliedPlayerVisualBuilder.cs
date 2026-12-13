@@ -20,7 +20,6 @@ namespace ClawCanopy.EditorTools
         private const string OutputRoot = "Assets/Art/PlayerVisuals";
         private const string ControllerPath = OutputRoot + "/SoldierLocomotion.controller";
         private const string ClipsPath = OutputRoot + "/Animations";
-        private const float DesiredHeight = 1.8f;
 
         [MenuItem("Tools/Claw & Canopy/Build Supplied Player Visual")]
         public static void Build()
@@ -75,7 +74,7 @@ namespace ClawCanopy.EditorTools
                 Bounds poseBounds = BakedBounds(model);
                 if (poseBounds.size.y < 0.1f) throw new InvalidOperationException("Sampled soldier pose produced invalid skinned bounds.");
                 // Align the anatomically inferred shoulder perpendicular with player-local +Z before fitting.
-                float scale = DesiredHeight / poseBounds.size.y;
+                float scale = CreatureScaleLibrary.Get("Human").MetricHeight / poseBounds.size.y;
                 model.transform.localScale = Vector3.one * scale;
                 poseBounds = BakedBounds(model);
                 model.transform.localPosition = new Vector3(-poseBounds.center.x, -poseBounds.min.y, -poseBounds.center.z);

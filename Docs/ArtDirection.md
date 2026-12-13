@@ -1,0 +1,18 @@
+# Wilderness art direction
+
+The original game's terrain is also an explicit user reference. Preserve its assets and inspect its ground layers, vegetation and landforms (`OriginalTerrainReference.md`) before evolving the new scene. Corn Shucker's approved ground-level dirt-road and landscape captures are the closer reference for grass/soil transitions and rolling ground. These inspirations supplement the original style rather than authorizing deletion of the source terrain.
+
+Use [RV There Yet?](https://store.steampowered.com/app/3949040/RV_There_Yet/) as the requested wilderness reference: readable low-poly masses, clear terrain silhouettes, and routes framed by vegetation and rocks. Our composition is a nighttime redwood hunting forest with its own layout and existing project assets.
+
+- Ancient trunks should feel enormous beside crew and truck: roughly 5–7 m diameter on the largest trees, with crowns beginning far above headlight reach. Keep other trees for scale contrast.
+- Frame routes with terrain folds, giant trunks and rock masses. Preserve broad truck/load clearances; open clearings are intentional hunting and recovery spaces.
+- Dense ferns, shrubs, fallen timber and rocks provide ground-level richness and cover. Only authored concealment patches affect grass visibility; ordinary scenery is not automatically a hiding mechanic.
+- Cool moonlit forms and layered fog reveal silhouettes. Warm camp/work lights orient players. Preserve the value of personal white/red lights without turning the whole forest into a flat black silhouette.
+- Riverbanks need readable depth cues, crossings, a visible water surface and room for eventual anchored truck recovery. Water gameplay is still pending.
+- Reuse supplied and existing models, meshes and textures. Keep source packages intact; create project-owned material adjustments when required.
+
+## Performance and evidence
+
+Scatter is authored in the Editor rather than by per-tree runtime scripts. Shared meshes/materials and static scenery are the baseline; distance detail and shadow budgets must be measured. Distant backdrop rocks need no colliders, tiny vegetation should not receive expensive shadow/collision work by default, and performance checks must include AI and loaded-truck physics.
+
+Track the saved-scene inventory in `ForestPerformance.md`; distinguish that from measured frame rate. Inspect actual game captures after meaningful art changes and retain unfinished-work labels until verified.

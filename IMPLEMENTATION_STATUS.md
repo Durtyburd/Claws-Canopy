@@ -2,15 +2,26 @@
 
 Working title only: Claw & Canopy. Updated December 13, 2026.
 
-Latest checkpoint: forest art pass using existing tree, fern, rock, building and timber prefabs is saved. Shaped textured terrain and hunt spurs added. Forest host smoke passed again at 06:17:58 UTC (including both physical bridge crossings and delivery). Updated forest Windows build succeeded at 06:19:12 UTC. Normal and `-csdev` developer shortcuts were created beside the executable. Source launch gating is packaged; shortcut input verification remains open.
+## Latest playable package
 
-Confirmed gameplay answers now live in [DesignDecisions.md](Docs/DesignDecisions.md); these are planned requirements, not automatically implemented systems.
+Windows forest development build succeeded at **07:09:24 UTC**. Launch `Builds/RecoveryPrototype/Play Prototype.lnk` normally or `Play Prototype Dev.lnk` with `-csdev`. `BUILD_INFO.txt` beside the executable records scene and build time. Both normal and developer launches started a real host in the standalone game. Normal launch omits developer HUD instructions; developer launch shows them and logs the flag as enabled.
 
-- Windows development build: Unity's latest BuildReport confirms Succeeded at 05:47:16 UTC. Packaged `Assembly-CSharp.dll` updated at 05:47:06 UTC. The launcher executable's timestamp is unchanged because Unity reuses that binary; it cannot identify gameplay freshness by itself.
-- Recovery host smoke: passed spawn, sight/cover/memory, night start, development flight, corpse spawn, truck movement, kill, hook, secure, delivery and duplicate rejection. Source result: `prototype-play-result.txt`.
-- Forest: generated `Assets/Scenes/LoggingForestBlockout.unity`; two banks, visual river, two bridges, road loop, giant trunk colliders and fern mesh. Route/bridge validation is in progress. This is a blockout, not final art or complete water gameplay.
-- Cheats: F5 menu and double-Space flight implemented in development builds. Flight/spawning passed host API checks; standalone keyboard/menu interaction has not yet been verified.
-- Still unverified: real remote-client play, loaded turns/large-body towing over the full forest route, performance, long sessions and reconnects.
-- Still pending: imported character visuals, animations, multi-bone ragdolls, production rescue/death lifecycle, species AI migration, AI hearing/proximity voice, Compys, complete shop/upgrades, contracts and persistence.
+The standalone detects Keyboard and Mouse with focus. Automated synthetic F5/flashlight keystrokes did not visibly toggle the controls, so **standalone keyboard verification remains inconclusive**. Host API flight/spawn checks passed. Double-Space keyboard timing and real remote-client inputs still need a direct play check.
 
-The active delivery order remains: playable recovery package, forest blockout, raptor/player integration and ragdolls. See [detailed roadmap](Docs/Roadmap.html).
+## Verified gameplay and map
+
+- Host recovery smoke passed at 06:55:26 UTC: spawn, night start, sight/cover/memory, developer flight toggle and corpse spawn, truck motion, kill, hook, secure, delivery and duplicate receipt rejection.
+- Forest route samples have solid support and an unloaded truck envelope; the Rigidbody truck physically crossed both bridges. Full loaded turns and large-body bridge towing remain open.
+- Forest scene uses existing trees, ferns, rocks, building/timber prefabs and supplied truck visuals. Two static wreck shelters have authored low-clearance collision.
+- Ground uses original terrain grass/soil textures and its landforms as references, plus graded dirt routes, wheel tracks, grass seams, authored fern-concealment groups, raised redwood crowns, distant rock accents and warm landmark fills. Original terrain and source scenes remain intact. This is an initial map slice, not a finished full-size open world.
+- The visibility meter is implemented. It represents posture/grass/light exposure; solid cover is checked separately by AI.
+- An inspected standalone game capture is saved in `updates/2026-12-13_07-14-03-205_UTC_standalone-forest.png`. Model-only previews are in `Docs/ArtPreviews`, separate from game captures.
+- All seven GLBs import as Unity GameObjects with supported material slots. This proves import, not deformation, animation or ragdoll readiness. See `Docs/ModelImportReport.md`.
+
+## Current limits and next slice
+
+Creature bodies still use gameplay proxies; existing animated dinosaur visual integration is next while supplied raptor rig mapping is prepared. Multi-bone ragdolls, production downed/dead/spectating/revival, swimming, truck self-recovery, AI hearing/proximity voice, Compy carrying, full shop/upgrades/contracts, persistence and Steam joining remain pending. Current expiry/reset behavior is the explicit prototype rule described in `PROTOTYPE_GUIDE.md`, not the full confirmed design.
+
+`Docs/ForestPerformance.md` is a saved-scene geometry/light inventory, not an FPS/GPU-memory benchmark. Packaged 1–4 player performance, long sessions, reconnects and all cargo sizes remain unverified.
+
+Confirmed gameplay answers live in `Docs/DesignDecisions.md`; the detailed roadmap is `Docs/Roadmap.html`. The Command Prompt monitor uses `Tools/Build/WatchProgress.cmd` and shows actual project result files/build freshness. First milestone was pushed as `edba5e5` on `working_dinosaurs`; the landscape milestone is being prepared for the next push.

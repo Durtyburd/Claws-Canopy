@@ -2,6 +2,8 @@
 
 “Claw & Canopy” is the working title only. Do not assume final branding or rename project folders, namespaces, assets or external identities without a deliberate migration.
 
+User workflow: continue through roadmap tasks after each milestone, use existing assets, update the playable Windows build and push tested source milestones periodically. Use lighter models for bounded suitable agent work; do not select higher-tier models. Preserve unrelated local edits/deletions when staging. Developer launch uses the exact `-csdev` shortcut flag; ordinary launches keep cheats disabled. Confirmed design answers are maintained in [Docs/DesignDecisions.md](Docs/DesignDecisions.md).
+
 Read [CODE_GUIDE.md](CODE_GUIDE.md), [PROJECT_AGENTS.md](PROJECT_AGENTS.md) and the relevant sections of [REVAMP_PLAN.md](REVAMP_PLAN.md) before project changes. Use actual scripts/scenes as the source of truth; distinguish implemented behavior from proposed features. CLAUDE.md is additional historical context.
 
 Preserve the existing domain organization, Inspector sections, clear method names and useful explanatory comments. New/changed first-party scripts must document purpose, setup, collaborators and non-obvious state/lifecycle assumptions. Document API effects and tunable units where useful; avoid comments that merely restate code.

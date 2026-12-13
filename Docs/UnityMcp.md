@@ -1,5 +1,7 @@
 # Unity MCP connection
 
+Session note after the December 13 Editor restart: native tool schemas are available, but direct calls currently return “Unity not detected (no fresh discovery files found).” The project-local editor request dispatcher continues working for compilation, scene assembly, play checks and builds. Earlier successful MCP calls below remain historical evidence; tool availability alone is not proof of a live connection after a restart.
+
 ## Selected integration
 
 Reuse the user's existing official Unity relay, already configured for Claude:

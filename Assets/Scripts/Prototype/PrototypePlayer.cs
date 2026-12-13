@@ -70,6 +70,10 @@ namespace ClawCanopy.Prototype
             _yaw = transform.eulerAngles.y;
             foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
+            if (Debug.isDebugBuild)
+                Debug.Log("Prototype local input: keyboard=" + (Keyboard.current != null ? Keyboard.current.name : "missing") +
+                    "; mouse=" + (Mouse.current != null ? Mouse.current.name : "missing") +
+                    "; focused=" + Application.isFocused + "; development tools=" + DevelopmentCheatsEnabled);
         }
 
         private void Update()
@@ -288,16 +292,31 @@ namespace ClawCanopy.Prototype
             debugFlight = false; _debugLift = 0; _controller.detectCollisions = true;
         }
 
+        /// <summary>Relative exposure from posture, vegetation and light; occlusion is checked by AI separately.</summary>
+        private void DrawVisibilityMeter()
+        {
+            float fraction = Mathf.Clamp01(Visibility / 1.5f);
+            GUILayout.Label($"Visibility {fraction * 100:0}%");
+            Rect bar = GUILayoutUtility.GetRect(200, 7);
+            Color previous = GUI.color;
+            GUI.color = new Color(0.12f, 0.14f, 0.16f);
+            GUI.DrawTexture(bar, Texture2D.whiteTexture);
+            GUI.color = Color.Lerp(new Color(0.3f, 0.7f, 0.45f), new Color(0.95f, 0.5f, 0.2f), fraction);
+            GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * fraction, bar.height), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
         private void OnGUI()
         {
             if (!isLocalPlayer) return;
             GUI.color = Color.white;
             GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
             var run = Session != null ? Session.Run : null;
-            GUILayout.BeginArea(new Rect(16, 16, 560, 250), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(16, 16, 560, 280), GUI.skin.box);
             GUILayout.Label("CLAW & CANOPY — RECOVERY PROTOTYPE");
             if (run != null) GUILayout.Label($"Day {run.Day} | Quota ${run.QuotaCredit}/${run.QuotaTarget} | Cash ${run.Cash} | {run.SecondsRemaining:0}s");
             GUILayout.Label($"HP {health:0} | Stamina {stamina:0} | Light {charge:0}% ({(whiteLight ? "white" : "red")})");
+            DrawVisibilityMeter();
             GUILayout.Label("WASD move/drive | Shift sprint | Hold C crouch | F light");
             GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");
             GUILayout.Label("Mouse shoot | Space truck brake | Esc cursor");

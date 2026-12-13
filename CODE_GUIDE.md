@@ -14,6 +14,8 @@ Use PascalCase for types, methods and properties; _camelCase for private runtime
 
 First implementation slice: `Assets/Scripts/Prototype` owns the isolated network player, target, cargo identity, delivery and session integration. `Vehicles` owns truck motion/power, `Recovery` owns winching/cargo placement, `Economy` owns pure ledger and replicated run state. `Assets/Editor/Prototype` builds and verifies the separate scene. These scripts use `ClawCanopy.Prototype`; legacy types/serialized references are preserved. See [PROTOTYPE_GUIDE.md](PROTOTYPE_GUIDE.md) for setup and limitations and [RIGGING_STATUS.md](RIGGING_STATUS.md) for rig coverage.
 
+`Assets/Editor/World` owns separate-scene forest generation, original-terrain inspection, authored road/ground art, existing-asset scenery, truck visual/wreck fitting and model previews. Generated mesh/material derivatives live in `Assets/Art/ForestEnvironment`; source models remain in `ImportedModels`. `ForestSceneAudit` records geometry/light inventory, not runtime frame rate. `Tools/Build/WatchProgress.cmd` is a read-only visible Command Prompt monitor. The prototype visibility meter displays the same posture/grass/light multiplier used by sight range; it does not claim awareness of every creature or replace physical occlusion.
+
 - Assets/Scripts/AI: dinosaur behavior, perception, coordination and spawning.
 - Assets/Scripts/Player: health, visibility, light control and player-specific state.
 - Assets/Scripts/Items: item definitions, inventory, pickups and legacy harvesting.

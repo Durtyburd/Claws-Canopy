@@ -32,6 +32,7 @@ namespace ClawCanopy.EditorTools
             File.Delete(Request);
             try
             {
+                File.WriteAllText("prototype-result.txt", command + " RUNNING " + DateTime.UtcNow.ToString("O"));
                 if (command == "create") Create();
                 else if (command == "build") Build();
                 else if (command == "validate") Validate();
@@ -41,6 +42,11 @@ namespace ClawCanopy.EditorTools
                 else if (command == "network") RecoveryNetworkValidation.Run();
                 else if (command == "forest") LoggingForestBlockoutBuilder.Create();
                 else if (command == "forest-art") ForestAssetWorldBuilder.Build();
+                else if (command == "models") SuppliedModelIntake.Inspect();
+                else if (command == "model-previews") ImportedModelPreview.CaptureAll();
+                else if (command == "forest-audit") ForestSceneAudit.Inspect();
+                else if (command == "truck-visuals") ImportedTruckVisuals.Apply();
+                else if (command == "terrain-reference") OriginalTerrainInspection.Inspect();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.
@@ -308,6 +314,10 @@ namespace ClawCanopy.EditorTools
             });
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 throw new InvalidOperationException("Prototype build failed: " + report.summary.result);
+            File.WriteAllText("Builds/RecoveryPrototype/BUILD_INFO.txt",
+                "Built UTC: " + DateTime.UtcNow.ToString("O") + "\nScene: " + scenePath +
+                "\nLaunch normally for play. Developer shortcut adds -csdev for F5/flight tools.\n" +
+                "Prototype limitations and verification: PROTOTYPE_GUIDE.md and IMPLEMENTATION_STATUS.md\n");
         }
     }
 }

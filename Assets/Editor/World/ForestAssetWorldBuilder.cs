@@ -21,11 +21,14 @@ namespace ClawCanopy.EditorTools
         private const string Prefabs = "Assets/lineAcross_ENV.forest/Prefabs/";
         private const string RootName = "Forest environment - existing project assets";
         private static readonly Dictionary<Material, Material> Materials = new Dictionary<Material, Material>();
+        private static TerrainData _referenceTerrain;
+        private static float _referenceMinimum, _referenceRange;
         private static readonly Vector4[] Roads = {
             new Vector4(0,72,7,72), new Vector4(61,140,68,7),
             new Vector4(122,106,7,34), new Vector4(65,86,7,54), new Vector4(32,40,40,7),
             new Vector4(-32,38,38,5), new Vector4(-29,115,30,5),
-            new Vector4(85,91,12,11)
+            new Vector4(85,91,12,11), new Vector4(-19,48,9.5f,8),
+            new Vector4(-21,39,8,7), new Vector4(28,106,8,7)
         };
 
         [MenuItem("Claw & Canopy/World/Build Forest With Existing Assets")]
@@ -42,6 +45,7 @@ namespace ClawCanopy.EditorTools
             try
             {
                 SceneManager.SetActiveScene(scene); Materials.Clear();
+                LoadOriginalTerrainShape();
                 // Only remove generator-owned scenery, never player/session/cargo or source assets.
                 var treePositions = new List<Vector3>();
                 foreach (var root in scene.GetRootGameObjects())
@@ -50,7 +54,8 @@ namespace ClawCanopy.EditorTools
                     if (root.name == RootName || root.name == "Giant redwood trunk blockout" ||
                         root.name == "Forest fern clumps - combined static mesh" || root.name == "South forest floor" ||
                         root.name == "North forest floor" || root.name == "Boulder cover landmark" || root.name == "Broken stump landmark" ||
-                        root.name == "Camp shelter roof" || root.name == "Shelter post" || root.name == "World wayfinding sign")
+                        root.name == "Camp shelter roof" || root.name == "Shelter post" || root.name == "World wayfinding sign" ||
+                        root.name == "Fallen redwood - low clearance")
                         UnityEngine.Object.DestroyImmediate(root);
                     else foreach (var text in root.GetComponentsInChildren<TextMesh>()) text.gameObject.SetActive(false);
                 }
@@ -90,6 +95,9 @@ namespace ClawCanopy.EditorTools
                         Place(Prefabs+"RocksPreFabs/rock_3a.prefab",world,new Vector3(x,-0.2f,z),new Vector3(3.5f,1.2f,2.2f),random.Next(360),true);
                 }
                 ForestLandmarkBuilder.Build(world);
+                ForestCanopyBuilder.Enhance(world);
+                AddConcealmentPatches(world);
+                ForestWildernessArt.Apply(world);
                 foreach(var renderer in world.GetComponentsInChildren<Renderer>())
                 {
                     var shared=renderer.sharedMaterials;
@@ -98,10 +106,7 @@ namespace ClawCanopy.EditorTools
                 }
                 AddHuntSpur(world,new Vector3(-32,0.04f,38),new Vector3(64,0.1f,9));
                 AddHuntSpur(world,new Vector3(-29,0.04f,115),new Vector3(58,0.1f,9));
-                RenderSettings.ambientMode=AmbientMode.Flat;
-                RenderSettings.ambientLight=new Color(0.075f,0.095f,0.12f);
-                RenderSettings.fog=true; RenderSettings.fogDensity=0.009f;
-                RenderSettings.fogColor=new Color(0.018f,0.028f,0.035f);
+                ForestGroundArt.Apply(scene, world);
                 EditorSceneManager.SaveScene(scene); AssetDatabase.SaveAssets();
                 Debug.Log("Forest art pass saved: existing tree/fern/bush/rock/building/timber prefabs, shaped banks, west hunt spurs; trees="+count+". Water mechanics and final navigation remain pending.");
             }
@@ -113,6 +118,27 @@ namespace ClawCanopy.EditorTools
         }
 
         private static bool InWater(float z) => z>60&&z<80;
+        private static void AddConcealmentPatches(Transform world)
+        {
+            // Authored foliage groups match their trigger footprint; scattered decorative ferns
+            // elsewhere do not silently grant concealment. The server player counts overlaps.
+            foreach (var point in new[] {new Vector2(-18,22),new Vector2(-28,46),new Vector2(24,96),
+                new Vector2(-32,103),new Vector2(43,108),new Vector2(94,119),new Vector2(31,154)})
+            {
+                float ground=Height(point.x,point.y);
+                var patch=new GameObject("Dense fern hiding patch");patch.transform.SetParent(world,false);
+                patch.transform.position=new Vector3(point.x,ground,point.y);
+                var volume=patch.AddComponent<BoxCollider>();volume.isTrigger=true;
+                volume.center=new Vector3(0,0.9f,0);volume.size=new Vector3(5,1.8f,5);
+                patch.AddComponent<ClawCanopy.Prototype.PrototypeGrass>();
+                for(int i=0;i<9;i++)
+                {
+                    float x=point.x+(i%3-1)*1.65f,z=point.y+(i/3-1)*1.65f;
+                    Place("Assets/polyperfect/Low Poly Animated Dinosaurs/- Prefabs/Nature/Fern_Prehistoric.prefab",
+                        patch.transform,new Vector3(x,Height(x,z),z),new Vector3(2.2f,1.6f,2.2f),i*47,false);
+                }
+            }
+        }
         private static bool InClearing(float x,float z) =>
             (Mathf.Abs(x+65)<15&&Mathf.Abs(z-38)<14)||
             (Mathf.Abs(x+55)<15&&Mathf.Abs(z-115)<14)||
@@ -128,7 +154,24 @@ namespace ClawCanopy.EditorTools
             // Smooth road shoulders, irregular mounds and higher perimeter conceal sightlines.
             float distance=100;
             foreach(var r in Roads)distance=Mathf.Min(distance,new Vector2(Mathf.Max(0,Mathf.Abs(x-r.x)-r.z),Mathf.Max(0,Mathf.Abs(z-r.y)-r.w)).magnitude);
-            return -0.05f+Mathf.SmoothStep(0,1,Mathf.Clamp01((distance-4)/16))*(0.4f+Mathf.PerlinNoise((x+250)*0.021f,(z+100)*0.021f)*3.8f);
+            float rollingShape = _referenceTerrain != null ? Mathf.Clamp01(
+                (_referenceTerrain.GetInterpolatedHeight(Mathf.InverseLerp(-150,150,x),Mathf.InverseLerp(-32,170,z))-_referenceMinimum)/_referenceRange) :
+                Mathf.PerlinNoise((x+250)*0.021f,(z+100)*0.021f);
+            return -0.05f+Mathf.SmoothStep(0,1,Mathf.Clamp01((distance-4)/16))*(0.6f+rollingShape*9f);
+        }
+        private static void LoadOriginalTerrainShape()
+        {
+            // Read the user's preferred landforms as a reference. Rescale only the generated mesh;
+            // the original terrain data, splat maps, trees and scene remain untouched.
+            _referenceTerrain=AssetDatabase.LoadAssetAtPath<TerrainData>("Assets/New Terrain.asset");
+            _referenceMinimum=float.MaxValue; float maximum=float.MinValue;
+            if(_referenceTerrain==null){_referenceRange=1;return;}
+            for(int z=0;z<=32;z++)for(int x=0;x<=32;x++)
+            {
+                float height=_referenceTerrain.GetInterpolatedHeight(x/32f,z/32f);
+                _referenceMinimum=Mathf.Min(_referenceMinimum,height);maximum=Mathf.Max(maximum,height);
+            }
+            _referenceRange=Mathf.Max(0.01f,maximum-_referenceMinimum);
         }
         private static void TerrainBank(Transform parent,string name,float minZ,float maxZ)
         {

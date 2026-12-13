@@ -8,6 +8,12 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Failed: launcher timestamp understated build freshness; initial route check also misclassified a live target as permanent terrain.
 - Adjustment: inspect BuildReport and packaged gameplay assembly; isolate hunt colliders during road checks and restore them before recovery assertions.
 
+## Redwood landscape and supplied visual integration — December 13
+
+- Worked: all seven GLBs imported; original terrain layers/landforms inspected; graded dirt-road and grass shading, fern hide patches, redwood crowns, landmark lighting and supplied truck visuals built. Host bridge/recovery checks passed at 06:55 UTC; Windows package succeeded at 06:57 UTC.
+- Failed: the first truck material looked nearly black at night; automated standalone keystrokes did not visibly toggle the flashlight, so keyboard verification remains open. Unity logs sanitize the product folder to `Claw _ Canopy`.
+- Adjustment: keep source assets intact, use a matte material derivative, add one development startup input diagnostic, and distinguish terrain/asset counts from measured frame rate and API tests from real input tests.
+
 ## First recovery slice — verification in progress
 
 - Worked: isolated scene/prefab generation, Unity compilation/Mirror weaving and a first Windows package succeeded; focused economic invariants passed outside Unity Test Runner.

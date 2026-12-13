@@ -1,6 +1,11 @@
 # Screenshot updates
 
+- `2026-12-13_07-14-03-205_UTC_standalone-forest.png`: inspected actual Windows player capture after the matte truck correction. Shows dirt routes, grass/ferns, low-poly forest and supplied truck in developer mode. Keyboard/mouse/focus and -csdev flag were confirmed in the player log; synthetic keyboard toggles remain inconclusive.
+
 Dated PNGs will be added at meaningful visual/playable checkpoints, with one short caption here. These are actual game captures; placeholder visuals and unverified features will be identified. Avoid routine screenshots that do not show a useful change.
+
+- `2026-12-13_01-55-25_forest-recovery.png`: inspected actual host capture after the redwood/ground pass. Original terrain textures and landforms inform grass, soil and hills; dirt routes have graded shoulders, tracks and a grass seam. Supplied truck and two wreck hiding spots added. Both bridge crossings and recovery delivery passed. This capture exposed the truck's overly dark finish, prompting a matte material derivative. Creature silhouettes and several test props remain proxies.
+- `2026-12-13_01-34-12_forest-recovery.png`: inspected game capture confirming the visibility meter and preceding redwood pass. Retained as iteration evidence.
 
 - `2026-12-13_01-17-58_forest-recovery.png`: inspected actual host game capture after the existing-asset pass. Source tree and fern prefabs replace cylinders/fern wedges; floating test signs removed. Shaped textured terrain, bank rocks and prefab landmark groups added. Road support, unloaded clearance, both bridge crossings and recovery delivery passed. Truck/creatures are still proxies; large-body hauling, water gameplay and final redwood proportions remain pending.
 - `2026-12-13_00-52-46_forest-recovery.png`: inspected initial generated forest blockout, before existing-asset replacement. Shows cylinder trees and oversized floating test signs; retained as iteration evidence.

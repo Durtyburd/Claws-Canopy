@@ -27,3 +27,7 @@ Current visual review: raptor, iguanodon, Parasaurolophus and T. rex comparisons
 ## Review and retention notes
 
 File timestamps can help identify a generated batch, but the newest timestamp does not establish visual acceptance. Review the image itself for deformation, grounding, orientation, proportions, and pose readability, then record any acceptance in the relevant task or rigging notes. Preserve imported source previews and diagnostic evidence. If repository size becomes a concern, consider excluding regenerable duplicate pose renders from commits only after retaining an accessible generated copy and documenting how to recreate them; do not discard original source references.
+
+## Supplied gameplay roster poses
+
+The supplied_roster_*_{idle,walk,run,attack}_{front,side}.png set and SuppliedRosterReport.md concern the actual four gameplay prefabs, separate from source-only scale comparisons. Samples pass finite weights/geometry and stable-root checks, but numerical PASS is not final visual acceptance. Iguanodon running foot/claw distortion and T. rex posture/foot contact remain open. Parasaurolophus/T. rex derivatives now preserve the supported imported glTF shader and textures.

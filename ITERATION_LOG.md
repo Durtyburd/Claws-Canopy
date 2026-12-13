@@ -55,3 +55,9 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked: one-command scale pipeline passed; host recovery, loaded route, rebuilt EXE and packaged model/ragdoll probe passed. Targeted package-only rerun completed in about 35 seconds.
 - Failed: unchanged-script requests lacked completion callbacks; legacy preview re-cloning lost skin poses, and raw host teleport produced wrongly framed captures.
 - Adjustment: reserve explicit full compilation for milestones, use short profiles after relevant checks, snapshot preview skins and clear network interpolation when staging captures; inspect images separately from script PASS.
+
+## Supplied roster, coordinator and visual border — December 13
+
+- Worked: six accepted models now have prototype gameplay use; distinct network definitions, four-species pose/startup/death checks, forest recovery, rebuilt Windows player and camp-exclusion/border-persistence probe passed. Coordinator taskboard separates imported, integrated, tested, packaged and art acceptance.
+- Failed: import status understated missing scene integration; material conversion lost glTF textures, named L/R axes were unsafe, Unity fake-null skipped a camp collider, and shiny border materials looked artificial. Iguanodon running feet still deform.
+- Adjustment: canonical regeneration reapplies supplied skins, preserve source shader contracts, derive limb sides from posed joints, inspect actual screenshots separately from numerical PASS, and keep unresolved art work open. Rejected camp is preserved as source and excluded from play.

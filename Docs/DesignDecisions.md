@@ -60,3 +60,8 @@ December 13, 2026. These are user decisions, not claims of implemented gameplay.
 - Gunfire attracts nearby animals with species-specific investigation/reactions.
 - Solo faces the same threats as co-op and is balanced through solo equipment rather than fewer/weaker dinosaurs.
 - Some nights should be quiet; major night events feel uncommon.
+
+## December 13 — camp rejection and forest enclosure
+
+- The user rejected camp.glb. Preserve its original source, exclude its generated compound from the playable scene/build, and keep its old authoring entry disabled. Continue with the existing camp layout until a replacement is designed.
+- The map needs a visual border of trees and jungle/undergrowth. Use dense layered redwood/conifer silhouettes outside the playable routes, preserve road and extraction clearance, and keep distant dressing free of individual physics and lights. This does not establish a finished playable boundary or final terrain art.

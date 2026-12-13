@@ -31,3 +31,13 @@ Fresh non-empty PNG captures are copied unchanged into `updates/` with UTC times
 RecoveryYardBuilder calls PrototypeAutomationStatus.RequestCompilation() for refresh. Explicit checkpoints clear the script build cache to ensure a compile completion event even when source is unchanged; ordinary editing keeps Unity's incremental behavior. Run full checkpoints at milestones rather than after each small edit. Compiler diagnostics and Unity's global failure flag are checked after compilation and asset updating stop. Call EnsureBuildReady() immediately before the explicit build pipeline. It rejects dirty loaded scenes or pending/failed compilation and never saves or discards scenes. Catch the exception through the existing request result channel.
 
 This runner does not launch Unity or cover remote co-op input. Keep the Editor open on the intended project while a profile runs.
+
+## Supplied roster and border profiles
+
+- supplied-assets: explicit compilation, player/creature authoring, hunt points, rejected-camp removal, forest border, four-species pose checks, forest and loaded smoke, build and full assets probe.
+- supplied-assets-verify: resumes at rejected-camp removal after the earlier authoring steps have already passed.
+- visual-refresh: regenerates creatures/starts, removes rejected camp, rebuilds border, checks poses/host recovery/inventory, then builds and probes.
+- border-polish: border, inventory, build and full assets probe after relevant gameplay checks have passed.
+- assets-package and assets-check: build plus full assets probe, or probe the existing EXE only. They do not validate newer unbuilt source.
+
+The explicit packaged -csdev -cs-assets-check captures all four dinosaurs and a visual-only crew fixture, checks articulated deaths and camp absence, and verifies border mesh persistence without added physics/lights. It does not establish remote co-op or final deformation quality. visual-refresh passed at 16:55 UTC; the final border-polish package/probe passed at 17:01 UTC on December 13.

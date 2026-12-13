@@ -24,6 +24,7 @@ namespace ClawCanopy.Prototype
         private Rigidbody _body;
         public int Value => value;
         public bool IsLarge => isLarge;
+        public string SpeciesKey => scaleProfile != null ? scaleProfile.ProfileKey : (isLarge ? "Iguanodon" : "Raptor");
         public float BodyLengthMetres => scaleProfile != null && scaleProfile.BodyLength > 0 ? scaleProfile.BodyLength : (isLarge ? 6.5f : 3f);
         public Vector3 FittedDimensionsMetres => fittedDimensions;
         public bool IsDelivered => delivered;

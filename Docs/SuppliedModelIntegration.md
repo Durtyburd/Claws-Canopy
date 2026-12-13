@@ -34,3 +34,13 @@ The user confirmed one human reference at 1.8 m and a roughly human-height movie
 ## Reproduce
 
 After compilation: `player-visuals`, `dinosaur-visuals` (or `raptor-visuals`), `supplied-visuals-check`, `forest-smoke`, `loaded-smoke`, then `forest-build`, through `.prototype-request`. A packaged probe needs both `-csdev` and `-cs-model-check`. Use the documented updated result files; dispatch or generation alone is not verification.
+
+## Six accepted models — December 13, 17:01 UTC
+
+All six accepted supplied sources now have prototype gameplay use: soldier on Player; truck on the forest vehicle; raptor on SmallTarget; iguanodon model.glb on LargeTarget; Parasaurolophus and trex on their own registered target prefabs and forest hunt starts. F5 has named live/corpse spawn buttons for all four dinosaurs. The rejected camp.glb compound is absent; its source remains unchanged and its old builder is disabled.
+
+SuppliedIguanodonVisualBuilder and SuppliedLargeCreatureVisualBuilder create mesh derivatives on matching existing animated skeletons. Parasaurolophus and T. rex source GLBs remain unrigged originals. Each gameplay dinosaur has a 14-child-body articulated setup plus cargo anchor. ExistingDinosaurVisualBuilder reapplies all supplied skins during canonical regeneration, preventing a silent return to package visuals. The additional prefab definitions have distinct Mirror asset IDs.
+
+The roster report passed finite weights/indices, root stability and five samples of available idle/walk/run/attack clips at 16:54 UTC. Forest host recovery passed at 16:54:51; the small-cargo loaded loop passed at 16:45:11 before the collision-free border pass. Windows build succeeded at 17:01:08 UTC; explicit -csdev -cs-assets-check passed at 17:01:35. The packaged probe checks all four dinosaur model/Animator startups, living captures, articulated deaths with finite bodies, truck presence, rejected camp absence and persistent border meshes without added colliders/lights. Latest actual captures are in updates/2026-12-13_17-01-*.
+
+These are prototype integrations with generic hunt behavior. Iguanodon running feet/claws still distort; T. rex posture, all foot contact, detailed weighting, source-rig repair, large towing, player ragdolls and real remote co-op remain open. Numerical/packaged checks do not approve final art. All seven original GLBs matched Downloads SHA-256 on this checkpoint, including the retained rejected camp.

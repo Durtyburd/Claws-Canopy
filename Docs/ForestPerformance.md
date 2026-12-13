@@ -1,15 +1,15 @@
 # Forest budget inventory
 
-Generated 2026-12-13T06:55:45.1342720Z from the saved scene. This is not a frame-rate benchmark.
+Generated 2026-12-13T16:59:36.7585046Z from the saved scene. This is not a frame-rate benchmark.
 
 | Metric | Count |
 |---|---:|
-| Active renderers | 770 |
-| Static renderers | 680 |
-| Unique meshes | 43 |
+| Active renderers | 858 |
+| Static renderers | 678 |
+| Unique meshes | 152 |
 | Unique materials | 50 |
-| Triangles across all instances | 185276 |
-| Triangles across unique meshes | 35283 |
+| Triangles across all instances | 196912 |
+| Triangles across unique meshes | 49439 |
 | Enabled colliders | 332 |
 | Enabled lights | 8 |
 | Shadow-casting lights | 1 |

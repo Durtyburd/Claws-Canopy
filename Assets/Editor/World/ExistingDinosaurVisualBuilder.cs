@@ -29,12 +29,16 @@ namespace ClawCanopy.EditorTools
             BuildTarget(SmallTargetPath, SmallModelPath, CreatureScaleLibrary.Get("Raptor"));
             BuildTarget(LargeTargetPath, LargeModelPath, CreatureScaleLibrary.Get("Iguanodon"));
             AssetDatabase.SaveAssets();
-            if (AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Art/CreatureVisuals/SuppliedRaptor/RaptorWorkingRig.asset") != null)
-                SuppliedRaptorVisualBuilder.Build();
+            // The supplied surfaces are part of canonical authoring. Never silently revert the
+            // playable creatures to package visuals when another tool regenerates their rigs.
+            SuppliedRaptorVisualBuilder.Build();
+            SuppliedIguanodonVisualBuilder.Build();
+            SuppliedLargeCreatureVisualBuilder.Build();
             Debug.Log("Animated dinosaur visuals added to the saved prototype target prefabs.");
         }
 
-        private static void BuildTarget(string targetPath, string modelPath, CreatureScaleProfile scaleProfile)
+        /// <summary>Fits one saved network/cargo target to an existing species rig. Called by supplied-art converters before skin replacement.</summary>
+        public static void BuildTarget(string targetPath, string modelPath, CreatureScaleProfile scaleProfile)
         {
             float desiredLength = scaleProfile.BodyLength;
             if (!AssetDatabase.LoadAssetAtPath<GameObject>(targetPath))

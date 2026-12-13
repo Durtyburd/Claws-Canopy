@@ -78,7 +78,23 @@ namespace ClawCanopy.Prototype
             debugMessage = ApplyDevelopmentAction(action) ? "Applied." : "Blocked: check clearance, capacity, seat state or base location.";
         }
 
-        /// <summary>Host-only implementation shared with Editor integration checks; no client-supplied prefab/value.</summary>
+        /// <summary>Stages a finite local-host flight inspection view, clearing network interpolation; never available in normal play.</summary>
+        public bool StageDevelopmentView(Vector3 position, Vector3 lookAt)
+        {
+            if (!MayUseDevelopmentTools || !debugFlight || !IsAlive ||
+                !float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z) ||
+                !float.IsFinite(lookAt.x) || !float.IsFinite(lookAt.y) || !float.IsFinite(lookAt.z)) return false;
+            Vector3 direction = lookAt - (position + Vector3.up * EyeHeight);
+            if (direction.sqrMagnitude < 0.01f) return false;
+            _yaw = _serverYaw = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+            _pitch = _serverPitch = Mathf.Clamp(-Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg, -80, 80);
+            var networkTransform = GetComponent<Mirror.NetworkTransformBase>();
+            if (networkTransform == null) return false;
+            networkTransform.ServerTeleport(position, Quaternion.Euler(0, _yaw, 0));
+            return true;
+        }
+
+        /// <summary>Executes a validated development action for the local host only.</summary>
         public bool ApplyDevelopmentAction(int action)
         {
             if (!MayUseDevelopmentTools) return false;
@@ -95,11 +111,13 @@ namespace ClawCanopy.Prototype
                 _controller.detectCollisions = !debugFlight;
                 return true;
             }
-            if (action >= 10 && action <= 13)
+            if (action >= 10 && action <= 17)
             {
                 Vector3 direction = Quaternion.Euler(0, _serverYaw, 0) * Vector3.forward;
-                return Session != null && Session.DebugSpawnTarget(this, action >= 12, action == 11 || action == 13,
-                    transform.position + direction * 7);
+                int species = (action - 10) / 2;
+                float distance = species >= 2 ? 12 : 7;
+                return Session != null && Session.DebugSpawnSpecies(this, species, action % 2 == 1,
+                    transform.position + direction * distance);
             }
             if (action == 1) { debugInvulnerable = !debugInvulnerable; return true; }
             if (action == 2) { health = 100; stamina = 100; charge = 100; return true; }
@@ -141,7 +159,7 @@ namespace ClawCanopy.Prototype
             float width = Mathf.Min(450, Screen.width - 24);
             GUILayout.BeginArea(new Rect(Mathf.Max(12, Screen.width - width - 16), 16, width, Mathf.Min(680, Screen.height - 32)), GUI.skin.box);
             GUILayout.Label("F5 — DEVELOPMENT TOOLS");
-            GUILayout.Label("Placeholder creatures only. New model rigs are not integrated yet.");
+            GUILayout.Label("Supplied creature models — prototype animation, AI and physics; art polish remains in progress.");
             GUILayout.Label(debugMessage);
             bool host = isServer && isLocalPlayer;
             if (!host) GUILayout.Label("World cheats are available to the session host only.");
@@ -152,11 +170,15 @@ namespace ClawCanopy.Prototype
             if (GUILayout.Button(debugInvulnerable ? "God mode: ON" : "God mode: OFF")) CmdDevelopmentAction(1);
             if (GUILayout.Button("Heal + refill stamina + flashlight")) CmdDevelopmentAction(2);
             if (GUILayout.Button("Return player to base")) CmdDevelopmentAction(3);
-            GUILayout.Space(10); GUILayout.Label("SPAWN ABOUT 7 METRES AHEAD");
-            if (GUILayout.Button("Small dinosaur — alive")) CmdDevelopmentAction(10);
-            if (GUILayout.Button("Small dinosaur — corpse")) CmdDevelopmentAction(11);
-            if (GUILayout.Button("Large dinosaur — alive")) CmdDevelopmentAction(12);
-            if (GUILayout.Button("Large dinosaur — corpse")) CmdDevelopmentAction(13);
+            GUILayout.Space(10); GUILayout.Label("SPAWN AHEAD — LEAVE ROOM FOR LARGE BODIES");
+            if (GUILayout.Button("Raptor — alive")) CmdDevelopmentAction(10);
+            if (GUILayout.Button("Raptor — corpse")) CmdDevelopmentAction(11);
+            if (GUILayout.Button("Iguanodon — alive")) CmdDevelopmentAction(12);
+            if (GUILayout.Button("Iguanodon — corpse")) CmdDevelopmentAction(13);
+            if (GUILayout.Button("Parasaurolophus — alive")) CmdDevelopmentAction(14);
+            if (GUILayout.Button("Parasaurolophus — corpse")) CmdDevelopmentAction(15);
+            if (GUILayout.Button("T. rex — alive")) CmdDevelopmentAction(16);
+            if (GUILayout.Button("T. rex — corpse")) CmdDevelopmentAction(17);
             GUILayout.Label("Spawn limit: 24 targets. Ground placement rejects blocked positions.");
             if (GUILayout.Button("Kill aimed dinosaur")) CmdDevelopmentAction(6);
             GUILayout.Space(10); GUILayout.Label("RECOVERY / EXPEDITION");

@@ -57,3 +57,7 @@ Unity menu `Claw & Canopy > Prototype` provides asset/ledger validation, host re
 The host smoke actually starts Mirror, checks spawn/night start and truck movement, kills and secures a target, delivers through the trigger, and checks duplicate receipt rejection. It does not establish multi-client latency behavior, all cargo sizes, or long-route physics stability. Quota NUnit source tests were also executed using Unity's bundled compiler/Mono and cached NUnit; Unity Test Runner discovery is not yet configured.
 
 Validation results and remaining manual checks are recorded in `IMPLEMENTATION_STATUS.md`. Development code is grouped under `Assets/Scripts/Prototype`, `Vehicles`, `Recovery`, and `Economy`, with editor tools under `Assets/Editor/Prototype`.
+
+## December 13 supplied roster update
+
+The development shortcut still uses -csdev. F5 now offers named living/corpse spawns for Raptor, Iguanodon, Parasaurolophus and T. rex; leave open ground ahead, especially for large bodies. All use supplied model derivatives on prototype animated/physical rigs. The supplied camp was rejected and is excluded from the scene. Normal first-person ownership hides the local crew body; this is not a missing player model. Player hands, crouch/seated poses and player ragdolls are not finished.

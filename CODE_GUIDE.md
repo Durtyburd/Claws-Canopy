@@ -24,7 +24,7 @@ First implementation slice: `Assets/Scripts/Prototype` owns the isolated network
 - Assets/Scripts/FireArm.cs: existing weapon implementation; retain its path for this documentation pass. Group future weapon work into a Weapons domain when the feature warrants migration.
 - Assets/StarterAssets: imported foundation with project-customized FirstPersonController and StarterAssetsInputs. Track custom behavior here carefully; do not blanket-edit imported utilities.
 - Assets/Scripts/Steamworks.NET and other vendor folders: imported integration, not a cleanup target. Preserve licenses and upstream source.
-- Assets/Art/ImportedModels: supplied camp, soldier and truck source GLBs. Files being present does not establish importer compatibility, scene setup, licensing, or gameplay readiness.
+- Assets/Art/ImportedModels: preserved supplied source GLBs, including the rejected camp which is excluded from gameplay. Files being present does not establish importer compatibility, scene setup, licensing, or gameplay readiness.
 - Assets/ScriptTemplates/Editor: editor-only template setup utility; keep editor code out of runtime builds.
 
 Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking folders when their first real implementation lands. Avoid empty scaffolding and generic catch-all manager classes. Add per-domain README notes as setup becomes more complex.
@@ -97,3 +97,7 @@ Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentatio
 ## Scope of the initial documentation pass
 
 Added purpose/setup/limitation notes to all 34 project gameplay scripts directly under Assets/Scripts domains (excluding the imported Steamworks.NET integration). Existing source bytes after each added header were preserved. Existing inline/XML documentation remains intact. No files/types/serialized fields were moved or renamed. This is a documented baseline, not a claim that every method has been comprehensively audited or the planned architecture implemented.
+
+Supplied roster: SuppliedIguanodonVisualBuilder and SuppliedLargeCreatureVisualBuilder own the remaining supplied skin derivatives; ExistingDinosaurVisualBuilder is canonical rig/skin regeneration for all four prototype species. SuppliedAssetRosterBuilder owns additional hunt starts, registration, rejected-camp removal and the safe scene wrapper for ForestPerimeterBuilder. PrototypeSessionManager registers the whitelist on host and clients; development actions select only those registered definitions. SuppliedRosterValidation checks all four source-specific targets and sampled poses. PrototypeModelBuildCheck supports the explicit -cs-assets-check flag; StageDevelopmentView is gated local-host flight inspection only.
+
+ForestPerimeterBuilder owns persistent combined meshes and matte material derivatives under Assets/Art/ForestEnvironment/Perimeter. It adds no per-tree scripts, colliders or lights, and leaves the foreground assets and roads intact. Its ring is visual dressing rather than new playable terrain or a measured FPS guarantee. Project Coordinator maintains Docs/PROJECT_TRACKER.md as the current taskboard; roadmap/design and test reports retain their separate purposes.

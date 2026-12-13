@@ -24,3 +24,7 @@ Use [RV There Yet?](https://store.steampowered.com/app/3949040/RV_There_Yet/) as
 Scatter is authored in the Editor rather than by per-tree runtime scripts. Shared meshes/materials and static scenery are the baseline; distance detail and shadow budgets must be measured. Distant backdrop rocks need no colliders, tiny vegetation should not receive expensive shadow/collision work by default, and performance checks must include AI and loaded-truck physics.
 
 Track the saved-scene inventory in `ForestPerformance.md`; distinguish that from measured frame rate. Inspect actual game captures after meaningful art changes and retain unfinished-work labels until verified.
+
+## Visual perimeter — December 13
+
+The user requires a dense visual border of trees and jungle/undergrowth. The first implementation combines bounded distant silhouettes outside the existing terrain, with matte reddish trunks, dark green crowns raised on redwoods, and low vegetation. Existing foreground assets remain. This is a first blockout pass; vary the silhouettes, improve terrain joins and forest-floor coverage in later art iterations. No distant per-tree collision/lights are added. The supplied camp asset was rejected and must not appear in the playable scene.

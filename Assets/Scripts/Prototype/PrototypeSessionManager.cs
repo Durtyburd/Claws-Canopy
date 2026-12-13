@@ -18,6 +18,9 @@ namespace ClawCanopy.Prototype
         [Tooltip("Optional scene-authored hunt locations. Empty arrays retain the isolated yard layout.")]
         [SerializeField] private Transform[] smallHuntLocations;
         [SerializeField] private Transform[] largeHuntLocations;
+        [Tooltip("Additional registered large species. Matching hunt points are authored by the forest roster builder.")]
+        [SerializeField] private GameObject[] additionalLargeTargetPrefabs;
+        [SerializeField] private Transform[] additionalLargeHuntLocations;
 
         private PrototypeRun _run;
         private PrototypeRun _subscribedRun;
@@ -57,10 +60,21 @@ namespace ClawCanopy.Prototype
             largeHuntLocations = large;
         }
 
+        /// <summary>Editor-owned species roster; order is shared by authored starts and host development spawn buttons.</summary>
+        public void ConfigureAdditionalTargets(GameObject[] prefabs, Transform[] starts)
+        {
+            additionalLargeTargetPrefabs = prefabs;
+            additionalLargeHuntLocations = starts;
+            RegisterTargetDefinitions();
+        }
+
         private void RegisterTargetDefinitions()
         {
             if (smallTargetPrefab != null && !spawnPrefabs.Contains(smallTargetPrefab)) spawnPrefabs.Add(smallTargetPrefab);
             if (largeTargetPrefab != null && !spawnPrefabs.Contains(largeTargetPrefab)) spawnPrefabs.Add(largeTargetPrefab);
+            if (additionalLargeTargetPrefabs != null)
+                foreach (var prefab in additionalLargeTargetPrefabs)
+                    if (prefab != null && !spawnPrefabs.Contains(prefab)) spawnPrefabs.Add(prefab);
         }
 
         public override void OnStartServer()
@@ -150,12 +164,21 @@ namespace ClawCanopy.Prototype
                     if (point != null) SpawnTarget(smallTargetPrefab, point.position);
                 foreach (var point in largeHuntLocations)
                     if (point != null) SpawnTarget(largeTargetPrefab, point.position);
+                SpawnAdditionalHunts();
                 return;
             }
             SpawnTarget(smallTargetPrefab, new Vector3(-12f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(0f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(12f, 1.1f, 35f));
             SpawnTarget(largeTargetPrefab, new Vector3(0f, 1.8f, 55f));
+        }
+
+        private void SpawnAdditionalHunts()
+        {
+            if (additionalLargeTargetPrefabs == null || additionalLargeHuntLocations == null) return;
+            for (int i = 0; i < Mathf.Min(additionalLargeTargetPrefabs.Length, additionalLargeHuntLocations.Length); i++)
+                if (additionalLargeTargetPrefabs[i] != null && additionalLargeHuntLocations[i] != null)
+                    SpawnTarget(additionalLargeTargetPrefabs[i], additionalLargeHuntLocations[i].position);
         }
 
         private void SpawnTarget(GameObject prefab, Vector3 position)
@@ -168,13 +191,20 @@ namespace ClawCanopy.Prototype
         /// <summary>Development host spawns only registered definitions, with bounded count and clear ground placement.</summary>
         public bool DebugSpawnTarget(PrototypePlayer requester, bool large, bool corpse, Vector3 requestedPosition)
         {
+            return DebugSpawnSpecies(requester, large ? 1 : 0, corpse, requestedPosition);
+        }
+
+        /// <summary>Host-only registered species selection: 0 raptor, 1 iguanodon, then the authored additional roster. No client prefab references.</summary>
+        public bool DebugSpawnSpecies(PrototypePlayer requester, int speciesIndex, bool corpse, Vector3 requestedPosition)
+        {
             if (!PrototypePlayer.DevelopmentCheatsEnabled || !NetworkServer.active || requester == null ||
                 requester.connectionToClient != NetworkServer.localConnection ||
                 !float.IsFinite(requestedPosition.x) || !float.IsFinite(requestedPosition.z)) return false;
             _spawnedTargets.RemoveAll(item => item == null);
             if (_spawnedTargets.Count >= 24) return false;
-            var prefab = large ? largeTargetPrefab : smallTargetPrefab;
-            if (prefab == null || Mathf.Abs(requestedPosition.x) > 68 || requestedPosition.z < -35 || requestedPosition.z > 108) return false;
+            GameObject prefab = speciesIndex == 0 ? smallTargetPrefab : speciesIndex == 1 ? largeTargetPrefab :
+                (additionalLargeTargetPrefabs != null && speciesIndex >= 2 && speciesIndex - 2 < additionalLargeTargetPrefabs.Length ? additionalLargeTargetPrefabs[speciesIndex - 2] : null);
+            if (prefab == null || Mathf.Abs(requestedPosition.x) > 145 || requestedPosition.z < -55 || requestedPosition.z > 165) return false;
             if (!Physics.Raycast(new Vector3(requestedPosition.x, 150, requestedPosition.z), Vector3.down,
                 out var ground, 200, ~0, QueryTriggerInteraction.Ignore) || ground.normal.y < 0.7f) return false;
             Vector3 position = ground.point + Vector3.up * 0.1f;

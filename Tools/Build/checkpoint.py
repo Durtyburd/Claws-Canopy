@@ -11,7 +11,13 @@ PROFILES={
  'scale':['refresh','creature-scales','player-visuals','dinosaur-visuals','forest-hunts','scale-previews','supplied-visuals-check','forest-smoke','loaded-smoke','forest-build','model-check'],
  'models':['refresh','player-visuals','dinosaur-visuals','supplied-visuals-check','forest-smoke','loaded-smoke','forest-build','model-check'],
  'quickrefresh':['refresh'], 'validate':['refresh','validate','forest-audit'], 'forest-audit':['refresh','forest-audit'],
- 'package':['forest-build','model-check'], 'model-check':['model-check']}
+ 'package':['forest-build','model-check'], 'model-check':['model-check'],
+ 'supplied-assets':['refresh','player-visuals','supplied-creatures','forest-hunts','remove-camp','forest-border','supplied-roster-check','forest-smoke','loaded-smoke','forest-build','assets-check'],
+ 'assets-package':['forest-build','assets-check'], 'assets-check':['assets-check']}
+# Resume only after the full profile already generated and registered the species prefabs.
+PROFILES['supplied-assets-verify']=PROFILES['supplied-assets'][4:]
+PROFILES['visual-refresh']=['supplied-creatures','forest-hunts','remove-camp','forest-border','supplied-roster-check','forest-smoke','forest-audit','forest-build','assets-check']
+PROFILES['border-polish']=['forest-border','forest-audit','forest-build','assets-check']
 PLAY={'smoke','forest-smoke','loaded-smoke'}
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def status(profile,state,step,start,steps,message=''):
@@ -90,12 +96,12 @@ def unity(command,profile,start,steps):
      return
   time.sleep(.5)
  raise TimeoutError(f'Timed out after {timeout}s waiting for {command}; see {STATUS}')
-def model_check(profile,start,steps):
+def model_check(profile,start,steps,all_assets=False):
  exe=ROOT/'Builds/RecoveryPrototype/ClawCanopyPrototype.exe'; result=ROOT/'Builds/RecoveryPrototype/ModelChecks/result.txt'
  if not exe.is_file():raise FileNotFoundError('Missing packaged model-check executable: '+str(exe))
  stamp=time.time_ns(); log=(VALID/'model-check-process.log').open('w',encoding='utf-8')
  status(profile,'running','model-check',start,steps,'Launching packaged model check.')
- proc=subprocess.Popen([str(exe),'-csdev','-cs-model-check'],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
+ proc=subprocess.Popen([str(exe),'-csdev','-cs-assets-check' if all_assets else '-cs-model-check'],cwd=str(exe.parent),stdout=log,stderr=subprocess.STDOUT)
  try:
   try:code=proc.wait(timeout=60)
   except subprocess.TimeoutExpired as e:
@@ -111,7 +117,12 @@ def model_check(profile,start,steps):
  line=text.splitlines()[0]
  if code!=0 or not line.upper().startswith('PASS'):raise RuntimeError(f'Model check failed (exit {code}): {line}')
  artifacts=[]
- for name,label in [('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]:
+ captures=[('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]
+ if all_assets:
+  captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
+  captures += [('forest-base.png','standalone-forest-base')]
+  captures += [('forest-border-north.png','standalone-forest-border-north'),('forest-border-west.png','standalone-forest-border-west')]
+ for name,label in captures:
   source=result.parent/name
   if source.stat().st_mtime_ns<stamp or source.stat().st_size<64 or source.read_bytes()[:8]!=b'\x89PNG\r\n\x1a\n':
    raise RuntimeError('Missing or invalid fresh model capture: '+str(source))
@@ -125,7 +136,7 @@ def run(profile):
   item={'command':command,'state':'running','started_utc':now()};steps.append(item);status(profile,'running',command,start,steps)
   print(f'[{now()}] {profile}: {command}',flush=True)
   try:
-   if command=='model-check':item['artifacts']=model_check(profile,start,steps)
+   if command in {'model-check','assets-check'}:item['artifacts']=model_check(profile,start,steps,command=='assets-check')
    else:unity(command,profile,start,steps)
    item.update(state='passed',finished_utc=now()); print(f'[{now()}] PASS {command}',flush=True); status(profile,'running',command,start,steps)
   except Exception as e:

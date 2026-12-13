@@ -62,6 +62,10 @@ namespace ClawCanopy.EditorTools
                 else if (command == "supplied-visuals-check") SuppliedVisualValidation.InspectAndCapture();
                 else if (command == "creature-scales") CreatureScaleLibrary.EnsureDefaults();
                 else if (command == "scale-previews") CreatureScalePreview.CaptureAll();
+                else if (command == "remove-camp") SuppliedAssetRosterBuilder.RemoveRejectedCamp();
+                else if (command == "forest-border") SuppliedAssetRosterBuilder.ApplyPerimeter();
+                else if (command == "supplied-creatures") SuppliedAssetRosterBuilder.Build();
+                else if (command == "supplied-roster-check") SuppliedRosterValidation.InspectAndCapture();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.

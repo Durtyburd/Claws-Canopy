@@ -4,11 +4,13 @@ Audit date: 2026-12-12 (local project date). Owner: Creature Technical Art, Rigg
 
 ## Scope and evidence limits
 
+Latest December 13 roster checkpoint: supplied raptor, iguanodon, Parasaurolophus and T. rex mesh derivatives now use animated package rigs, each with 14 articulated child bodies plus cargo anchor. Source-specific sampled-pose validation and the 17:01:35 UTC packaged startup/death probe passed. This is prototype coverage, not final rig quality: iguanodon run feet/claws visibly distort; T. rex posture and general foot contact remain open. Players still do not have ragdolls. See Docs/SuppliedModelIntegration.md and Docs/PROJECT_TRACKER.md. The intake below is historical source inspection.
+
 Latest supplied-model checkpoint: the soldier has in-place locomotion on the prototype player; the supplied raptor mesh is reweighted to the working animated/articulated rig. Original GLBs are unchanged. Host recovery, loaded loop and a real Windows model/ragdoll probe passed December 13 at 15:27 / 15:30 / 15:40 UTC. This is not a repair of the supplied raptor skeleton or completion of player ragdolls. See `Docs/SuppliedModelIntegration.md`.
 
 December 13 prototype update: existing package Velociraptor/Iguanodon targets now have 14 articulated child bodies plus the original cargo anchor. Both-size handoff/settling/joint-gap checks and small secure/delivery smoke passed at 08:16:58 UTC. Truck-relative fallen pose and COM-based bed placement preserve collapse. Large towing, remote bones, snags, visual anatomy and all player/other species acceptance are open. See `Docs/RagdollPrototype.md`.
 
-The user wants ragdoll physics for **all gameplay mobs and player characters**. The two package-rig prototypes above do not establish coverage for supplied replacements, players or the remaining roster. The structural intake below predates these jointed prototypes.
+The user wants ragdoll physics for **all gameplay mobs and player characters**. The original two package-rig prototypes alone did not establish coverage for supplied replacements; use the latest named-asset evidence above. Players and the remaining roster still need explicit acceptance. The structural intake below predates these jointed prototypes.
 
 This intake read the supplied GLB JSON and binary skin-weight/accessor data, hierarchy links, inverse-bind-matrix counts, animation channels/times, and current species-prefab script references. No mesh, skeleton, animation, prefab or source GLB was edited. No visual deformation, animation playback, joint fit, Unity GLB rendering, or physical ragdoll behavior was validated by this audit. **Normalized skin weights and plausible bone counts do not prove a usable rig.**
 

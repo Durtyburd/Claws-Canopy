@@ -8,7 +8,8 @@ These are reusable roles, not permanently running processes. They must be instan
 
 | Role / reusable task name | Owns and delivers | Activate when |
 |---|---|---|
-| Lead & Integrator / `lead_integrator` | Task breakdown, dependencies, shared contracts, architecture decisions, integration, canonical scenes, milestone evidence | Every milestone and cross-system change |
+| Project Coordinator / `project_coordinator` | Maintains the single authoritative [project tracker](Docs/PROJECT_TRACKER.md); sets priorities, owners and dependencies; records acceptance criteria, evidence and blockers; reconciles roadmap claims with actual source, prefab, scene and build state before marking work complete. Absorbs the former Workflow & Documentation Steward tracking responsibilities. | Invoked at milestone boundaries, new work intake, and cross-system changes |
+| Lead & Integrator / `lead_integrator` | Task breakdown, shared contracts, architecture decisions, integration, canonical scenes and technical milestone evidence in coordination with the Project Coordinator | Every milestone and cross-system change |
 | Vehicle & Recovery / `vehicle_recovery` | Truck, seats, hook, winch, cargo transport, recovery controls; isolated physics scenarios | M1 and transport changes |
 | Player & Physical Interaction / `player_physics` | Movement, low clearance, collision reactions and transitions between controller, ragdoll, downed, dead and revived states | Physical player interactions and rescue lifecycle |
 | Hunt & Dinosaur / `hunt_dinosaur` | AI adaptation, target rules, shared death-to-carcass transition, feasible hunt encounters | M2 and species behavior changes |
@@ -22,11 +23,10 @@ These are reusable roles, not permanently running processes. They must be instan
 | QA & Regression / `qa_regression` | Reproduction scenarios, meaningful automated checks, solo/co-op and save regression evidence | Each milestone and bug fix |
 | Performance & Physics Review / `performance_physics` | Combined-scene profiling, physics stability investigation, measured budgets and recommendations | M1/M5; simulation or density changes |
 | Build & Release / `build_release` | Build scenes/configuration, reproducible package, fresh-start smoke checks and release notes | Baseline and release candidates |
-| Workflow & Documentation Steward / `workflow_steward` | Roster, roadmap, decision/task records; repetitive-work audit, automation proposals, role consolidation | Milestone boundaries and recurring chores |
 | Project Organization & Cleanup / `project_cleanup` | Folder and naming conventions, duplicate/clutter audit, safe removal proposals, preserved evidence and Unity GUID/reference integrity | New file batches and milestone cleanup; use a lighter model for bounded inventory work |
 | Independent Reviewer / `independent_reviewer` | Defect-focused review of completed changes, regression risks, missing evidence | Before acceptance/integration |
 
-The roster describes responsibilities rather than full-time staffing. World or UX roles may include direct Unity work where tool access permits; asset acquisition or art production outside available capabilities must be recorded as a dependency, not claimed complete.
+The roster describes reusable responsibilities rather than continuously running processes. The Project Coordinator is invoked at milestone boundaries and work intake; this role does not imply an unattended or permanent background agent or automation. World or UX roles may include direct Unity work where tool access permits; asset acquisition or art production outside available capabilities must be recorded as a dependency, not claimed complete.
 
 ## Creature specialist pipeline
 
@@ -36,7 +36,7 @@ This expanded role replaces the previous Creature Art & Animation role rather th
 
 Prove the raptor first, then apply the pipeline to the iguanodon: correct skeleton/weights; establish idle/walk/run/turn, stalking, attack anticipation/contact, retreat and death-to-physics; agree movement/root-motion policy with Hunt; prepare bone colliders, mass, joint limits and hook anchors with Recovery. Verify collapse, dragging, winching, secured transport, night appearance and performance. Keep body identity/value independent of the visual rig.
 
-Deliver source/export settings, animation mappings, prefab setup, validation evidence and known limitations. Scripted inspection/repair depends on available tools; high-quality anatomy, weighting and animation need visual iteration. Do not claim a rig passes from bone counts alone. The expected incoming models have not yet been inspected.
+Deliver source/export settings, animation mappings, prefab setup, validation evidence and known limitations. Scripted inspection/repair depends on available tools; high-quality anatomy, weighting and animation need visual iteration. Do not claim a rig passes from bone counts alone. Several supplied GLBs are now present and selectively integrated; track each source separately from its scene/prefab, animation, physics and tested status in [PROJECT_TRACKER.md](Docs/PROJECT_TRACKER.md). Imported or previewed art alone does not establish gameplay support.
 
 Confirmed online scope is 1–4 players including solo. Networking participates from the first physics/perception prototype; QA must cover solo as well as multi-client behavior, down/revive/death/spectate and crew wipe settlement.
 
@@ -46,7 +46,7 @@ Nighttime forest direction: World owns drivable clearance and terrain; Lighting 
 
 ## Repetitive work and redundant work
 
-The Workflow Steward owns both interpretations of “redundant.”
+The Project Coordinator owns both interpretations of “redundant” and records outcomes in the project tracker.
 
 For repeated chores: record frequency, time, error cost, and current owner. Standardize a checklist, automate deterministic work with a validator/script, and have the relevant agent run it and interpret failures. Prioritize prefab references, carcass metadata, incompatible despawn/harvest scripts, content tables, scene/build wiring, and regression routes. A dedicated agent should not manually repeat work a reliable validator can do.
 
@@ -87,6 +87,6 @@ Work is complete only when integration/setup is documented, relevant checks have
 3. Hunt & Dinosaur + Economy: implement body lifecycle, delivery contracts, and first hunt; Lead resolves shared boundaries.
 4. UX joins throughout; Networking/Persistence participates early if co-op is selected, then owns authority/save work.
 5. Reviewer evaluates milestone changes. Lead integrates; Build packages; QA exercises the full loop.
-6. Content Steward expands validated templates; Workflow Steward updates decisions, roster, and recurring automation.
+6. Content Steward expands validated templates; Project Coordinator updates priorities, ownership, decisions and recurring-work records in the authoritative tracker.
 
 The current planning session used separate systems, experience, and risk review agents. Their findings are incorporated in the roadmap; those temporary sessions are not persistent project staff.

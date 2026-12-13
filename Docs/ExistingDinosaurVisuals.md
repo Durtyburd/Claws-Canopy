@@ -1,5 +1,13 @@
 # Existing Dinosaur Visuals: Velociraptor and Iguanodon
 
+## Articulated prototype checkpoint — December 13
+
+Both existing package rigs now have 14 child rigidbodies connected with limited ConfigurableJoints to the original cargo/pelvis anchor. Authored mass remains 55 kg small / 300 kg large. Death disables animation and activates host-owned articulation. Small secured loads freeze; unloading relocates every body coherently before restoring contacts. Remote peers use kinematic local-bone poses; active poses send at 10 Hz, frozen/settled poses at 1 Hz. Remote behavior has not yet been tested.
+
+Forest smoke passed at 08:16:58 UTC: both-size handoff, bounded settling and joint separation, plus small secure freeze/delivery and the existing perception/bridge checks. Fallen orientation and physical COM determine bed placement. This is a first articulated implementation, not roster-wide ragdoll acceptance. Large towing, moving-animation death, snags, remote poses and player ragdolls remain open. Loaded-route reruns remain separate from unloaded bridge acceptance.
+
+The older checkpoint below describes the preceding single-body build and is retained as history.
+
 ## Integrated prototype checkpoint — December 13
 
 `ExistingDinosaurVisualBuilder` now fits these existing package models onto the small/large prototype target prefabs. It samples the idle pose and bakes its actual skin vertices for scale/ground placement, rather than trusting animation-wide renderer bounds. Source assets remain unchanged; material derivatives live in `Assets/Art/CreatureVisuals/Materials`.

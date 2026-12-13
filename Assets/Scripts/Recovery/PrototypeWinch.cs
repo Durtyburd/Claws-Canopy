@@ -30,6 +30,7 @@ namespace ClawCanopy.Prototype
         private LineRenderer _cable;
         private Material _cableMaterial;
         private readonly List<PrototypeCarcass> _cargo = new List<PrototypeCarcass>();
+        private readonly Dictionary<PrototypeCarcass, Quaternion> _cargoRotations = new Dictionary<PrototypeCarcass, Quaternion>();
         private readonly RaycastHit[] _hits = new RaycastHit[24];
 
         public PrototypeCarcass Target
@@ -73,7 +74,7 @@ namespace ClawCanopy.Prototype
             PruneCargo();
             if (body.IsDelivered || body.IsAttached || body.IsSecured || body.Body == null) return false;
             if (_truck.Body.linearVelocity.sqrMagnitude > 1f) { _status = "Stop the truck to hook"; return false; }
-            if (Vector3.Distance(actor.position, body.transform.position) > hookReach) { _status = "Move closer to the body"; return false; }
+            if (Vector3.Distance(actor.position, body.Body.worldCenterOfMass) > hookReach) { _status = "Move closer to the body"; return false; }
             if (Vector3.Distance(_truck.WinchPoint.position, body.Body.worldCenterOfMass) > cableRange) { _status = "Body beyond cable range"; return false; }
             if (!HasCargoRoom(body)) { _status = "Cargo full: small loads OR one large"; return false; }
             if (PathBlocked(actor.position + Vector3.up, body.Body.worldCenterOfMass, body, actor)) { _status = "Hook path obstructed"; return false; }
@@ -112,6 +113,7 @@ namespace ClawCanopy.Prototype
             }
             SetTruckCollisions(body, false);
             _cargo.Add(body);
+            _cargoRotations[body] = Quaternion.Inverse(_truck.transform.rotation) * body.Body.rotation;
             _securedCount = _cargo.Count;
             ClearTarget();
             _status = body.IsLarge ? "Large tow secured" : $"Small cargo secured ({_cargo.Count}/{smallCapacity})";
@@ -133,12 +135,18 @@ namespace ClawCanopy.Prototype
             if (_cargo.Count == 0) { _status = "Hook ready"; return; }
             PrototypeCarcass body = _cargo[_cargo.Count - 1];
             _cargo.RemoveAt(_cargo.Count - 1);
+            _cargoRotations.Remove(body);
             body.SetSecured(false);
             body.ReleaseClaim();
             body.Body.isKinematic = false;
             // Small loads must leave the bed before collision is restored, avoiding an overlap impulse.
             if (!body.IsLarge)
-                body.Body.position = _truck.transform.TransformPoint(new Vector3(3.5f, 0.5f, -1f));
+            {
+                Vector3 unloadPosition = _truck.transform.TransformPoint(new Vector3(3.5f, 0.5f, -1f));
+                var rig = body.GetComponent<PrototypeCreatureRagdoll>();
+                if (rig != null) rig.Relocate(unloadPosition, body.Body.rotation);
+                else body.Body.position = unloadPosition;
+            }
             SetTruckCollisions(body, true);
             _securedCount = _cargo.Count;
             _status = "Cargo released";
@@ -150,6 +158,7 @@ namespace ClawCanopy.Prototype
             if (!CanSimulate) return;
             if (_target == body) ClearTarget();
             _cargo.Remove(body);
+            _cargoRotations.Remove(body);
             _securedCount = _cargo.Count;
         }
 
@@ -180,8 +189,11 @@ namespace ClawCanopy.Prototype
                 else
                 {
                     Vector3 slot = new Vector3((i - 1) * 0.65f, 1.1f, -1.25f);
-                    body.Body.MovePosition(_truck.transform.TransformPoint(slot));
-                    body.Body.MoveRotation(_truck.transform.rotation);
+                    Quaternion rotation = _truck.transform.rotation * _cargoRotations[body];
+                    // Preserve the fallen orientation and put torso COM on the bed slot; the
+                    // original feet-origin can now be well outside the visible collapsed body.
+                    body.Body.MovePosition(_truck.transform.TransformPoint(slot) - rotation * body.Body.centerOfMass);
+                    body.Body.MoveRotation(rotation);
                 }
             }
         }
@@ -225,7 +237,11 @@ namespace ClawCanopy.Prototype
         private void PruneCargo()
         {
             for (int i = _cargo.Count - 1; i >= 0; i--)
-                if (_cargo[i] == null || _cargo[i].IsDelivered) _cargo.RemoveAt(i);
+                if (_cargo[i] == null || _cargo[i].IsDelivered)
+                {
+                    _cargoRotations.Remove(_cargo[i]);
+                    _cargo.RemoveAt(i);
+                }
             _securedCount = _cargo.Count;
         }
 

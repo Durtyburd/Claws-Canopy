@@ -1,5 +1,7 @@
 # Logging forest blockout
 
+December 13 08:19 UTC: the full host-driven small-cargo loop passed both bridges, turns, actual secured root/limb following and single delivery. Hunts now start in terrain/clearance-checked off-road markers via `forest-hunts`; the isolated yard keeps its original starts. The overview exposed a deferred-renderer omission, fixed by the ground shader's UniversalForwardOnly pass. Large-body and remote-client routes remain open.
+
 Latest landscape checkpoint: original `New Terrain.asset` is read as a landform reference without modification; road/turnout corridors stay graded. The original grass and cracked-soil textures are blended lightly into project-owned grass/dirt shading. Graded road shoulders, twin tracks and a center grass seam draw on Corn Shucker's approved road captures. High redwood crowns, seven authored fern-concealment groups, distant rock silhouettes and shadowless warm landmark fills are assembled at edit time. Existing route slabs remain physical support; their old renderers are hidden by fitted dirt surfaces. Source terrain and source scenes remain intact.
 
 `truck-visuals` fits the supplied truck onto the existing vehicle and adds two authored wrecks with simplified under-chassis clearance. This preserves current network controls and recovery anchors; individual wheel/winch art is not animated yet. Host recovery and both bridge crossings passed after integration at 06:55:26 UTC. Real input and final loaded-route handling remain separate checks.

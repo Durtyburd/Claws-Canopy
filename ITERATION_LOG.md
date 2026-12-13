@@ -1,5 +1,11 @@
 # Iteration log
 
+## Jointed corpses and loaded route — December 13
+
+- Worked: both-size settling/joint checks and small recovery passed; the loaded loop crossed both bridges, kept every limb with the truck and delivered once.
+- Failed: overview exposed deferred ground omission; stationary yard actors blocked the road; the first route controller hit a rock; feet-origin placement lifted collapsed cargo.
+- Adjustment: use ForwardOnly ground rendering, checked clearing starts, corner braking, physical COM and preserved fallen pose. Keep remote/large towing/player coverage separate from the passed host proof.
+
 ## Animated creature recovery — December 13
 
 - Worked: existing animated rigs retain network/cargo ownership; sampled-pose fit and compound hull build passed, followed by host death/recovery/bridge smoke and a refreshed Windows package.

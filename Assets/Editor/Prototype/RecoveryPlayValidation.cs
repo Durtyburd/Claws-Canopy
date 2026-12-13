@@ -118,7 +118,44 @@ namespace ClawCanopy.EditorTools
             cargo.GetComponent<PrototypeHuntTarget>().TakeDamage(1000);
             if (!cargo.GetComponent<PrototypeHuntTarget>().IsDead) { Finish("Damage did not kill the living target"); yield break; }
             var deathAnimator = cargo.GetComponentInChildren<Animator>();
-            if (deathAnimator != null)
+            var ragdoll = cargo.GetComponent<PrototypeCreatureRagdoll>();
+            if (ragdoll != null)
+            {
+                if (!ragdoll.IsActive || ragdoll.ArticulatedBodyCount < 8 || deathAnimator == null || deathAnimator.enabled)
+                { Finish("Articulated death failed controller/Animator handoff"); yield break; }
+                var articulatedCargo = new System.Collections.Generic.List<PrototypeCarcass> { cargo };
+                foreach (var candidate in UnityEngine.Object.FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None))
+                {
+                    if (!candidate.IsLarge || candidate.GetComponent<PrototypeHuntTarget>() == null ||
+                        candidate.GetComponent<PrototypeHuntTarget>().IsDead) continue;
+                    candidate.GetComponent<PrototypeHuntTarget>().TakeDamage(10000);
+                    articulatedCargo.Add(candidate);
+                    break;
+                }
+                if (articulatedCargo.Count != 2) { Finish("No living large rig for settling coverage"); yield break; }
+                yield return new WaitForSeconds(2.5f);
+                foreach (var checkedCargo in articulatedCargo)
+                {
+                    var checkedRig = checkedCargo.GetComponent<PrototypeCreatureRagdoll>();
+                    var checkedAnimator = checkedCargo.GetComponentInChildren<Animator>();
+                    if (checkedRig == null || !checkedRig.IsActive || checkedRig.ArticulatedBodyCount < 8 || checkedAnimator.enabled)
+                    { Finish("Articulated death handoff failed for " + checkedCargo.name); yield break; }
+                    foreach (var limb in checkedCargo.GetComponentsInChildren<Rigidbody>())
+                    {
+                        Vector3 p = limb.position;
+                        if (limb.isKinematic || !float.IsFinite(p.x) || !float.IsFinite(p.y) || !float.IsFinite(p.z) ||
+                            p.y < -5 || Vector3.Distance(p, checkedCargo.Body.position) > 10 || limb.linearVelocity.magnitude > 20)
+                        { Finish("Articulated corpse did not settle within bounded physical limits: " + checkedCargo.name + "/" + limb.name); yield break; }
+                    }
+                    foreach (var joint in checkedCargo.GetComponentsInChildren<ConfigurableJoint>())
+                    {
+                        float gap = Vector3.Distance(joint.transform.TransformPoint(joint.anchor),
+                            joint.connectedBody.transform.TransformPoint(joint.connectedAnchor));
+                        if (gap > 0.35f) { Finish("Ragdoll joint separated: " + checkedCargo.name + "/" + joint.name + " gap=" + gap); yield break; }
+                    }
+                }
+            }
+            else if (deathAnimator != null)
             {
                 yield return new WaitForSeconds(0.35f);
                 if (!deathAnimator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Velociraptor_Death"))
@@ -129,12 +166,16 @@ namespace ClawCanopy.EditorTools
             // The anatomical hull moves center of mass away from the old capsule's root origin.
             // Stage the actual recovery point behind the truck rather than assuming COM == root.
             Vector3 recoveryPoint = truck.WinchPoint.position - truck.transform.forward * 2.7f;
-            cargo.Body.position += recoveryPoint - cargo.Body.worldCenterOfMass;
+            Vector3 recoveryPosition = cargo.Body.position + recoveryPoint - cargo.Body.worldCenterOfMass;
+            if (ragdoll != null) ragdoll.Relocate(recoveryPosition, cargo.Body.rotation);
+            else cargo.Body.position = recoveryPosition;
             cargo.Body.linearVelocity = Vector3.zero; cargo.Body.angularVelocity = Vector3.zero;
             // Rigidbody teleport is applied by physics before Transform-based interaction distances are read.
             yield return new WaitForFixedUpdate();
             player.GetComponent<CharacterController>().enabled = false;
-            player.transform.position = cargo.transform.position + Vector3.right * 2;
+            // A collapsed rig's original feet-origin can lie below ground. Place the test actor
+            // beside the physical torso, not below the surface beside that obsolete root origin.
+            player.transform.position = cargo.Body.worldCenterOfMass + Vector3.right * 2;
             Physics.SyncTransforms();
             if (!winch.TryAttach(cargo, player.transform))
             {
@@ -145,6 +186,9 @@ namespace ClawCanopy.EditorTools
             if (!winch.TrySecure()) { Finish("Secure rejected close body: " + winch.Status + "; COM distance=" + Vector3.Distance(truck.WinchPoint.position, cargo.Body.worldCenterOfMass)); yield break; }
             yield return new WaitForFixedUpdate();
             if (!cargo.IsSecured || winch.SecuredCount != 1) failure = failure ?? "Cargo secure state mismatch";
+            if (ragdoll != null)
+                foreach (var limb in cargo.GetComponentsInChildren<Rigidbody>())
+                    if (!limb.isKinematic) failure = failure ?? "Secured small ragdoll retained a dynamic limb";
             Directory.CreateDirectory("updates");
             ScreenCapture.CaptureScreenshot(Path.GetFullPath("updates/" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") +
                 (SessionState.GetBool(Key + ".forest", false) ? "_forest-recovery.png" : "_recovery-prototype.png")));
@@ -164,7 +208,7 @@ namespace ClawCanopy.EditorTools
         private static void Finish(string failure)
         {
             bool forest = SessionState.GetBool(Key + ".forest", false);
-            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, living-target kill, hook, secure, delivery, duplicate rejection" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") + (SessionState.GetBool(Key + ".animated", false) ? "; initialized animated targets and death state" : "") : "FAIL: " + failure);
+            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, living-target kill, hook, secure, delivery, duplicate rejection" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") + (SessionState.GetBool(Key + ".animated", false) ? "; initialized animated targets and death handoff (articulated rigs checked for bounded settling, joint separation and secured freeze when present)" : "") : "FAIL: " + failure);
             if (forest) File.Copy("prototype-play-result.txt", "forest-play-result.txt", true);
             File.WriteAllText("prototype-result.txt", "smoke " + (failure == null ? "PASS " : "FAIL ") + DateTime.UtcNow.ToString("O"));
             if (failure != null) Debug.LogError("Recovery smoke: " + failure); else Debug.Log("Recovery host smoke passed");

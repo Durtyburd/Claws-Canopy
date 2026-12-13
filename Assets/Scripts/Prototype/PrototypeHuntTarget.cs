@@ -38,11 +38,20 @@ namespace ClawCanopy.Prototype
             if (!CanMutate || dead || damage <= 0 || !float.IsFinite(damage)) return;
             health = Mathf.Max(0, health - damage); _provoked = true;
             if (health > 0) return;
+            Vector3 deathVelocity = _controller.enabled ? _controller.velocity : Vector3.zero;
             dead = true; _controller.enabled = false;
             GetComponent<PrototypeCorpseHull>()?.Activate();
-            // A simple single-body collapse proves cargo; multi-bone ragdolls are a separate rigging gate.
             _cargo.Body.isKinematic = false;
-            _cargo.Body.AddTorque(transform.right * 100, ForceMode.Impulse);
+            _cargo.Body.linearVelocity = Vector3.ClampMagnitude(deathVelocity, 8);
+            var ragdoll = GetComponent<PrototypeCreatureRagdoll>();
+            if (ragdoll != null)
+            {
+                ragdoll.Activate();
+                // A small roll starts collapse out of an otherwise perfectly balanced idle pose;
+                // articulated limbs and terrain contacts determine the resulting fall.
+                _cargo.Body.AddTorque(transform.forward * 0.7f, ForceMode.VelocityChange);
+            }
+            else _cargo.Body.AddTorque(transform.right * 100, ForceMode.Impulse);
         }
 
         /// <summary>A validated shot gives one source-location snapshot, not permanent wall tracking.</summary>

@@ -3,10 +3,9 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     /// <summary>
-    /// Enables authored, bone-aligned compound collision when a target dies. The existing cargo
-    /// Rigidbody remains the sole authority/transport body; these are not independent ragdoll joints.
-    /// Living locomotion uses the CharacterController, avoiding collisions with its own visual rig.
-    /// Full articulated ragdolls can reuse this collider fit in a subsequent physics integration.
+    /// Enables authored bone-aligned collision when a target dies. Without an articulation component
+    /// this forms one compound cargo body; PrototypeCreatureRagdoll adds the connected child bodies.
+    /// Living locomotion uses the CharacterController while these visual-rig colliders stay disabled.
     /// </summary>
     [RequireComponent(typeof(PrototypeHuntTarget), typeof(Rigidbody))]
     public sealed class PrototypeCorpseHull : MonoBehaviour

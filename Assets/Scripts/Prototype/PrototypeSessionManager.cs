@@ -15,6 +15,9 @@ namespace ClawCanopy.Prototype
         [Header("Prototype hunt prefabs")]
         [SerializeField] private GameObject smallTargetPrefab;
         [SerializeField] private GameObject largeTargetPrefab;
+        [Tooltip("Optional scene-authored hunt locations. Empty arrays retain the isolated yard layout.")]
+        [SerializeField] private Transform[] smallHuntLocations;
+        [SerializeField] private Transform[] largeHuntLocations;
 
         private PrototypeRun _run;
         private PrototypeRun _subscribedRun;
@@ -45,6 +48,13 @@ namespace ClawCanopy.Prototype
             smallTargetPrefab = small;
             largeTargetPrefab = large;
             RegisterTargetDefinitions();
+        }
+
+        /// <summary>Editor scene setup: place hunts in clearings without changing prefab definitions.</summary>
+        public void ConfigureHuntLocations(Transform[] small, Transform[] large)
+        {
+            smallHuntLocations = small;
+            largeHuntLocations = large;
         }
 
         private void RegisterTargetDefinitions()
@@ -133,6 +143,15 @@ namespace ClawCanopy.Prototype
 
         private void SpawnHuntTargets()
         {
+            if (smallHuntLocations != null && smallHuntLocations.Length > 0 &&
+                largeHuntLocations != null && largeHuntLocations.Length > 0)
+            {
+                foreach (var point in smallHuntLocations)
+                    if (point != null) SpawnTarget(smallTargetPrefab, point.position);
+                foreach (var point in largeHuntLocations)
+                    if (point != null) SpawnTarget(largeTargetPrefab, point.position);
+                return;
+            }
             SpawnTarget(smallTargetPrefab, new Vector3(-12f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(0f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(12f, 1.1f, 35f));

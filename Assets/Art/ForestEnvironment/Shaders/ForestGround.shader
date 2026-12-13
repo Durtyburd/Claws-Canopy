@@ -133,7 +133,9 @@ Shader "ClawCanopy/ForestGround"
         Pass
         {
             Name "ForwardLit"
-            Tags { "LightMode"="UniversalForward" }
+            // No GBuffer pass: ForwardOnly also draws these surfaces with the project's deferred
+            // PC renderer. UniversalForward alone silently omitted terrain and roads in that path.
+            Tags { "LightMode"="UniversalForwardOnly" }
             Cull Back
 
             HLSLPROGRAM

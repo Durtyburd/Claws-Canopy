@@ -49,12 +49,14 @@ namespace ClawCanopy.Prototype
             secured = state;
             if (state) { Body.linearVelocity = Vector3.zero; Body.angularVelocity = Vector3.zero; }
             Body.isKinematic = state;
+            GetComponent<PrototypeCreatureRagdoll>()?.RefreshTransportState();
         }
 
         public void ReleaseClaim()
         {
             if (!CanMutate || delivered) return;
             secured = false; attached = false; ownerId = 0; Body.isKinematic = false;
+            GetComponent<PrototypeCreatureRagdoll>()?.RefreshTransportState();
         }
 
         /// <summary>Delivery only commits after the ledger accepts this body's unique receipt.</summary>

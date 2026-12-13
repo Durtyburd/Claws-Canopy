@@ -46,6 +46,7 @@ namespace ClawCanopy.EditorTools
                 else if (command == "validate") Validate();
                 else if (command == "smoke") RecoveryPlayValidation.Run();
                 else if (command == "forest-smoke") RecoveryPlayValidation.RunForest();
+                else if (command == "loaded-smoke") LoadedRecoveryValidation.Run();
                 else if (command == "tune") TuneYard();
                 else if (command == "network") RecoveryNetworkValidation.Run();
                 else if (command == "forest") LoggingForestBlockoutBuilder.Create();
@@ -53,13 +54,15 @@ namespace ClawCanopy.EditorTools
                 else if (command == "models") SuppliedModelIntake.Inspect();
                 else if (command == "model-previews") ImportedModelPreview.CaptureAll();
                 else if (command == "forest-audit") ForestSceneAudit.Inspect();
+                else if (command == "forest-overview") ForestOverviewCapture.Capture();
+                else if (command == "forest-hunts") ForestHuntPlacement.Apply();
                 else if (command == "truck-visuals") ImportedTruckVisuals.Apply();
                 else if (command == "terrain-reference") OriginalTerrainInspection.Inspect();
                 else if (command == "dinosaur-visuals") ExistingDinosaurVisualBuilder.Build();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.
-                File.WriteAllText("prototype-result.txt", command + (command == "smoke" || command == "forest-smoke" || command == "network" ? " RUNNING " : " PASS ") + DateTime.UtcNow.ToString("O"));
+                File.WriteAllText("prototype-result.txt", command + (command == "smoke" || command == "forest-smoke" || command == "loaded-smoke" || command == "network" ? " RUNNING " : " PASS ") + DateTime.UtcNow.ToString("O"));
             }
             catch (Exception error)
             {

@@ -31,7 +31,7 @@ Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking 
 
 ## Script inventory
 
-Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentation only; `PrototypeCorpseHull` enables bone-aligned compound collision under the existing cargo Rigidbody at death. `ExistingDinosaurVisualBuilder` fits existing package rigs from sampled skin vertices and rejects nonuniform bone scales. These do not implement articulated ragdolls. Setup/evidence: `Docs/ExistingDinosaurVisuals.md`.
+Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentation; `PrototypeCorpseHull` enables the authored colliders. `PrototypeCreatureRagdoll` owns host articulation, remote bone presentation and cargo freeze/relocation. `ExistingDinosaurVisualBuilder` fits package rigs from sampled skin vertices and rejects nonuniform bone scales. First jointed implementation and evidence limits: `Docs/RagdollPrototype.md`. `ForestHuntPlacement` authors checked clearing starts; `ForestOverviewCapture` renders a temporary inspection view. Player rescue remains a separate lifecycle.
 
 | Script | Responsibility |
 |---|---|

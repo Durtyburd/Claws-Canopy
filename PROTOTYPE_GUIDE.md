@@ -39,7 +39,7 @@ The green grass test volume reduces visibility. Solid rock/tree/low-roof geometr
 
 - Server-owned player movement, truck physics, cargo claims, damage, night timer and ledger; clients send bounded input requests.
 - Remote truck/cargo physics are kinematic and consume server transform snapshots.
-- Simple provoked targets exercise obstruction-aware sight, contact damage and knockback. Death releases one Rigidbody cargo proxy; this is not a multi-bone ragdoll.
+- Simple provoked targets exercise obstruction-aware sight, contact damage and knockback. Existing package raptor/iguanodon targets now have a first host-owned jointed corpse setup; remote poses, large towing and player ragdolls still need verification. See `Docs/RagdollPrototype.md`.
 - Quota is checked after three nights with configurable values. A missed quota fails the run; N at base restarts it.
 - Expiry/wipe discards every unpaid body, including one parked at base outside the delivery bay. Delivered receipts remain credited. This is the prototype's explicit unpaid-haul rule.
 - Crew and truck reset after settlement to keep the test loop recoverable. Production rescue, exposed-seat extraction, teammate body retrieval, self-revive and spectating remain pending and must replace these temporary reset rules.

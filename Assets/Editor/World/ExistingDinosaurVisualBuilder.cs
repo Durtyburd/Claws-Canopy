@@ -7,9 +7,9 @@ using UnityEngine;
 namespace ClawCanopy.EditorTools
 {
     /// <summary>
-    /// Adds packaged animated dinosaur models as cosmetic children on the saved prototype target prefabs.
-    /// It preserves each target root and its gameplay/network components, replacing only the visible proxy
-    /// renderers and this builder's own DinosaurVisual child. Run via Tools/Claw & Canopy/Build Dinosaur Visuals.
+    /// Fits existing animated dinosaur rigs and simplified articulated corpse physics onto saved targets.
+    /// Preserves each cargo/network root, replaces its owned DinosaurVisual child, disables old proxy
+    /// collision and authors live movement bounds. Source package assets remain unchanged.
     /// </summary>
     public static class ExistingDinosaurVisualBuilder
     {
@@ -100,7 +100,7 @@ namespace ClawCanopy.EditorTools
                 controller.height = Mathf.Max(0.8f, bounds.size.y);
                 controller.radius = Mathf.Clamp(bounds.size.x * 0.3f, 0.25f, 0.75f);
                 controller.center = Vector3.up * (controller.height * 0.5f);
-                BuildCorpseHull(root, model, bounds.size.y);
+                BuildCorpseHull(root, model, bounds.size.y, animator);
                 foreach (var renderer in renderers)
                 {
                     var materials = renderer.sharedMaterials;
@@ -144,7 +144,7 @@ namespace ClawCanopy.EditorTools
             return bounds;
         }
 
-        private static void BuildCorpseHull(GameObject root, GameObject model, float height)
+        private static void BuildCorpseHull(GameObject root, GameObject model, float height, Animator animator)
         {
             var colliders = new System.Collections.Generic.List<Collider>();
             string[] names = { "Root_M", "Spine1_M", "Spine2_M", "Neck1_M", "Neck2_M", "Head_M",
@@ -182,6 +182,55 @@ namespace ClawCanopy.EditorTools
             var hull = root.GetComponent<PrototypeCorpseHull>();
             if (hull == null) hull = root.AddComponent<PrototypeCorpseHull>();
             hull.Configure(colliders.ToArray());
+            BuildArticulation(root, colliders, animator);
+        }
+
+        private static void BuildArticulation(GameObject root, System.Collections.Generic.List<Collider> colliders, Animator animator)
+        {
+            var anchorBody = root.GetComponent<Rigidbody>();
+            var bodies = new System.Collections.Generic.List<Rigidbody>();
+            // Configure is idempotent: the source total mass is a species constant, never an already
+            // redistributed root mass from a previous build. Root_M remains part of the cargo anchor.
+            float totalMass = root.GetComponent<PrototypeCarcass>().IsLarge ? 300 : 55;
+            anchorBody.mass = totalMass * 0.4f;
+            anchorBody.solverIterations = 12;
+            anchorBody.solverVelocityIterations = 6;
+            foreach (var collider in colliders)
+            {
+                if (collider.name == "Root_M") continue;
+                var body = collider.gameObject.AddComponent<Rigidbody>();
+                body.mass = totalMass * 0.6f / (colliders.Count - 1);
+                body.isKinematic = true;
+                body.linearDamping = 0.15f; body.angularDamping = 0.8f;
+                body.maxAngularVelocity = 12;
+                body.solverIterations = 12; body.solverVelocityIterations = 6;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                bodies.Add(body);
+            }
+            foreach (var body in bodies)
+            {
+                Rigidbody parentBody = null;
+                for (var parent = body.transform.parent; parent != null && parentBody == null; parent = parent.parent)
+                    parentBody = parent.GetComponent<Rigidbody>();
+                if (parentBody == null) throw new InvalidOperationException("No physics parent for " + body.name);
+                var joint = body.gameObject.AddComponent<ConfigurableJoint>();
+                joint.connectedBody = parentBody;
+                joint.autoConfigureConnectedAnchor = false;
+                joint.anchor = Vector3.zero;
+                joint.connectedAnchor = parentBody.transform.InverseTransformPoint(body.position);
+                joint.xMotion = joint.yMotion = joint.zMotion = ConfigurableJointMotion.Locked;
+                joint.angularXMotion = joint.angularYMotion = joint.angularZMotion = ConfigurableJointMotion.Limited;
+                joint.lowAngularXLimit = new SoftJointLimit { limit = -30 };
+                joint.highAngularXLimit = new SoftJointLimit { limit = 30 };
+                joint.angularYLimit = new SoftJointLimit { limit = 35 };
+                joint.angularZLimit = new SoftJointLimit { limit = 35 };
+                joint.projectionMode = JointProjectionMode.PositionAndRotation;
+                joint.projectionDistance = 0.08f; joint.projectionAngle = 12;
+                joint.enableCollision = false;
+            }
+            var rig = root.GetComponent<PrototypeCreatureRagdoll>();
+            if (rig == null) rig = root.AddComponent<PrototypeCreatureRagdoll>();
+            rig.Configure(bodies.ToArray(), animator);
         }
 
         private static Material OwnedMaterial(Material source)

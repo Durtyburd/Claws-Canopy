@@ -1,5 +1,11 @@
 # Screenshot updates
 
+- `2026-12-13_03-16-57_forest-recovery.png`: inspected actual host capture showing a collapsed articulated raptor secured on the supplied truck. Fallen orientation and COM-based bed placement replace upright-root placement. Both-size settling/joint-gap and small secure/delivery checks passed; loaded-loop/remote/large-towing acceptance remains separate.
+
+- `2026-12-13_03-00-41_forest-layout-overview.png`: inspected current Unity forest scene overview, with temporary bright inspection lighting and fog disabled to show layout. This is not nighttime gameplay lighting. Roads, terrain, river and bridges are visible. Saved source lighting was restored.
+- `2026-12-13_02-59-08_forest-layout-overview.png`: failed overview exposed missing custom ground in the deferred renderer. Fixed the shader forward pass to UniversalForwardOnly; retained as defect evidence.
+- `2026-12-13_03-03-50_forest-recovery.png`: inspected actual host recovery view after the first articulated raptor check. Settling/joint-gap/secure/delivery assertions passed; this angle does not prove all-body deformation or large/remote ragdoll behavior.
+
 - `2026-12-13_02-48-09_forest-recovery.png`: inspected actual host recovery capture after sampled-pose creature fitting and compound corpse collision. View is dominated by the truck and road; it does not establish all-body fit or articulated ragdolls. Host kill/death-state, hook/secure/delivery and bridge checks passed.
 - `2026-12-13_02-30-58_forest-recovery.png`: earlier animated-creature trial exposed floating/collapse fit issues, prompting sampled skin bounds and replacement of old capsule collision. Retained as iteration evidence.
 

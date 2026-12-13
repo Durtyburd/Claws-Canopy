@@ -28,10 +28,12 @@ namespace ClawCanopy.Prototype
         private bool _hasWalking, _hasRunning, _hasIdling, _hasAttacking, _hasDead;
         private bool _isVelociraptor;
         private string _deathState;
+        private PrototypeCreatureRagdoll _ragdoll;
 
         private void Awake()
         {
             CacheReferences();
+            _ragdoll = GetComponent<PrototypeCreatureRagdoll>();
             if (_animator != null) _animator.applyRootMotion = false;
             _lastPosition = transform.position;
             CacheParameters();
@@ -59,6 +61,7 @@ namespace ClawCanopy.Prototype
 
             if (_target.IsDead)
             {
+                if (_ragdoll != null) { _ragdoll.Activate(); return; }
                 if (!_deathPlayed) PlayDeath();
                 else if (_animator.enabled && !_animator.IsInTransition(0) &&
                     _animator.GetCurrentAnimatorStateInfo(0).normalizedTime >= 1)

@@ -1,5 +1,51 @@
 # Controls handoff to Lead and HUD
 
+## Native label rerun — December 13, 23:40 UTC
+
+**PASS at 1920×1080.** Reviewed the four `20261213-234005-147-` PNGs at native scale in `Builds/WildlifePreview/ControlsChecks/` against the matching `result.txt`. Both pairs reported camera differences of 0.0000 m and 0.000°. The fixture observed the FaceConsole pose before framing the pod and confirmed the original bindings and stored preference were unchanged.
+
+| Frame | Visual evidence |
+| --- | --- |
+| `shop-long.png` | Right Shift for deploy, Right Ctrl for health and Num Enter for recharge matched the HUD. All three signs, the $40 price and both prompt lines were readable. |
+| `shop-reset.png` | N, B and J appeared on the corresponding signs and HUD. No stale keys or overlapping prompts. |
+| `pod-long.png` | The reactivated sign showed HOLD Application and the full word LAUNCH, including the final H. RETURN TO ORBIT cleared the timer. The lower prompt showed Application and Scroll Lock without clipping. |
+| `pod-reset.png` | The sign and HUD returned to E for launch. The HUD showed Space for standing. Both lines on the sign remained fully visible from the same angle. |
+
+This closes the 23:37 framing issue for these capture poses. The check simulated reset in memory. Physical key presses, persistence after restart and other resolutions remain separate checks.
+
+## Native label review — December 13, 23:37 UTC
+
+Reviewed all four 1920×1080 PNGs at native scale in `Builds/WildlifePreview/ControlsChecks/`. The filenames below share the prefix `20261213-233735-986-`. The matching `result.txt` reported PASS and confirmed restoration of the original bindings and stored preference.
+
+| Frame | Visible evidence |
+| --- | --- |
+| `shop-long.png` | Right Shift deploy, Right Ctrl health and Num Enter recharge matched across signs and HUD. All labels fit. The price and bottom prompts were clear. |
+| `shop-reset.png` | N, B and J returned on the corresponding signs and prompts. No stale labels or overlap. |
+| `pod-long.png` | After the hidden pod came back into view, the sign and HUD both showed Application for launch. Scroll Lock to stand was fully readable in the HUD. The right screen edge cut across the final H of LAUNCH. The hunt timer covered part of ORBIT in the heading. |
+| `pod-reset.png` | E returned on the sign and HUD. Space returned for standing. The whole heading and launch instruction were visible and clear of the timer. |
+
+**Resolved in the 23:40 rerun.** The original pair used different viewing angles. The earlier frustum intersection check allowed a partially visible sign. The rerun checked all text corners and matched the camera poses.
+
+## Keyboard-only regression procedure
+
+Run `python -B Tools/Controls/test_controls.py` from the Unity project root after package resolution. All eight groups should pass. The device test supplies a null mouse, checks forward movement and interaction, removes the keyboard, then reconnects it. This exercises the input methods offline. The native sign capture below does not simulate physical keys.
+
+### Windows player check
+
+Use a separate solo session in a development player. Record the build UTC from `BUILD_INFO.txt`, resolution, keyboard layout and current bindings. Use the mapped equivalents for the defaults below. Keep existing settings. Launch normally without developer or capture flags, with a fresh log path such as `ClawCanopyPrototype.exe -logFile keyboard-only.log`.
+
+1. Start with the keyboard connected and no mouse or trackpad exposed to the game. Select **Host Game** with the arrow keys and Enter. Check the log for `Prototype local input:` with a named keyboard and `mouse=missing`. A connected but idle mouse exercises a different path. If Windows still reports a pointer, record that limitation.
+2. On the ship, tap F twice about one second apart. The light indicator should switch off and return to its starting state. Hold W for one second, release, then press S to return. Repeat with A and D. Check that motion stops on release and the view stays level. Hold C and release in open space to check eye height. Hold Left Shift with W briefly and check stamina.
+3. Open Esc and use the arrow keys to highlight Settings. Press Enter, tap F and the movement keys, then press Esc to return to the main field menu and Esc again to resume. The player should stay put, the light mode should be unchanged and the closing key should not reopen the menu. Resume movement to verify input returned.
+4. Press N once in the shop. Confirm a single active hunt and walk forward out of the hatch. Repeat F and movement after deployment. If a mouse is available, reconnect it and check that looking resumes. Close the solo session with Alt+F4.
+5. Repeat in a fresh session with the mouse attached at startup. Remove it after spawning and repeat steps 2–3. Record this separately as a hot-unplug check. The startup log alone cannot prove removal mid-session.
+
+Report each step as pass, fail or unverified with the log path, device state, observed HUD change and any exceptions. Mouse aiming, clicking a binding row and cycling spectators are separate checks. This procedure does not establish keyboard-only completion of a hunt.
+
+### Local label capture
+
+Lead runs `ClawCanopyPrototype.exe -csdev -cs-controls-check -screen-fullscreen 0 -screen-width 1280 -screen-height 720` alone in a Windows development player. Leave input idle. Use the four PNG names in the same completed `ControlsChecks/result.txt` beside the executable. Compare shop deploy, health and recharge signs with the HUD, then pod launch and stand prompts. Check clipped labels, overlap, stale keys after reset, and the preference restoration result. Reset here is an in-memory simulation.
+
 ## Current controls review — December 13
 
 Seth deferred the wheel. No binding or policy changes. These are the 16 rebindable keyboard defaults plus fixed inputs, verified in source only. Local settings may differ.
@@ -13,7 +59,7 @@ Seth deferred the wheel. No binding or policy changes. These are the 16 rebindab
 | Fixed shortcuts | Esc opens or backs out of menus. W/S or arrows navigate the main field menu, Enter or numpad Enter selects. Mouse controls are fixed. In the editor or with -csdev, F5 opens developer tools. Host flight uses double Space on foot, Space up, left Ctrl down and the sprint binding for speed. |
 | Spectator | Left/right click cycles forward/back during an active night, including without a keyboard. SpectatorInput checks cursor lock, menus, mouse and session state. Gameplay still requires a keyboard. |
 
-**Conflicts.** Duplicate gameplay keys swap. Escape and F5 are reserved. Fixed developer Space and left Ctrl may overlap remaps. The orbital sign still reads N even after remapping. G can both stop a drag and affect a nearby winch on one press. Ordinary CmdAction requests share a 0.12 s cooldown, so rapid presses can be ignored. Seated stand bypasses that cooldown.
+**Conflicts.** Duplicate gameplay keys swap. Escape and F5 are reserved. Fixed developer Space and left Ctrl may overlap remaps. G can both stop a drag and affect a nearby winch on one press. Ordinary CmdAction requests share a 0.12 s cooldown, so rapid presses can be ignored. Seated stand bypasses that cooldown.
 
 Checked FieldKeys, FieldMenu, PrototypePlayer and its partials, PrototypeWinch, PrototypeSessionManager and OrbitalArt. The mouse-only test reproduced the missing click before the fix. All six offline groups passed afterward with `python -B Tools/Controls/test_controls.py`. Live Unity input remains unverified.
 
@@ -63,7 +109,7 @@ HUD owns prompt edits. Check the orbital deploy sign and delivery unload warning
 
 ## December 13 verification
 
-FieldKeys.cs and its meta, FieldMenu.cs and PrototypePlayer.Update are ready for Lead review. CODE_GUIDE.md and PROTOTYPE_GUIDE.md describe ownership and use. The HUD partial now consumes local labels. OrbitalArt.cs still has a static N deploy sign. Lead or HUD should remove the key from that sign.
+FieldKeys.cs and its meta, FieldMenu.cs and PrototypePlayer.Update are ready for Lead review. CODE_GUIDE.md and PROTOTYPE_GUIDE.md describe ownership and use. The HUD partial and OrbitalArt.cs now consume local labels.
 
 Roslyn diagnostics on 86 runtime sources using the Unity editor response file returned zero errors. A temporary isolated C# harness with in-memory preferences exercised 272 assignments with save/load, reserved keys, reset and malformed values. Source checks covered all action references, stand retry and the seated flight guard. No Unity build or live input test here.
 

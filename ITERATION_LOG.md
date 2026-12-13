@@ -144,3 +144,11 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 - Worked. Two resolutions showed a clear road after shifting the driver camera in truck space. Six packaged multiplayer cases passed.
 - Failed. Solo hatch walks missed a doubled remote pose in the previous package.
 - Change. Preserve compression history across crew transfers and run paired exits before release.
+
+## December 13 - Controls and reconnect
+
+- Passed host loss and fresh-host reconnect. Delayed pose sampling confirmed the same seat coordinates on both peers.
+- The local keyboard lacked five long numpad names. Sampling real distinct key labels worked.
+- A matching HUD string can still clip at the edge of the screen. Compare the full sign at identical camera poses.
+
+2026-12-13 | A passing key label check still cropped LAUNCH. Wait for the seat camera, match both poses and check projected corners. All four replacement frames passed visual review.

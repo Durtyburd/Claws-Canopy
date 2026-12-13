@@ -32,6 +32,12 @@ namespace ClawCanopy.Prototype
         internal sealed class Lobby
         {
             private static readonly string[] Choices={"HOST GAME","JOIN LAN GAME","QUIT GAME"};
+            private static readonly string[] ChoiceHints =
+            {
+                "Host to play solo or invite crew over LAN.",
+                "Enter a host address to join a LAN game.",
+                "Quit the game and return to the desktop."
+            };
             private static Texture2D _forest;
             private int _row;
             private bool _joining, _focusAddress;
@@ -129,7 +135,7 @@ namespace ClawCanopy.Prototype
                     else Application.Quit();
                     return;
                 }
-                Label(new Rect(72,527,520,33),"Host to play solo or invite crew over LAN.",Muted,17,false,_body);
+                Label(new Rect(72,527,520,33),ChoiceHints[_row],Muted,17,false,_body);
             }
 
             // Bake the moon and three pine ridges once. Keep gameplay random streams untouched.

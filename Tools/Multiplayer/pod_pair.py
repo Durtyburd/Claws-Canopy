@@ -16,6 +16,7 @@ CASES = {
     "late": ("active_night", "spectate", "settlement", "next_deploy"),
     "countdown": ("countdown", "spectate", "settlement", "next_deploy"),
     "switch": ("roster", "removed", "settlement", "next_deploy"),
+    "host-loss": ("observer_view", "authority_clear", "spectator_clear", "lobby", "reconnected"),
 }
 
 
@@ -24,6 +25,8 @@ def verify(folder, case, role):
     if not isinstance(report, dict) or not isinstance(report.get("checks"), dict):
         raise ValueError(f"Malformed report for {case} {role}")
     required = list(CASES[case])
+    if case == "host-loss" and role == "fresh":
+        required = ["fresh_ship", "reconnected"]
     if case == "switch":
         if role in ("alpha", "beta"):
             required = ["roster", "disconnect"]
@@ -45,6 +48,35 @@ def verify(folder, case, role):
             raise ValueError(f"{role} missing or failed {check}")
 
 
+def wait_marker(folder, marker, players, seconds=45):
+    deadline = time.monotonic() + seconds
+    while True:
+        for role, child in players.items():
+            code = child.poll()
+            if code is not None:
+                raise RuntimeError(f"{role} exited with {code} before {marker}")
+        if (folder / marker).is_file():
+            return
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Missing {marker}")
+        time.sleep(.2)
+
+
+def lose_host(folder, players):
+    # Never resolve a PID, process name or port to a target. Only use the Popen
+    # handle created for this run, after both roles have confirmed the session.
+    wait_marker(folder, "host-armed", players)
+    wait_marker(folder, "client-armed", players)
+    host = players["host"]
+    host.terminate()
+    code = host.wait(timeout=10)
+    if code == 0:
+        raise RuntimeError("Original host exited cleanly during loss test")
+    del players["host"]
+    (folder / "host-ended").write_text(f"launcher termination, exit {code}", encoding="utf-8")
+    wait_marker(folder, "client-offline", players, 60)
+
+
 def run(build, case, folder=None):
     exe = build / "ClawCanopyPrototype.exe"
     assembly = build / "ClawCanopyPrototype_Data/Managed/Assembly-CSharp.dll"
@@ -52,6 +84,8 @@ def run(build, case, folder=None):
         raise RuntimeError("Missing -cs-pod-check hook. No players launched.")
     if case == "switch" and "-cs-pod-beta".encode("utf-16le") not in assembly.read_bytes():
         raise RuntimeError("Missing switch fixture. No players launched.")
+    if case == "host-loss" and "-cs-pod-fresh".encode("utf-16le") not in assembly.read_bytes():
+        raise RuntimeError("Missing host-loss fixture. No players launched.")
     if folder is None:
         folder = Path(tempfile.mkdtemp(prefix=f"pod-{case}-")).resolve()
     print("Evidence", folder, flush=True)
@@ -63,22 +97,22 @@ def run(build, case, folder=None):
         if case == "switch":
             roles.extend([("alpha", "-cs-pod-alpha"), ("beta", "-cs-pod-beta")])
         roles.append(("client", "-cs-observe"))
+        if case == "host-loss":
+            roles.append(("fresh", "-cs-pod-fresh"))
         for role, flag in roles:
+            if role == "fresh":
+                lose_host(folder, players)
             players[role] = subprocess.Popen([
                 str(exe), "-csdev", "-cs-pod-check", flag, "-cs-pod-case", case,
-                "-cs-pod-dir", str(folder), "-screen-fullscreen", "0",
-                "-screen-width", "960", "-screen-height", "540",
+                # Inherit the user's display mode rather than persisting test dimensions.
+                "-cs-pod-dir", str(folder),
                 "-logFile", str(folder / f"{role}.log")
             ], cwd=build)
-            if role != "client":
+            if role not in ("client", "fresh"):
                 marker = "outside.txt" if role == "host" and case == "countdown" else "ready.txt"
                 if case == "switch":
                     marker = {"host": "alpha.txt", "alpha": "beta.txt", "beta": "ready.txt"}[role]
-                deadline = time.monotonic() + 45
-                while not (folder / marker).is_file():
-                    if any(p.poll() is not None for p in players.values()) or time.monotonic() >= deadline:
-                        raise RuntimeError(f"Missing {marker} after starting {role}")
-                    time.sleep(.2)
+                wait_marker(folder, marker, players)
         deadline = time.monotonic() + 140
         pending = set(players)
         while pending:
@@ -112,7 +146,7 @@ def main(argv=None):
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("case", nargs="?", choices=CASES)
     selection.add_argument("--suite", action="store_true",
-                           help="Run all six cases sequentially and collect failures.")
+                           help="Run all cases sequentially, including abrupt loss of a test host.")
     parser.add_argument("--build", type=Path, default=BUILD)
     parser.add_argument("--summary", type=Path, help="Write per-case CI results to this JSON file.")
     args = parser.parse_args(argv)

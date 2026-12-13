@@ -38,11 +38,12 @@ namespace ClawCanopy.Prototype
                 return index >= 0 && index + 1 < args.Length ? args[index + 1] : "";
             }
             string path = Value("-cs-pod-dir"), test = Value("-cs-pod-case");
-            var roles = new[] { "-cs-paired", "-cs-observe", "-cs-outside", "-cs-pod-alpha", "-cs-pod-beta" }
+            var roles = new[] { "-cs-paired", "-cs-observe", "-cs-outside", "-cs-pod-alpha", "-cs-pod-beta", "-cs-pod-fresh" }
                 .Where(args.Contains).ToArray();
             if (roles.Length != 1 || !Directory.Exists(path) || !Path.IsPathRooted(path) ||
-                !new[] { "late", "countdown", "exit", "occupied", "disconnect", "switch" }.Contains(test) ||
-                (roles[0].StartsWith("-cs-pod-") && test != "switch") ||
+                !new[] { "late", "countdown", "exit", "occupied", "disconnect", "switch", "host-loss" }.Contains(test) ||
+                (roles[0] == "-cs-pod-fresh" && test != "host-loss") ||
+                ((roles[0] == "-cs-pod-alpha" || roles[0] == "-cs-pod-beta") && test != "switch") ||
                 (roles[0] == "-cs-outside" && test != "countdown"))
             {
                 Debug.LogError("Invalid pod fixture arguments");
@@ -56,14 +57,9 @@ namespace ClawCanopy.Prototype
             check.role = roles[0] switch
             {
                 "-cs-paired" => "host", "-cs-observe" => "client",
-                "-cs-pod-alpha" => "alpha", "-cs-pod-beta" => "beta", _ => "outside"
+                "-cs-pod-alpha" => "alpha", "-cs-pod-beta" => "beta",
+                "-cs-pod-fresh" => "fresh", _ => "outside"
             };
-            if (test == "exit" || test == "occupied" || test == "disconnect")
-            {
-                NetworkDiagnostics.InMessageEvent += check.Incoming;
-                NetworkDiagnostics.OutMessageEvent += check.Outgoing;
-                check.StartCoroutine(check.ObservePoses());
-            }
             check.StartCoroutine(check.Guard());
         }
 
@@ -76,6 +72,7 @@ namespace ClawCanopy.Prototype
             public int frame, messages;
             public float since;
             public bool stable;
+            public bool fromRpc;
         }
 
         private readonly Dictionary<uint, PoseWatch> watches = new Dictionary<uint, PoseWatch>();
@@ -99,6 +96,15 @@ namespace ClawCanopy.Prototype
         private void Outgoing(NetworkDiagnostics.MessageInfo info) => TraceMessage(info, true);
         private void Incoming(NetworkDiagnostics.MessageInfo info) => TraceMessage(info, false);
 
+        private void Watch(PrototypePlayer player, NetworkTransformReliable sync, bool fromRpc)
+        {
+            watches[player.netId] = new PoseWatch
+            {
+                sync = sync, frame = Time.frameCount, position = player.transform.position,
+                since = Time.realtimeSinceStartup, fromRpc = fromRpc
+            };
+        }
+
         // Mirror raises receive diagnostics before dispatch and send diagnostics
         // after serialization. Local host RPC dispatch can follow server broadcast.
         private void TraceMessage(NetworkDiagnostics.MessageInfo info, bool outgoing)
@@ -106,11 +112,14 @@ namespace ClawCanopy.Prototype
             if (info.message is RpcMessage rpc &&
                 NetworkClient.spawned.TryGetValue(rpc.netId, out var identity) && identity &&
                 identity.TryGetComponent<NetworkTransformReliable>(out var sync) &&
-                sync.ComponentIndex == rpc.componentIndex && identity.TryGetComponent<PrototypePlayer>(out var player))
+                identity.TryGetComponent<PrototypePlayer>(out var player) &&
+                (sync.ComponentIndex == rpc.componentIndex ||
+                 (player.ComponentIndex == rpc.componentIndex &&
+                  Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(rpc.functionHash)?.Method.Name ==
+                      "InvokeUserCode_RpcSnapCrewPose__Vector3")))
             {
                 Pose(player, (outgoing ? "rpc-send " : "rpc-before-dispatch ") + rpc.functionHash);
-                watches[rpc.netId] = new PoseWatch { sync = sync, frame = Time.frameCount,
-                    position = player.transform.position, since = Time.realtimeSinceStartup };
+                Watch(player, sync, true);
             }
             else if (info.message is EntityStateMessage state && watches.TryGetValue(state.netId, out var watch) &&
                 watch.sync && watch.messages < 5)
@@ -126,15 +135,23 @@ namespace ClawCanopy.Prototype
             while (true)
             {
                 yield return end;
-                foreach (var watch in watches.Values)
+                // Sample the live roster even if an RPC preceded observer registration
+                // or no transform event fired. Ignore removed identities immediately.
+                foreach (var player in Crew())
                 {
-                    if (!watch.sync) continue;
-                    var player = watch.sync.GetComponent<PrototypePlayer>();
-                    if (!player) continue;
+                    if (!watches.TryGetValue(player.netId, out var watch) || !watch.sync ||
+                        watch.sync.gameObject != player.gameObject)
+                    {
+                        if (!player.TryGetComponent<NetworkTransformReliable>(out var sync)) continue;
+                        Watch(player, sync, false);
+                        Pose(player, "roster-start");
+                        continue;
+                    }
                     int age = Time.frameCount - watch.frame;
                     Vector3 position = player.transform.position;
                     bool moved = (position - watch.position).sqrMagnitude > .0001f;
-                    if (age <= 2 || (moved && watch.stable)) Pose(player, "post-dispatch+" + age);
+                    if (watch.fromRpc && age <= 2) Pose(player, "post-dispatch+" + age);
+                    else if (moved && watch.stable) Pose(player, "moved-after-stable");
                     if (moved)
                     {
                         watch.position = position;
@@ -234,10 +251,20 @@ namespace ClawCanopy.Prototype
 
         private IEnumerator Run()
         {
+            if (scenario == "exit" || scenario == "occupied" || scenario == "disconnect")
+            {
+                // Mirror clears diagnostic delegates during AfterSceneLoad. Resume
+                // after that phase, before starting either side of the connection.
+                yield return null;
+                NetworkDiagnostics.InMessageEvent += Incoming;
+                NetworkDiagnostics.OutMessageEvent += Outgoing;
+                StartCoroutine(ObservePoses());
+                Debug.Log($"Pod {role} pose diagnostics subscribed before network start");
+            }
             manager = FindAnyObjectByType<PrototypeSessionManager>();
             Require(manager && manager.transport is PortTransport, "Missing session or port transport");
             ((PortTransport)manager.transport).Port = 17985;
-            if (Hosting) manager.StartHost();
+            if (Hosting || role == "fresh") manager.StartHost();
             else { manager.networkAddress = "127.0.0.1"; manager.StartClient(); }
             yield return Until("local spawn", () => NetworkClient.localPlayer && manager.Run, 30);
             local = NetworkClient.localPlayer.GetComponent<PrototypePlayer>();
@@ -245,6 +272,7 @@ namespace ClawCanopy.Prototype
             // Publish identity atomically. Client-side Active is server-only.
             File.WriteAllText(FileAt(role + ".tmp"), local.netId.ToString());
             File.Move(FileAt(role + ".tmp"), FileAt(role + ".id"));
+            if (scenario == "host-loss") { yield return HostLoss(); yield break; }
             if (scenario == "switch") { yield return SwitchCrew(); yield break; }
             if (Hosting && scenario != "late") Signal(Countdown ? "outside.txt" : "ready.txt");
             if (Hosting)
@@ -272,6 +300,90 @@ namespace ClawCanopy.Prototype
             else if (scenario == "disconnect") yield return DisconnectPilot();
             else yield return Exits();
             if (role != "outside" && scenario != "disconnect") yield return Barrier("finished");
+        }
+
+        // A separate launcher owns process lifetime. The old host never requests
+        // a clean stop. Both hosts use the same loopback port, one at a time.
+        private IEnumerator HostLoss()
+        {
+            if (Hosting)
+            {
+                manager.BeginOrEndNight(local);
+                yield return Until("first night", () => manager.Run.IsNightActive && local.IsAlive);
+                Signal("ready.txt");
+                yield return Until("spectator registered", () => Crew().Count() == 2 &&
+                    Crew().Any(p => p.IsSpectator && !p.IsAlive), 45);
+                Record("host_armed");
+                Signal("host-armed");
+                // Only the launcher's original child handle may end this process.
+                yield return Until("expected abrupt loss", () => false, 60);
+                yield break;
+            }
+
+            if (role == "fresh")
+            {
+                Require(!manager.Run.IsNightActive && local.InShip && local.IsAlive, "Fresh host not in ship");
+                Record("fresh_ship");
+                Signal("fresh-ready");
+                yield return Until("fresh crew", () => Crew().Count() == 2 &&
+                    Crew().All(p => p.IsAlive && p.InShip && !p.IsSpectator), 45);
+                Record("reconnected");
+                Signal("fresh-confirmed");
+                yield return Until("client confirmed", () => Seen("client-confirmed"));
+                yield break;
+            }
+
+            yield return Until("spectating before loss", () => manager.Run.IsNightActive &&
+                local.IsSpectator && local.SpectatingCrew && !local.IsAlive && local.isOwned &&
+                Crew().Count() == 2 && Seen("host-armed"), 30);
+            Record("observer_view");
+            var previous = NetworkClient.connection;
+            var roster = local.PodRoster;
+            Require(previous.owned.Contains(local.netIdentity) && roster.Count == 2, "Initial authority or roster");
+            Signal("client-armed");
+            yield return Until("transport lost", () => Seen("host-ended") && !NetworkClient.active &&
+                !NetworkServer.active && manager.mode == NetworkManagerMode.Offline, 45);
+            yield return new WaitForEndOfFrame();
+            Require(!NetworkClient.ready && NetworkClient.connection == null && !NetworkClient.localPlayer &&
+                previous.owned.Count == 0 && NetworkClient.spawned.Count == 0, "Stale Mirror authority");
+            passed.Add("authority_clear");
+            Require(!local && roster.Count == 0 && !Crew().Any(), "Previous spectator or crew retained");
+            passed.Add("spectator_clear");
+            yield return Until("offline lobby", () => manager.isActiveAndEnabled &&
+                Cursor.lockState == CursorLockMode.None && Cursor.visible && LobbyReset(manager));
+            passed.Add("lobby");
+            Debug.Log("Pod client offline, lobby reset, cursor visible, no owned or spawned identities");
+            Signal("client-offline");
+            yield return Until("replacement ready", () => Seen("fresh-ready"), 55);
+            manager.networkAddress = "127.0.0.1";
+            manager.StartClient();
+            yield return Until("replacement connected", () => NetworkClient.ready && NetworkClient.localPlayer &&
+                manager.Run && Crew().Count() == 2 && Seen("fresh-confirmed"), 35);
+            local = NetworkClient.localPlayer.GetComponent<PrototypePlayer>();
+            Require(!ReferenceEquals(previous, NetworkClient.connection) && local && local.isOwned &&
+                local.isLocalPlayer && NetworkClient.connection.owned.Contains(local.netIdentity) &&
+                Crew().Count(p => p.isOwned) == 1 && roster.Count == 2 &&
+                Crew().All(p => roster.Contains(p) && !p.IsSpectator && p.IsAlive && p.InShip) &&
+                !local.PodTarget && !local.SpectatingCrew && !manager.Run.IsNightActive,
+                "Fresh session ownership, crew or view incorrect");
+            Record("reconnected");
+            Debug.Log("Fresh session only. Checkpoint restoration and physical lobby input were not exercised.");
+            Signal("client-confirmed");
+        }
+
+        // Read the production lobby state without changing the menu or invoking IMGUI.
+        private static bool LobbyReset(PrototypeSessionManager session)
+        {
+            object Read(object target, string name)
+            {
+                var field = target.GetType().GetField(name, System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic);
+                if (field == null) throw new MissingFieldException(target.GetType().Name, name);
+                return field.GetValue(target);
+            }
+            var lobby = Read(session, "_lobby");
+            return !(bool)Read(lobby, "_joining") && !(bool)Read(lobby, "_focusAddress") &&
+                (string)Read(lobby, "_notice") == "Disconnected from session.";
         }
 
         // Three living subjects make next and previous distinguishable. The late

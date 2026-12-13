@@ -98,3 +98,29 @@ The scene's north and south terrain mesh colliders reference Assets/Art/ForestEn
 | North | 74.19–76.59 | 74.64–77.04 |
 
 The bed is y=−2.75. CanStep rejects ground below y=−0.92 or with upward normal below 0.788, and checks obstacles and height changes. The bank index excludes points within 9 m of bridge centre lines x=0 and x=65 and beyond |x|=146. The offline benchmark's synthetic z=68/72 sites and central barrier do not reproduce this geometry. A Drink state identifies a water objective, never the actor's current location.
+
+## Completed Windows night 25924099 | 2026-12-13 23:32:14 UTC
+
+The host log confirms 1,200.0 s and result.txt PASS for the 23:09:19 WildlifePreview build. The CSV had 15,561 rows, 1,197 complete samples for 13 actors, final sample 1,199.31 s and no analyzer coverage issues. SHA-256 D2F8233CE0E67ED485DE868AD3AC60977D5AE6EAB65A82A70AD91D7C3CF6A99D. Ten survivors, seven hungry and nine thirsty at the last sample. The three distinct predation victims were Raptor 17 at 14.04 s, Compy 26 at 403.01 s and Pachy 29 at 579.47 s, using first observed death times. The file cannot identify attacker or count repeated calls against one victim.
+
+| Species and host ID | Episodes | Longest seconds | Flagged observations by activity |
+| --- | ---: | ---: | --- |
+| Raptor 17 | 0 | 0 | None |
+| Raptor 18 | 2 | 9 | Roam 8 |
+| Raptor 19 | 0 | 0 | None |
+| Iguanodon 20 | 3 | 12 | Drink 2, Roam 12 |
+| Parasaurolophus 21 | 5 | 48.1 | Roam 69 |
+| TRex 22 | 31 | 13 | Drink 64 |
+| Compy 23 | 7 | 506.4 | Roam 467, Graze 276, Drink 243 |
+| Compy 24 | 9 | 304.2 | Roam 368, Graze 172, Flee 5, Drink 144 |
+| Compy 25 | 4 | 323.8 | Roam 335, Graze 163, Drink 125 |
+| Compy 26 | 4 | 20 | Roam 19, Flee 1, Graze 7 |
+| Compy 27 | 7 | 674.9 | Follow 502, Roam 42, Graze 273, Drink 273 |
+| Pachy 28 | 0 | 0 | None |
+| Pachy 29 | 1 | 9 | Roam 5 |
+
+Of 73 episodes and 3,575 flagged observations, 3,388 flagged observations belonged to the four surviving Compys. All four finished at hunger and thirst 1.000. Compy 27's longest episode first flagged at 77.15 s and last flagged at 747.02 s. Its elapsed timer includes the five-second detection interval. Switching goals did not reliably end the stalls. Check next-run position and intended heading before attributing a cause.
+
+TRex 22 reported Drink in 1,131 of 1,197 samples without a thirst reset. Raptor 19 had 1,093 consecutive Hunt samples, Pachy 28 had 1,091 consecutive Flee samples and Raptor 18 recorded 619 consecutive Rest samples. These are sampled states, not proof of a specific pairing, uninterrupted motion, or a shelter. All three finished at both caps. Review target and goal continuity alongside movement in the next recording.
+
+The five-second walking threshold and suppression of stationary meals, rest and cover are deliberate recorder choices. Sustained hunting can refresh escape by design. The observed durations, loss of need relief and stall causes are unverified gameplay concerns. This run cannot assign north/south banks or prove any river collision. No behavior, scene or build changes were made.

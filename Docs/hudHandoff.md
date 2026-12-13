@@ -46,10 +46,10 @@ Bundled Roslyn compiled editor and Windows development response files, plus a pl
 After the 22:51:13 UTC wildlife-build PASS, only HudCaptureCheck.cs was extended for this run. Use the graphical Windows development player in the foreground, no user input, with exactly one check flag. For example, from its folder run
 
 ```powershell
-Start-Process -FilePath .\ClawCanopyPrototype.exe -ArgumentList '-csdev -cs-menu-check -screen-fullscreen 0 -screen-width 1280 -screen-height 720' -Wait -PassThru
+& .\ClawCanopyPrototype.exe -csdev -cs-menu-check -logFile (Join-Path (Get-Location) 'MenuNative.log') | Out-Null
 ```
 
-Repeat at 1920 by 1080 after exit. The menu run writes MenuChecks/result.txt and four timestamped PNGs ending in menu-start, menu-join, menu-back and menu-escape. The existing -cs-hud-check paths and images stay separate. Supplying both flags disables the fixture.
+Use the saved display mode for this check and defer unavailable sizes. The menu run writes MenuChecks/result.txt and four timestamped PNGs ending in menu-start, menu-join, menu-back and menu-escape. The existing -cs-hud-check paths and images stay separate. Supplying both flags disables the fixture.
 
 The first three frames require an offline manager, unchanged address and unlocked visible pointer. The fixture sets the existing private lobby selection, page and focus request by reflection. It checks that Join consumes the focus request and Back displays the original list with Join selected. No address is submitted. It starts one local host, deploys, opens the actual field menu during the active hunt and checks cursor restoration after closing. A failure after four PNGs still counts as failure. Read the result before using captures.
 
@@ -82,3 +82,20 @@ Use a private local session on one candidate build without capture flags. Record
 | Return and reset | Join D during a departure warning while another active player is outside. Board remaining active crew. Repeat with a crew wipe. Observe D between hunts and deploy again. | D neither delays departure nor keeps a wiped crew alive. With no target D sees waiting for next deployment. Next deployment restores D's own camera, vitals and controls and clears switch hints. |
 
 For each failure save both viewpoints and the input sequence. Mark cases without a matching build or sufficient peers untested. The four solo HUD captures cannot verify this matrix.
+
+## CrewPreview native menu check · 2026-12-13 23:30 UTC
+
+**PASS at 1920×1080, four of four.** One run, exit code 0. The saved Screenmanager width, height and mode were 1920, 1080 and 3 (Windowed) both before launch and after exit. Only those display values were inspected. No settings page, registry edits, screen flags, alternate account, build or gameplay changes. The 720p run was deferred to preserve the saved display. A future 720p pass needs a separately approved isolated environment or a matching saved mode.
+
+Evidence paths relative to `Builds/CrewPreview/` on the test machine. Generated evidence remains local.
+
+- `BUILD_INFO.txt` identifies 2026-12-13T23:21:15.2125918Z and LoggingForestBlockout. The managed Assembly-CSharp.dll SHA-256 was `BCD32372C1EF45CC9900C262A75FF4850FEC0401A976569DA6781203BE90D31B`.
+- `ClawCanopyPrototype.exe` ran with `-csdev -cs-menu-check -logFile <absolute path to MenuNative.log>`. The scene uses KCP UDP 7777, available before launch and released afterward. WildlifePreview remained on UDP 17984 with the same PID. No wildlife, observer, HUD, fall or paired flags. The fixture never submitted a host address.
+- `MenuNative.log` line 61 reports keyboard, mouse, focus and developer tools. Line 27 records a D3D12 info queue query failure. It did not prevent capture.
+- `MenuChecks/result.txt` records PASS 1920x1080 4/4. All four PNG dimensions were independently checked and each image visually inspected.
+- `MenuChecks/2026-12-13_23-30-00-340_UTC_menu-start.png` shows Host highlighted, with all three entries and footer hints visible.
+- `MenuChecks/2026-12-13_23-30-00-340_UTC_menu-join.png` shows localhost selected in the focused field, Connect highlighted and Back visible.
+- `MenuChecks/2026-12-13_23-30-00-340_UTC_menu-back.png` shows Join LAN Game highlighted after returning. The unchanged helper line still describes hosting while Join is selected.
+- `MenuChecks/2026-12-13_23-30-00-340_UTC_menu-escape.png` shows the active hunt, Resume highlighted, crew count, quota and navigation. The live-hunt footer crosses the flashlight silhouette but remains readable.
+
+No clipped controls or overlapping labels observed. The fixture asserts a visible unlocked cursor in the offline pages and field menu, then a hidden locked cursor on resume. The screenshots do not show the physical pointer. Staged navigation exercises lobby state and the field toggle, leaving actual keyboard and pointer actions, address editing, cancellation, LAN connections and 720p unverified.

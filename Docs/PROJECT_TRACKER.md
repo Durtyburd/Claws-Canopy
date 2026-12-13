@@ -2,6 +2,25 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 23:42 UTC preview checks
+
+- Lead and Controls reviewed all four 23:40 UTC 1080p images. Matched cameras show complete pod and shop text, with remapped and reset labels matching the HUD. Saved bindings stayed unchanged. This resolves the earlier capture cropping.
+- Menu passed 4/4 at 1080p. Returning from Join now shows the LAN address hint. Physical input still needs a playtest.
+- Ecosystem is testing two Compy movement failures from night -1719103292 near the bank and redwood 032. The live baseline continues in CrewPreview. Keep port 17984 free for it.
+
+## December 13, 23:37 UTC isolated preview
+
+Stable disconnect trace verified. The seated pilot's position was (-8.25, 0.12, -12) on both host and client after 350 ms, with matching compressed values. Controls labels and restoration passed at 1080p but camera angles differed between captures. Retest full sign visibility with fixed angles.
+
+The 23:35 positional wildlife run uses seed -1719103292. Early stalled samples appeared inland and near water. No common cause confirmed.
+
+## December 13, 23:34 UTC crew preview
+
+- Host loss passed. The client lost its old authority, returned to the lobby and joined a fresh host. Campaign checkpoint restoration remains open. Disconnect, timer cancellation and seat reuse passed. The 350 ms pose trace remains unverified.
+- The 1080p native menu check passed on the 23:21 package. The long binding label check on the 23:34 package stopped before captures because the keyboard returned fewer long numpad names than expected. Preferences and bindings were unchanged. Controls owns the fixture adjustment.
+- Night 25924099 expired normally with three predation deaths. Four surviving Compys each reached maximum hunger and thirst. Longest sampled stall was 674.9 seconds. Evidence archived under prototype-validation/nights/25924099. The original run has no positions.
+- CrewPreview is reserved for the positional night launched at 23:35 UTC. Do not rebuild or reuse port 17984 until exit. Ecosystem owns analysis. Keep all subsequent fixes separate from the playable release until verified.
+
 ## December 13, 23:24 UTC playable build
 
 RecoveryPrototype passed the environment check and both 720p and 1080p HUD checks. Source checkpoint 1981aec. The [truck camera review](HudReview.html#driver-camera) compares the original cab obstruction with both adjusted views. The prior multiplayer checks ran in the separate crew preview. Steering behavior remains unchanged. The wildlife night is independent of this release.
@@ -16,7 +35,7 @@ The 23:11 wildlife run recorded multi-minute Compy stalls. Its older telemetry l
 
 Wildlife host, two-client late join and three-client countdown passed. The observer stayed spectating until next deployment. Mouse switch, dropout, exit, occupied and disconnect tests remain. Right-side crew fall collected 101 frames and confirmed 11-body reset. Animator reviewing.
 
-At 23:11 UTC lead launched the full-night preview. Do not overwrite WildlifePreview or reuse 17984 until the player has exited. Check WildlifeChecks/result.txt, FullNight.log and night.csv. Ecosystem owns analysis. Next queue the remaining directional views and multiplayer tests. Keep the 22:58 playable build until integration checks pass. Track source changes made after preview separately.
+At 23:11 UTC lead launched the full-night preview. Do not overwrite WildlifePreview or reuse 17984 until the player has exited. Check WildlifeChecks/result.txt, FullNight.log and night.csv. Ecosystem owns analysis. Next queue remaining directional views after night expiry. The 23:24 release supersedes the 22:58 build. Track source changes made after preview separately.
 
 ## Live integration queue
 
@@ -24,12 +43,12 @@ Lead manages the build queue and checks the DinoGame threads every 15 minutes th
 
 | Owner | Current work | Handoff |
 | --- | --- | --- |
-| Lead | First-person spectator camera, admission rules, Windows builds and testing | PROJECT_TRACKER.md |
-| Online | Late join, three-player countdown and pod regression evidence | multiplayerHandoff.md |
-| Ecosystem | Long simulation benchmark and stall analysis independent of carry decisions | ecosystemHandoff.md |
+| Lead | Protect the positional recording. Queue remaining fall views after expiry. | PROJECT_TRACKER.md |
+| Online | Host loss, lobby recovery and stable pose instrumentation after the six multiplayer passes | multiplayerHandoff.md |
+| Ecosystem | Analyze the positional night in CrewPreview against archived seed 25924099. | ecosystemHandoff.md |
 | Animator | Directional capture and joint motion analysis | animatorHandoff.md |
-| HUD | Spectator and binding labels, layout review | hudHandoff.md |
-| Controls | Keybinding audit and regression tests. Wheel deferred. | controlsHandoff.md |
+| HUD | Verify lobby, join, back and Escape screens on CrewPreview at both resolutions | hudHandoff.md |
+| Controls | Isolated remap and sign refresh capture check. Wheel deferred. | controlsHandoff.md |
 
 ## Directional fall review queued
 

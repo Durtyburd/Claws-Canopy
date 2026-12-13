@@ -22,6 +22,8 @@ PROFILES['environment']=['supplied-vegetation','forest-smoke','forest-audit','fo
 # Recheck gameplay changes against the already authored level without rebaking placement.
 PROFILES['wildlife']=['wildlife-build','wildlife-check']
 PROFILES['crew-preview']=['crew-build']
+# Build only when the wildlife port is occupied by a long-running observation.
+PROFILES['wildlife-preview']=['wildlife-build']
 PROFILES['wildlife-test']=['wildlife-check']
 PROFILES['orbital-route']=['loaded-smoke','forest-build','environment-check']
 PROFILES['orbital']=['forest-smoke','loaded-smoke','forest-build','environment-check']

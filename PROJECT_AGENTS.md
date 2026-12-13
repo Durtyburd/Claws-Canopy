@@ -1,5 +1,11 @@
 # Claw & Canopy — long-term agent roster
 
+## Questions and decisions
+
+Seth directs every Dino Game agent to verify facts and avoid assumptions. Check the current project, explicit instructions and approved decisions. When information is missing, ambiguous or conflicting, ask the project lead before taking any action that depends on it. Include the question, evidence and relevant options. The lead answers from confirmed information or asks Seth. Keep independent, confirmed work moving. Pass this rule to every delegate.
+
+If direct communication is unavailable, record the question in your handoff for the lead. Silence is not approval.
+
 Updated 2026-12-13. Companion: [REVAMP_PLAN.md](REVAMP_PLAN.md).
 
 These are reusable roles, not permanently running processes. They must be instantiated with the project context and a bounded task when needed. No agent, automation, or background schedule is installed by this document. Initially one agent may wear several hats; use specialists only when the task merits it.

@@ -36,6 +36,8 @@ namespace UnityEngine
     static class Time { public const float deltaTime = .06f, unscaledTime = 1; }
     static class Mathf
     {
+        public static float Min(float a,float b) => Math.Min(a,b);
+        public static float Max(float a,float b) => Math.Max(a,b);
         public static float Clamp(float v, float min, float max) => Math.Clamp(v,min,max);
         public static float Clamp01(float v) => Clamp(v,0,1);
         public static float Abs(float v) => Math.Abs(v);
@@ -46,7 +48,13 @@ namespace UnityEngine.InputSystem
 {
     record Button(Key keyCode = Key.None, bool isPressed = false, bool wasPressedThisFrame = false)
     {
-        public string displayName => keyCode.ToString();
+        public string displayName => keyCode switch
+        {
+            Key.NumpadMultiply => "Numpad Multiply",
+            Key.NumpadDivide => "Numpad Divide",
+            Key.NumpadMinus => "Numpad Minus",
+            _ => keyCode.ToString()
+        };
     }
     class Keyboard
     {
@@ -146,6 +154,10 @@ namespace ClawCanopy.Prototype
             var esc = new Keyboard(Key.Escape);
             switch (test)
             {
+                case "labels":
+                case "long-labels":
+                    CheckLabels(test == "long-labels");
+                    break;
                 case "save":
                     Check(FieldKeys.Assign(FieldAction.Use, Key.Space), "swap");
                     Check(FieldKeys.Assign(FieldAction.Light, Key.L), "unused key");

@@ -2,6 +2,10 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 23:24 UTC playable build
+
+RecoveryPrototype passed the environment check and both 720p and 1080p HUD checks. Source checkpoint 1981aec. The [truck camera review](HudReview.html#driver-camera) compares the original cab obstruction with both adjusted views. The prior multiplayer checks ran in the separate crew preview. Steering behavior remains unchanged. The wildlife night is independent of this release.
+
 ## December 13, 23:21 UTC crew preview
 
 All six local multiplayer cases passed on CrewPreview. Exit and occupied lanes passed after preserving the reliable transform history. Late join, real countdown, disconnect and four-client spectator switching passed. This is local process evidence. Steam invites and internet latency remain open. The 23:18 crew captures show the road at both resolutions. The truck camera uses the same eye for spectators. Turning behavior and input handoff remain pending owner feedback.

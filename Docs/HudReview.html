@@ -4,11 +4,12 @@
 body{background:#091517;color:#f2f1e7;font:16px/1.5 system-ui;margin:4% auto;padding:0 4%;max-width:1440px}
 h1,h2,figcaption{color:#ffb548}h1{margin:0}h2{margin:32px 0 10px}
 section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
+section+section{margin-top:16px}
 figure,.missing{margin:0;background:#122628;padding:14px;overflow-wrap:anywhere}
 img{width:100%;display:block;margin:10px 0}small,p{color:#b7c9c5}
 .missing{border-left:3px solid #f9a290;color:#f9b7a9}label{display:block;margin:10px 0}
 </style><body><h1>HUD capture review</h1>
-<p>8 of 8 requested captures labeled. Open any image to inspect the original. Labels describe capture context only. Verify the build and contents manually. Each tile shows the last filename in alphabetical order for its context and size.</p>
+<p>8 of 8 requested captures labeled. Open any image to inspect the original. Labels describe capture context only. Verify the build and contents manually. Context tiles use the last filename alphabetically for each size. The <a href="#driver-camera" style="color:#ffb548">driver comparison</a> uses fixed timestamps.</p>
 <h2>Reference captures · excluded from coverage</h2><section>
 <figure><figcaption>Staged trail HUD · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-16-44_UTC_standalone-environment-trail-hud.png"><img src="../updates/2026-12-13_22-16-44_UTC_standalone-environment-trail-hud.png" alt="Staged trail HUD"></a><small>2026-12-13_22-16-44_UTC_standalone-environment-trail-hud.png</small></figure>
 <figure><figcaption>Staged trail HUD · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-58-40_UTC_standalone-environment-trail-hud.png"><img src="../updates/2026-12-13_22-58-40_UTC_standalone-environment-trail-hud.png" alt="Staged trail HUD"></a><small>2026-12-13_22-58-40_UTC_standalone-environment-trail-hud.png</small></figure>
@@ -19,12 +20,22 @@ img{width:100%;display:block;margin:10px 0}small,p{color:#b7c9c5}
 </section><h2>Required captures</h2><section>
 <figure><figcaption>On foot · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-59-04-622_UTC_hud-foot.png"><img src="../updates/2026-12-13_22-59-04-622_UTC_hud-foot.png" alt="On foot"></a><small>2026-12-13_22-59-04-622_UTC_hud-foot.png</small></figure>
 <figure><figcaption>On foot · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-59-18-428_UTC_hud-foot.png"><img src="../updates/2026-12-13_22-59-18-428_UTC_hud-foot.png" alt="On foot"></a><small>2026-12-13_22-59-18-428_UTC_hud-foot.png</small></figure>
-<figure><figcaption>Driving · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-59-04-622_UTC_hud-truck.png"><img src="../updates/2026-12-13_22-59-04-622_UTC_hud-truck.png" alt="Driving"></a><small>2026-12-13_22-59-04-622_UTC_hud-truck.png</small></figure>
-<figure><figcaption>Driving · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-59-18-428_UTC_hud-truck.png"><img src="../updates/2026-12-13_22-59-18-428_UTC_hud-truck.png" alt="Driving"></a><small>2026-12-13_22-59-18-428_UTC_hud-truck.png</small></figure>
+<figure><figcaption>Driving · 1280 × 720</figcaption><a href="../updates/2026-12-13_23-19-00-816_UTC_hud-truck.png"><img src="../updates/2026-12-13_23-19-00-816_UTC_hud-truck.png" alt="Driving"></a><small>2026-12-13_23-19-00-816_UTC_hud-truck.png</small></figure>
+<figure><figcaption>Driving · 1920 × 1080</figcaption><a href="../updates/2026-12-13_23-19-16-895_UTC_hud-truck.png"><img src="../updates/2026-12-13_23-19-16-895_UTC_hud-truck.png" alt="Driving"></a><small>2026-12-13_23-19-16-895_UTC_hud-truck.png</small></figure>
 <figure><figcaption>Pod seat · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-59-04-622_UTC_hud-pod.png"><img src="../updates/2026-12-13_22-59-04-622_UTC_hud-pod.png" alt="Pod seat"></a><small>2026-12-13_22-59-04-622_UTC_hud-pod.png</small></figure>
 <figure><figcaption>Pod seat · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-59-18-428_UTC_hud-pod.png"><img src="../updates/2026-12-13_22-59-18-428_UTC_hud-pod.png" alt="Pod seat"></a><small>2026-12-13_22-59-18-428_UTC_hud-pod.png</small></figure>
 <figure><figcaption>F5 panel · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-59-04-622_UTC_hud-f5.png"><img src="../updates/2026-12-13_22-59-04-622_UTC_hud-f5.png" alt="F5 panel"></a><small>2026-12-13_22-59-04-622_UTC_hud-f5.png</small></figure>
 <figure><figcaption>F5 panel · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-59-18-428_UTC_hud-f5.png"><img src="../updates/2026-12-13_22-59-18-428_UTC_hud-f5.png" alt="F5 panel"></a><small>2026-12-13_22-59-18-428_UTC_hud-f5.png</small></figure>
+</section>
+<h2 id="driver-camera">Driver camera · 13 December 2026</h2>
+<p>Both views are stationary. Compare the road visible below the center dot and the top edge of the cab. Turns and slopes still need a driving test.</p>
+<section>
+<figure><figcaption>Before · 22:59:04.622 UTC · 1280 × 720</figcaption><a href="../updates/2026-12-13_22-59-04-622_UTC_hud-truck.png"><img src="../updates/2026-12-13_22-59-04-622_UTC_hud-truck.png" alt="Before · 22:59:04.622 UTC"></a><small>2026-12-13_22-59-04-622_UTC_hud-truck.png</small></figure>
+<figure><figcaption>After · 23:19:00.816 UTC · 1280 × 720</figcaption><a href="../updates/2026-12-13_23-19-00-816_UTC_hud-truck.png"><img src="../updates/2026-12-13_23-19-00-816_UTC_hud-truck.png" alt="After · 23:19:00.816 UTC"></a><small>2026-12-13_23-19-00-816_UTC_hud-truck.png</small></figure>
+</section>
+<section>
+<figure><figcaption>Before · 22:59:18.428 UTC · 1920 × 1080</figcaption><a href="../updates/2026-12-13_22-59-18-428_UTC_hud-truck.png"><img src="../updates/2026-12-13_22-59-18-428_UTC_hud-truck.png" alt="Before · 22:59:18.428 UTC"></a><small>2026-12-13_22-59-18-428_UTC_hud-truck.png</small></figure>
+<figure><figcaption>After · 23:19:16.895 UTC · 1920 × 1080</figcaption><a href="../updates/2026-12-13_23-19-16-895_UTC_hud-truck.png"><img src="../updates/2026-12-13_23-19-16-895_UTC_hud-truck.png" alt="After · 23:19:16.895 UTC"></a><small>2026-12-13_23-19-16-895_UTC_hud-truck.png</small></figure>
 </section>
 <h2>Manual QA · check at both sizes</h2>
 <label><input type="checkbox"> <b>On foot</b> — Check health, stamina, visibility, quota and low light. Aim at cargo and check drag feedback.</label>

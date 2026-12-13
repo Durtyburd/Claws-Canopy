@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -20,6 +21,8 @@ CASES = {
 
 def verify(folder, case, role):
     report = json.loads((folder / f"{role}.json").read_text(encoding="utf-8-sig"))
+    if not isinstance(report, dict) or not isinstance(report.get("checks"), dict):
+        raise ValueError(f"Malformed report for {case} {role}")
     required = list(CASES[case])
     if case == "switch":
         if role in ("alpha", "beta"):
@@ -42,14 +45,15 @@ def verify(folder, case, role):
             raise ValueError(f"{role} missing or failed {check}")
 
 
-def run(build, case):
+def run(build, case, folder=None):
     exe = build / "ClawCanopyPrototype.exe"
     assembly = build / "ClawCanopyPrototype_Data/Managed/Assembly-CSharp.dll"
     if "-cs-pod-check".encode("utf-16le") not in assembly.read_bytes():
         raise RuntimeError("Missing -cs-pod-check hook. No players launched.")
     if case == "switch" and "-cs-pod-beta".encode("utf-16le") not in assembly.read_bytes():
         raise RuntimeError("Missing switch fixture. No players launched.")
-    folder = Path(tempfile.mkdtemp(prefix=f"pod-{case}-")).resolve()
+    if folder is None:
+        folder = Path(tempfile.mkdtemp(prefix=f"pod-{case}-")).resolve()
     print("Evidence", folder, flush=True)
     players = {}
     try:
@@ -83,7 +87,13 @@ def run(build, case):
                 if code is None:
                     continue
                 if code:
-                    raise RuntimeError(f"{role} exited with {code}")
+                    log = folder / f"{role}.log"
+                    reason = ""
+                    if log.is_file():
+                        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+                            if f"Pod {role} failed at " in line:
+                                reason = f" - {line.strip()}"
+                    raise RuntimeError(f"{role} exited with {code}{reason}")
                 verify(folder, case, role)
                 pending.remove(role)
             if pending and time.monotonic() >= deadline:
@@ -97,9 +107,41 @@ def run(build, case):
                 player.wait(timeout=10)
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=CASES)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("case", nargs="?", choices=CASES)
+    selection.add_argument("--suite", action="store_true",
+                           help="Run all six cases sequentially and collect failures.")
     parser.add_argument("--build", type=Path, default=BUILD)
-    args = parser.parse_args()
-    run(args.build.resolve(), args.case)
+    parser.add_argument("--summary", type=Path, help="Write per-case CI results to this JSON file.")
+    args = parser.parse_args(argv)
+    build = args.build.resolve()
+    cases = list(CASES) if args.suite else [args.case]
+    results = []
+    for case in cases:
+        folder = Path(tempfile.mkdtemp(prefix=f"pod-{case}-")).resolve()
+        item = {"case": case, "evidence": str(folder), "pass": False}
+        started = time.monotonic()
+        try:
+            run(build, case, folder)
+            item["pass"] = True
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+            item["error"] = str(error)
+            print(f"FAIL {case}: {error} [{folder}]", file=sys.stderr, flush=True)
+        item["seconds"] = round(time.monotonic() - started, 3)
+        results.append(item)
+
+    failed = [item for item in results if not item["pass"]]
+    print(f"Pod regression: {len(results) - len(failed)}/{len(results)} passed", flush=True)
+    for item in failed:
+        print(f"  {item['case']}: {item['error']} [{item['evidence']}]", file=sys.stderr)
+    if args.summary:
+        args.summary.parent.mkdir(parents=True, exist_ok=True)
+        report = {"build": str(build), "pass": not failed, "failed": len(failed), "results": results}
+        args.summary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

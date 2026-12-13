@@ -6,6 +6,7 @@ Only the temporary directory receives compiled outputs and fake preferences.
 """
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -27,6 +28,28 @@ def block(source, signature, indent=8):
     return source[start:end + indent + 2]
 
 
+def label_code():
+    """Reuse the game's string expressions without pulling in Unity's GUI loop."""
+    hud = read("PrototypePlayer.Hud.cs")
+    art = read("OrbitalArt.cs")
+    key_name, = re.findall(r"private static string KeyName\([^\n]+", hud)
+    prompts = re.findall(r'\$"[^"\n]*"', hud)
+    methods = [key_name]
+    for name, marker in (("Pod", "to stand"), ("Shop", "to land in the forest"),
+                         ("Seat", "Sit in pod"), ("Truck", "Exit truck"),
+                         ("Health", "Buy 25 health"), ("Power", "Recharge    {healthHint}")):
+        expression, = [p for p in prompts if marker in p]
+        methods.append(f"static string {name}() => {expression};")
+    # Keep the actual action, caption and panel dimensions, including both kiosk branches.
+    calls = re.findall(r"ActionLabel\(root,.*?\);", art, re.S)
+    if len(calls) != 3:
+        raise ValueError("Review the sign fixture after OrbitalArt layout changes")
+    calls = ["foreach (int side in new[]{-1,1}) " + c if "side" in c else c for c in calls]
+    return ("\npartial class PrototypePlayer {\n" + "\n".join(methods) +
+            "\n}\npartial class Sign {\ninternal static void Create() {\n" +
+            "\n".join(calls) + "\n}\n" + block(art, "private void RefreshLabel()") + "\n}")
+
+
 def production():
     keyboard, = (ROOT / "Library/PackageCache").glob(
         "com.unity.inputsystem@*/InputSystem/Devices/Keyboard.cs")
@@ -40,7 +63,7 @@ def production():
             "\n}\npartial class PrototypePlayer {\n" +
             block(read("PrototypePlayer.cs"), "private void Update()") + "\n" +
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
-            "\n}\n}")
+            "\n}" + label_code() + "\n}")
 
 
 class ControlsTests(unittest.TestCase):
@@ -61,7 +84,8 @@ class ControlsTests(unittest.TestCase):
                 "System.Linq", "System.Collections", "System.IO.FileSystem", "netstandard")
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
-                        "Production.cs", HERE / "ControlsHarness.cs"], cwd=cwd, check=True)
+                        "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs"],
+                       cwd=cwd, check=True)
 
     def run_case(self, *steps):
         directory = self.cwd / self._testMethodName
@@ -87,6 +111,12 @@ class ControlsTests(unittest.TestCase):
 
     def test_mouse_only_spectator(self):
         self.run_case("mouse-only")
+
+    def test_world_hud_and_commands(self):
+        self.run_case("labels")
+
+    def test_long_names_and_reset(self):
+        self.run_case("long-labels")
 
 
 if __name__ == "__main__":

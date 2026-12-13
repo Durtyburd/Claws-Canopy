@@ -38,6 +38,7 @@ namespace ClawCanopy.Prototype
         private Light _remoteLight;
         private RiverNightView _weather;
         private FieldTorch _torch;
+        internal CrewRagdoll Fall { get; private set; }
         private FieldMenu _menu;
         internal FieldMenu Menu => _menu;
 
@@ -179,6 +180,15 @@ namespace ClawCanopy.Prototype
             CmdFocus(setting);
         }
 
+        // Only one optional flyer per crew. Competing selections resolve on the server.
+        [Command]
+        internal void CmdPickOffer(int index)
+        {
+            var run=Session.Run;
+            if (IsAlive && IsAtBase && run.IsNightActive && run.SelectedOffer<0 &&
+                index>=0 && index<run.Offers.Count) run.SelectedOffer=index;
+        }
+
         [Command]
         private void CmdFocus(byte setting)
         {
@@ -187,6 +197,12 @@ namespace ClawCanopy.Prototype
 
         private void LateUpdate()
         {
+            if (!IsAlive && Fall==null) Fall=new CrewRagdoll(this);
+            if (Fall!=null)
+            {
+                if (!IsAlive && !Fall.Active) Fall.ImpactVelocity=_impact;
+                Fall.Tick(IsAlive);
+            }
             float target = isLocalPlayer ? _localFocus : beamSetting/255f;
             _focus = Mathf.SmoothDamp(_focus,target,ref _focusVelocity,0.13f);
             if (_remoteLight != null)
@@ -551,7 +567,7 @@ namespace ClawCanopy.Prototype
             if (!isLocalPlayer || _menu == null) return;
             if (_menu.Open)
             {
-                _menu.Draw(Session ? Session.Run : null);
+                _menu.Draw(Session ? Session.Run : null,this);
                 if (!_menu.Open) SetFieldCursor();
                 return;
             }

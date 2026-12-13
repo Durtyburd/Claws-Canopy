@@ -65,7 +65,7 @@ namespace ClawCanopy.Prototype
             Require(crewAnimator != null && crewAnimator.isInitialized && !crewAnimator.applyRootMotion, "Crew Animator did not initialize in player");
             PrototypeHuntTarget target = null;
             foreach (var candidate in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None))
-                if (!candidate.GetComponent<PrototypeCarcass>().IsLarge) { target = candidate; break; }
+                if (candidate.GetComponent<PrototypeCarcass>().SpeciesKey=="Raptor") { target = candidate; break; }
             Require(target != null, "Packaged small hunt target missing");
             var sourceSkin = target.transform.Find("DinosaurVisual/SuppliedRaptorSkin")?.GetComponent<SkinnedMeshRenderer>();
             Require(sourceSkin != null && sourceSkin.sharedMesh != null && sourceSkin.sharedMesh.vertexCount > 1000, "Supplied raptor mesh missing in package");

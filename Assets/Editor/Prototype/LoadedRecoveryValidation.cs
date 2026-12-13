@@ -78,7 +78,7 @@ namespace ClawCanopy.EditorTools
 
                 PrototypeCarcass cargo = null;
                 foreach (var candidate in UnityEngine.Object.FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None))
-                    if (!candidate.IsLarge && candidate.GetComponent<PrototypeHuntTarget>() != null && !candidate.GetComponent<PrototypeHuntTarget>().IsDead)
+                    if (candidate.SpeciesKey=="Raptor" && candidate.GetComponent<PrototypeHuntTarget>() != null && !candidate.GetComponent<PrototypeHuntTarget>().IsDead)
                     { cargo = candidate; break; }
                 if (cargo == null) { failure = "No living small target spawned for cargo test"; yield break; }
                 var target = cargo.GetComponent<PrototypeHuntTarget>();

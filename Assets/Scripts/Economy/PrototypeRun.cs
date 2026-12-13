@@ -37,6 +37,38 @@ namespace ClawCanopy.Prototype
         [SyncVar] internal double DepartureTime;
         public bool BoardingWarning => DepartureTime > 0;
 
+        // Snapshots only: the board reports an area once and never tracks a live transform.
+        public readonly SyncList<string> Offers = new SyncList<string>();
+        [SyncVar] public int SelectedOffer = -1;
+        [SyncVar] public bool OfferPaid;
+        internal void RollOffers(System.Collections.Generic.List<GameObject> animals,int seed)
+        {
+            Offers.Clear();
+            SelectedOffer=-1;
+            OfferPaid=false;
+            var pool=new System.Collections.Generic.List<GameObject>();
+            var keys=new System.Collections.Generic.HashSet<string>();
+            foreach (var animal in animals)
+                if (animal && animal.TryGetComponent<PrototypeHuntTarget>(out var live) && !live.IsDead &&
+                    keys.Add(animal.GetComponent<PrototypeCarcass>().SpeciesKey)) pool.Add(animal);
+            var dice=new System.Random(seed);
+            while (pool.Count>0 && Offers.Count<3)
+            {
+                int i=dice.Next(pool.Count);
+                var animal=pool[i];
+                pool.RemoveAt(i);
+                var at=animal.transform.position;
+                string bank=at.z>70 ? "North" : "South";
+                string region=at.x < -30 ? "west woods" : at.x>45 ? "east woods" : "central forest";
+                Offers.Add(animal.GetComponent<PrototypeCarcass>().SpeciesKey+"|"+bank+" bank, "+region);
+            }
+        }
+
+        internal bool MatchesContract(string species) => SelectedOffer>=0 && !OfferPaid &&
+            SelectedOffer<Offers.Count && Offers[SelectedOffer].StartsWith(species+"|",StringComparison.Ordinal);
+        internal void CloseContract() => OfferPaid=true;
+        public int BonusPercent => contractBonusPercent;
+
         private QuotaLedger _ledger;
         private bool _settling;
 
@@ -152,6 +184,7 @@ namespace ClawCanopy.Prototype
         {
             // Set inactive first so event handlers cannot race delivery or settle the same day twice.
             DepartureTime = 0;
+            Offers.Clear(); SelectedOffer=-1; OfferPaid=false;
             _settling = true;
             isNightActive = false;
             secondsRemaining = 0f;

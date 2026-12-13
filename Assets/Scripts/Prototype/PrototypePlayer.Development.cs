@@ -149,7 +149,7 @@ namespace ClawCanopy.Prototype
                 _controller.detectCollisions = !debugFlight;
                 return true;
             }
-            if (action >= 10 && action <= 17)
+            if (action >= 10 && action <= 21)
             {
                 Vector3 direction = Quaternion.Euler(0, _serverYaw, 0) * Vector3.forward;
                 int species = (action - 10) / 2;
@@ -217,6 +217,10 @@ namespace ClawCanopy.Prototype
             if (GUILayout.Button("Parasaurolophus — corpse")) CmdDevelopmentAction(15);
             if (GUILayout.Button("T. rex — alive")) CmdDevelopmentAction(16);
             if (GUILayout.Button("T. rex — corpse")) CmdDevelopmentAction(17);
+            if (GUILayout.Button("Compy - alive")) CmdDevelopmentAction(18);
+            if (GUILayout.Button("Compy - corpse")) CmdDevelopmentAction(19);
+            if (GUILayout.Button("Pachy - alive")) CmdDevelopmentAction(20);
+            if (GUILayout.Button("Pachy - corpse")) CmdDevelopmentAction(21);
             GUILayout.Label("Spawn limit: 24 targets. Ground placement rejects blocked positions.");
             if (GUILayout.Button("Kill aimed dinosaur")) CmdDevelopmentAction(6);
             GUILayout.Space(10); GUILayout.Label("RECOVERY / EXPEDITION");

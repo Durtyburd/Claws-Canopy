@@ -124,7 +124,7 @@ namespace ClawCanopy.Prototype
             return GUI.Button(r,GUIContent.none,GUIStyle.none);
         }
 
-        internal void Draw(PrototypeRun run)
+        internal void Draw(PrototypeRun run,PrototypePlayer viewer)
         {
             Prepare();
             Matrix4x4 old=GUI.matrix;
@@ -148,7 +148,7 @@ namespace ClawCanopy.Prototype
             for(int j=0;j<10;j++) Block(new Rect(313+i*10+j*.6f,129-j,5,1.2f),Amber);
 
             if (_page==0) DrawMain();
-            else DrawPage(run);
+            else DrawPage(run,viewer);
             float ratio=run && run.QuotaTarget>0 ? Mathf.Clamp01((float)run.QuotaCredit/run.QuotaTarget) : 0;
             Label(new Rect(68,591,180,32),$"QUOTA   {ratio:P0}",Paper);
             if(run) Label(new Rect(200,591,233,32),$"${run.QuotaCredit} / ${run.QuotaTarget}",Amber,14,true);
@@ -181,7 +181,7 @@ namespace ClawCanopy.Prototype
             _lastMouse=mouse;
         }
 
-        private void DrawPage(PrototypeRun run)
+        private void DrawPage(PrototypeRun run,PrototypePlayer viewer)
         {
             Label(new Rect(66,149,520,80),Entries[_page],Paper,50,false,_title);
             if(_page==1)
@@ -198,9 +198,22 @@ namespace ClawCanopy.Prototype
             }
             else if (_page==2)
             {
-                Label(new Rect(68,248,400,42),"NO ACTIVE CONTRACT",Amber,22,false,_body);
-                Label(new Rect(68,301,495,80),"Unload specimens on the striped pad.\nMove the truck clear. Press the red button\nwhen everyone is clear of the platform.",Paper,17,false,_body);
-                if(run)Label(new Rect(68,407,400,38),$"CREW FUNDS   ${run.Cash}",Paper);
+                if (!run || !run.IsNightActive) Label(new Rect(68,246,480,44),"OFFERS ARRIVE ON LANDING",Paper);
+                else
+                {
+                    string status=run.OfferPaid ? "BONUS PAID" : run.SelectedOffer>=0 ? "CONTRACT ACCEPTED" :
+                        viewer.IsAtBase ? "OPTIONAL   /   SELECT ONE" : "RETURN TO CAMP TO SELECT";
+                    Label(new Rect(68,221,480,34),status+"    +"+run.BonusPercent+"%",Amber);
+                    for(int i=0;i<run.Offers.Count;i++)
+                    {
+                        string[] offer=run.Offers[i].Split('|');
+                        float y=263+i*73;
+                        bool chosen=i==run.SelectedOffer;
+                        if(Action(y,(chosen?"* ":"")+offer[0].ToUpperInvariant(),chosen ? Amber : Paper)
+                            && viewer.IsAtBase && run.SelectedOffer<0) viewer.CmdPickOffer(i);
+                        Label(new Rect(76,y+44,440,23),"LAST SEEN   "+offer[1],Paper,13);
+                    }
+                }
             }
             else if (_page==3)
             {

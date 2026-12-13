@@ -22,7 +22,19 @@ namespace ClawCanopy.Prototype
         [SyncVar] private bool secured;
         [SyncVar] private uint ownerId;
         private Rigidbody _body;
-        public int Value => value;
+        // Only unclaimed corpses can be fed on. Keep the last remains recoverable.
+        [SyncVar] private bool naturalKill;
+        [SyncVar] private byte meals;
+        public int Value => Mathf.Max(1,Mathf.RoundToInt(value*((naturalKill ? .75f : 1f)-meals*.15f)));
+        internal bool Edible => !delivered && !secured && !attached && meals<4 &&
+            TryGetComponent<PrototypeHuntTarget>(out var target) && target.IsDead;
+        internal void WildlifeKill() { if (CanMutate) naturalKill=true; }
+        internal bool TryFeed()
+        {
+            if (!CanMutate || !Edible) return false;
+            meals++;
+            return true;
+        }
         public bool IsLarge => isLarge;
         public string SpeciesKey => scaleProfile != null ? scaleProfile.ProfileKey : (isLarge ? "Iguanodon" : "Raptor");
         public float BodyLengthMetres => scaleProfile != null && scaleProfile.BodyLength > 0 ? scaleProfile.BodyLength : (isLarge ? 6.5f : 3f);
@@ -81,7 +93,9 @@ namespace ClawCanopy.Prototype
             if (!CanMutate || delivered || run == null || !run.IsNightActive) return false;
             if (TryGetComponent<PrototypeHuntTarget>(out var target) && !target.IsDead) return false;
             if (string.IsNullOrEmpty(cargoId)) cargoId = System.Guid.NewGuid().ToString("N");
-            if (!run.TryDeliver(cargoId, value)) return false;
+            bool contract = run.MatchesContract(SpeciesKey);
+            if (!run.TryDeliver(cargoId, Value, contract)) return false;
+            if (contract) run.CloseContract();
             delivered = true; secured = false; attached = false;
             if (NetworkServer.active) NetworkServer.Destroy(gameObject); else Destroy(gameObject);
             return true;

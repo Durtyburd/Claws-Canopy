@@ -133,3 +133,8 @@ ForestRiverBanks joins the static terrain collision edges to the channel on scen
 ### Field menu
 
 PrototypePlayer routes Escape to FieldMenu unless the development panel owns focus. The menu uses a 1280 by 720 reference layout, the live PrototypeRun ledger and the local network roster. PlayerPrefs stores master volume and look sensitivity. Only the local player stops sending movement and interaction input. Disconnect is confirmed with a separate click, then dispatched from Update.
+
+
+## Wildlife
+
+The host runs Wildlife decisions via PrototypeHuntTarget. ForestHabitat locates food and water. PrototypeCarcass accounts for meals and salvage. CrewRagdoll drives local physics from replicated death state. Run python Tools/Build/checkpoint.py wildlife to exercise the separate Windows preview. The test sets specific needs to exercise feeding and drinking.

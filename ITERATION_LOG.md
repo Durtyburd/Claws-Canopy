@@ -106,3 +106,10 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked — the same forest view in three interactive previews made the preferred direction clear.
 - Failed — the first stacked title pushed the quota meter into the footer.
 - Adjusted — keep the two-line heading and reserve separate rows for quota and keys.
+
+
+## December 13 - Wildlife
+
+- Worked well. A separate Windows preview tested wildlife before updating the dev build.
+- Problem. Foliage obscured the Pachy capture and the crew camera missed the fall.
+- Next time, check camera sight lines and frame the moving pelvis before capture.

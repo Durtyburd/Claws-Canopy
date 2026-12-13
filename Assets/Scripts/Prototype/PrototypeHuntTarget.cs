@@ -18,6 +18,9 @@ namespace ClawCanopy.Prototype
         [SerializeField, Min(0)] private float searchSeconds = 4;
         [SyncVar] private float health = 60;
         [SyncVar] private bool dead;
+        internal Wildlife Animal { get; private set; }
+        private float _coverUntil;
+        private PrototypeGrass _previousPatch;
         private bool _provoked;
         private CharacterController _controller;
         private PrototypeCarcass _cargo;
@@ -37,7 +40,24 @@ namespace ClawCanopy.Prototype
         private bool CanMutate => isServer || (!NetworkClient.active && !NetworkServer.active);
 
         private void Awake() { _controller = GetComponent<CharacterController>(); _cargo = GetComponent<PrototypeCarcass>(); }
-        public override void OnStartServer() { health = maxHealth; _cargo.Body.isKinematic = true; }
+        public override void OnStartServer()
+        {
+            health = maxHealth;
+            _cargo.Body.isKinematic = true;
+            Animal = new Wildlife(this,_cargo,_controller);
+        }
+
+        public override void OnStopServer() { Animal?.Remove(); }
+
+        internal void AnimalAttack() { if (isServer) RpcPlayAttack(); }
+        internal void WildBite(float amount)
+        {
+            if (!isServer || dead) return;
+            bool provokedByCrew = _provoked;
+            TakeDamage(amount);
+            _provoked=provokedByCrew;
+            if (dead) _cargo.WildlifeKill();
+        }
         public override void OnStartClient() { if (!isServer) _controller.enabled = false; }
         public void TakeDamage(float damage)
         {
@@ -76,7 +96,8 @@ namespace ClawCanopy.Prototype
 
         private void Update()
         {
-            if (!CanMutate || dead) return;
+            if (!CanMutate || dead || !_controller.enabled) return;
+            Animal?.Age(Time.deltaTime);
             _attackTimer -= Time.deltaTime; _thinkTimer -= Time.deltaTime;
             if (_thinkTimer <= 0)
             {
@@ -91,7 +112,14 @@ namespace ClawCanopy.Prototype
                 // Stalk inside real foliage. Approach within five metres or direct
                 // damage flushes the animal. Foliage never disables its mesh or hitbox.
                 _shelter = Time.time >= _breakCoverUntil ? PrototypeGrass.FindAmbushPatch(_cargo) : null;
-                WaitingInCover = _shelter != null;
+                if (_shelter!=_previousPatch)
+                {
+                    _previousPatch=_shelter;
+                    _coverUntil=Time.time+12;
+                }
+                // A short ambush can interrupt foraging. No patch holds an animal forever.
+                WaitingInCover = _shelter != null && (seen || Time.time<_coverUntil) &&
+                    (Animal==null || !Animal.NeedsAttention || seen || Time.time<_coverUntil-7);
                 if (WaitingInCover && seen != null && nearest <= 5f)
                 {
                     _provoked = true;
@@ -110,10 +138,19 @@ namespace ClawCanopy.Prototype
             }
             if (WaitingInCover)
             {
-                if (_stalkPoint.HasValue && _shelter != null) StalkInCover(_stalkPoint.Value);
+                if (_stalkPoint.HasValue && _shelter != null)
+                {
+                    Animal?.Interrupt();
+                    StalkInCover(_stalkPoint.Value);
+                }
                 return;
             }
-            if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds)) return;
+            if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
+            {
+                Animal?.Move(Time.deltaTime);
+                return;
+            }
+            Animal?.Interrupt();
             // Never refresh a pursuit destination from the live hidden target Transform.
             Vector3 delta = _memory.LastKnownPosition - transform.position; delta.y = 0;
             if (delta.sqrMagnitude > 2.5f * 2.5f)
@@ -127,7 +164,7 @@ namespace ClawCanopy.Prototype
                 else GetComponent<PrototypeDinosaurVisual>()?.PlayAttack();
                 _target.ReceiveImpact(18, delta.normalized * 8 + Vector3.up * 3);
             }
-            if (delta.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(delta);
+            if (delta.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(delta),Time.deltaTime*165);
         }
 
         /// <summary>Server movement stays in one patch. Test turning separately because a

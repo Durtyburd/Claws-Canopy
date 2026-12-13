@@ -2,21 +2,25 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Wildlife checkpoint, December 13
+
+Windows host check passed for six species, three offers tied to the roster, movement, staged eating and drinking, six dinosaur falls, crew death and reset. The packaged environment check also passed. Older inventory rows describe earlier builds. Next, verify remote deaths, observe full-night pathfinding and predation, and test the economy across nights. Crew rescue and synchronized body recovery are open.
+
 ## Interface studies and fire assets
 
-[Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The selected logging crew design now opens on Escape. Crew list and quota use the session state. Contracts and voice are pending. Check mouse and keyboard interaction against a second player. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
+[Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The selected logging crew design now opens on Escape. Crew list and quota use the session state. Contract selection is live. Voice is pending. Check mouse and keyboard interaction against a second player. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
 
 ## River and lighting — December 13
 
 Both channel edges now descend into the bed. Reduced visibility follows the camera depth. The current game lets players walk along the bed. Swimming, drowning and winch-based vehicle recovery remain open. The three darkest periods are prototype timing choices. No remote player acceptance yet.
 
-Pachycephalosaurus is archived in SourceArt/Creatures/Originals. Its 4,394 triangles, 26 skin joints and three images imported in Blender. No clips are embedded. Raw height 0.557 m. Check limb mapping and scale before authoring animation. Neither the Compy nor the Pachy is a live spawn yet.
+Pachycephalosaurus is archived in SourceArt/Creatures/Originals. Its 4,394 triangles, 26 skin joints and three images imported in Blender. No clips are embedded. Raw height 0.557 m. Check limb mapping and scale before authoring animation. Both species now spawn in the forest with adapted rigs.
 
 ## Orbital shop, pod and cargo pad — December 13
 
 The host test deploys from the ship, verifies the truck interlock, launches an unloaded carcass once, checks the seated screen hold and returns to the ship. A second deployment checks a fatal pad launch. Boarding uses four exclusive seats with a two-second hold. Test with a remote player before accepting the 30-second warning, disconnects and simultaneous chair claims. The shop is a separate room in the same scene with a prototype health purchase. Travel is instantaneous and seating still needs character poses.
 
-The user-supplied Compy is archived under SourceArt/Creatures. Blender removed a disconnected eight-triangle strip from the processed copy. The model has skinning and no embedded clips. Rig animation, gameplay scale, carry logic and Unity integration remain open.
+The user-supplied Compy is archived under SourceArt/Creatures. Blender removed a disconnected eight-triangle strip from the processed copy. The model has skinning and no embedded clips. The adapted rig is in the Windows build. Group carrying remains open.
 
 ## Northern ridge, stalking and light · December 13
 
@@ -66,7 +70,7 @@ Six supplied model integrations remain in the current scope: soldier, truck, rap
 ## Current work and next milestones
 
 1. Forest and driving. Use supplied redwoods and lighter fern, clustered blade grass, exposed soil, worn dirt tracks, irregular shoulders, riverbanks and a supported forest perimeter. Keep the road loop and crossings clear. Verify night captures and frame times in the Windows player.
-2. Character physics and hunting. Fix creature poses, add player ragdolls and physical impacts, tune hiding and species AI, then test Compy group carries.
+2. Character physics and hunting. Fix creature poses, verify remote player falls and physical impacts, tune hiding and species AI, then test Compy group carries.
 3. Recovery and extraction. Validate hauling, charging, emergency power and front winch recovery. Separate cargo turn-in from crew extraction and enforce the 20-minute deadline.
 4. Campaign. Complete three-night quotas, three optional contract offers, daytime shop, shared wallet, upgrades and host checkpoints.
 5. Co-op completion. Finish rescue, spectating, medical station, proximity voice and reconnect behavior. Exercise solo and remote play throughout development.

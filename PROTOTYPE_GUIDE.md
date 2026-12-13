@@ -72,3 +72,10 @@ Validation results and remaining manual checks are recorded in `IMPLEMENTATION_S
 ## December 13 supplied roster update
 
 The development shortcut still uses -csdev. F5 now offers named living/corpse spawns for Raptor, Iguanodon, Parasaurolophus and T. rex; leave open ground ahead, especially for large bodies. All use supplied model derivatives on prototype animated/physical rigs. The supplied camp was rejected and is excluded from the scene. Normal first-person ownership hides the local crew body; this is not a missing player model. Player hands, crouch/seated poses and player ragdolls are not finished.
+
+
+## Forest wildlife
+
+Open Contract from the field menu at camp to choose one of three optional sightings. Areas are last known locations. The crew earns a bonus on the first matching delivery. Wildlife resets between nights. Some species start in familiar areas.
+
+Raptors and T. rex seek meat. Iguanodon and Parasaurolophus graze. Pachy is an omnivore and Compy a scavenger, both able to eat plants and meat. These are gameplay diets. A predator kill starts at 75% value and each meal costs another 15 percentage points.

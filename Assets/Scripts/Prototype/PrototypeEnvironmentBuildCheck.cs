@@ -17,7 +17,7 @@ namespace ClawCanopy.Prototype
     public sealed class PrototypeEnvironmentBuildCheck : MonoBehaviour
     {
         private string _output;
-        private bool _neutral;
+        private bool _neutral, _wildlife;
 
         // Only suppress the debug panel during explicit standalone art captures.
         public static bool ShowEquipment { get; private set; }
@@ -26,10 +26,13 @@ namespace ClawCanopy.Prototype
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
         {
+            bool wildlife=Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-wildlife-check");
             if (Application.isEditor || !Debug.isDebugBuild || !PrototypePlayer.DevelopmentCheatsEnabled ||
-                !Array.Exists(Environment.GetCommandLineArgs(), arg => string.Equals(arg, "-cs-environment-check", StringComparison.OrdinalIgnoreCase))) return;
+                !wildlife && !Array.Exists(Environment.GetCommandLineArgs(), arg => string.Equals(arg, "-cs-environment-check", StringComparison.OrdinalIgnoreCase))) return;
             var check = new GameObject("Explicit environment inspection").AddComponent<PrototypeEnvironmentBuildCheck>();
-            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "EnvironmentChecks");
+            check._wildlife=wildlife;
+            if (wildlife) HideInspectionHud=true;
+            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, wildlife ? "WildlifeChecks" : "EnvironmentChecks");
             Directory.CreateDirectory(check._output);
             File.WriteAllText(Path.Combine(check._output, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             Application.runInBackground = true;
@@ -38,7 +41,7 @@ namespace ClawCanopy.Prototype
 
         private IEnumerator Guarded()
         {
-            var work = Execute();
+            var work = _wildlife ? WildlifeCheck.Run(_output) : Execute();
             while (true)
             {
                 object next;
@@ -46,7 +49,7 @@ namespace ClawCanopy.Prototype
                 catch (Exception error) { Finish(false, error.ToString()); yield break; }
                 yield return next;
             }
-            Finish(true, "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
+            Finish(true, _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
         }
 
         private IEnumerator Execute()

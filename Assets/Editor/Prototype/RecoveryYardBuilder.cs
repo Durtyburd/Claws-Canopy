@@ -69,6 +69,8 @@ namespace ClawCanopy.EditorTools
                 else if (command == "supplied-creatures") SuppliedAssetRosterBuilder.Build();
                 else if (command == "supplied-roster-check") SuppliedRosterValidation.InspectAndCapture();
                 else if (command == "forest-build") BuildForest();
+                else if (command == "wildlife-art") AdditionalSpeciesBuilder.Build();
+                else if (command == "wildlife-build") BuildScene(LoggingForestBlockoutBuilder.ScenePath,"Builds/WildlifePreview");
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.
                 File.WriteAllText("prototype-result.txt", command + (command == "smoke" || command == "forest-smoke" || command == "loaded-smoke" || command == "network" ? " RUNNING " : " PASS ") + DateTime.UtcNow.ToString("O"));
@@ -325,18 +327,18 @@ namespace ClawCanopy.EditorTools
             BuildScene(LoggingForestBlockoutBuilder.ScenePath);
         }
 
-        private static void BuildScene(string scenePath)
+        private static void BuildScene(string scenePath,string output="Builds/RecoveryPrototype")
         {
             PrototypeAutomationStatus.EnsureBuildReady();
-            Validate(); Directory.CreateDirectory("Builds/RecoveryPrototype");
+            Validate(); Directory.CreateDirectory(output);
             if (!File.Exists(scenePath)) throw new FileNotFoundException("Create the scene first", scenePath);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { scenePath }, locationPathName = "Builds/RecoveryPrototype/ClawCanopyPrototype.exe",
+                scenes = new[] { scenePath }, locationPathName = Path.Combine(output,"ClawCanopyPrototype.exe"),
                 target = BuildTarget.StandaloneWindows64, options = BuildOptions.Development
             });
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 throw new InvalidOperationException("Prototype build failed: " + report.summary.result);
-            File.WriteAllText("Builds/RecoveryPrototype/BUILD_INFO.txt",
+            File.WriteAllText(Path.Combine(output,"BUILD_INFO.txt"),
                 "Built UTC: " + DateTime.UtcNow.ToString("O") + "\nScene: " + scenePath +
                 "\nLaunch normally for play. Developer shortcut adds -csdev for F5/flight tools.\n" +
                 "Prototype limitations and verification: PROTOTYPE_GUIDE.md and IMPLEMENTATION_STATUS.md\n");

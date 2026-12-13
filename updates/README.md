@@ -48,3 +48,6 @@ The latest nine Windows captures are paired with the art references in [Forest r
 ## December 13 · regrowth on the logging loop
 
 The 13 views in [Forest review](../Docs/ForestReview.md) include the north loop, grove floor, south bank and a development HUD view. These are staged Windows host captures. Only the neutral inspection uses brighter lighting.
+
+
+[Compy in the Windows preview](2026-12-13_22-14-45_UTC_wildlife-Compsognathus.png) uses inspection lighting for checking the silhouette.

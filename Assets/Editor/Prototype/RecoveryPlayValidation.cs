@@ -144,7 +144,7 @@ namespace ClawCanopy.EditorTools
                 yield return new WaitForSeconds(0.48f);
                 if (player.Visibility>0.15f) { Finish("Crouching pocket did not conceal host: "+player.Visibility); yield break; }
                 var hidden = System.Array.Find(UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None),
-                    t => !t.IsDead && !t.GetComponent<PrototypeCarcass>().IsLarge && t.WaitingInCover);
+                    t => !t.IsDead && t.GetComponent<PrototypeCarcass>().SpeciesKey=="Raptor" && t.WaitingInCover);
                 if (!hidden) { Finish("No raptor in ambush bed"); yield break; }
                 var origin = hidden.transform.position;
                 Observer(origin + Vector3.forward*8+Vector3.up*0.3f,false);
@@ -171,7 +171,7 @@ namespace ClawCanopy.EditorTools
             // Kill and recover a small body; choose by cargo class rather than FindAny ordering.
             PrototypeCarcass cargo = null;
             foreach (var candidate in UnityEngine.Object.FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None))
-                if (!candidate.IsLarge && candidate.GetComponent<PrototypeHuntTarget>() != null &&
+                if (candidate.SpeciesKey=="Raptor" && candidate.GetComponent<PrototypeHuntTarget>() != null &&
                     !candidate.GetComponent<PrototypeHuntTarget>().IsDead) { cargo = candidate; break; }
             if (cargo == null) { Finish("No living small target to kill"); yield break; }
             cargo.GetComponent<PrototypeHuntTarget>().TakeDamage(1000);

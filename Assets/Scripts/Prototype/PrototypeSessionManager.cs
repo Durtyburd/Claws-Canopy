@@ -22,6 +22,8 @@ namespace ClawCanopy.Prototype
         [SerializeField] private GameObject[] additionalLargeTargetPrefabs;
         [SerializeField] private Transform[] additionalLargeHuntLocations;
 
+        private GameObject _compy, _pachy;
+        private System.Random _nightRandom;
         private PrototypeRun _run;
         private PrototypeRun _subscribedRun;
         private readonly List<GameObject> _spawnedTargets = new List<GameObject>();
@@ -41,6 +43,8 @@ namespace ClawCanopy.Prototype
         public override void Awake()
         {
             maxConnections = 4;
+            _compy=Resources.Load<GameObject>("CompsognathusTarget");
+            _pachy=Resources.Load<GameObject>("PachycephalosaurusTarget");
             RegisterTargetDefinitions();
             base.Awake();
         }
@@ -70,6 +74,8 @@ namespace ClawCanopy.Prototype
 
         private void RegisterTargetDefinitions()
         {
+            if (_compy && !spawnPrefabs.Contains(_compy)) spawnPrefabs.Add(_compy);
+            if (_pachy && !spawnPrefabs.Contains(_pachy)) spawnPrefabs.Add(_pachy);
             if (smallTargetPrefab != null && !spawnPrefabs.Contains(smallTargetPrefab)) spawnPrefabs.Add(smallTargetPrefab);
             if (largeTargetPrefab != null && !spawnPrefabs.Contains(largeTargetPrefab)) spawnPrefabs.Add(largeTargetPrefab);
             if (additionalLargeTargetPrefabs != null)
@@ -140,7 +146,11 @@ namespace ClawCanopy.Prototype
                 ClearExpeditionCargo();
                 foreach (PrototypePlayer player in PrototypePlayer.Active)
                     if (player != null) player.PrepareForNight(true);
+                int seed=System.Guid.NewGuid().GetHashCode();
+                _nightRandom=new System.Random(seed);
+                Wildlife.BeginNight(seed);
                 SpawnHuntTargets();
+                Run.RollOffers(_spawnedTargets,seed);
                 Run.BeginNight();
             }
             finally { _transitioning = false; }
@@ -185,12 +195,37 @@ namespace ClawCanopy.Prototype
                 foreach (var point in largeHuntLocations)
                     if (point != null) SpawnTarget(largeTargetPrefab, point.position);
                 SpawnAdditionalHunts();
+                SeedGroup(_compy,5,new Vector3(-39,0,39));
+                SeedGroup(_pachy,2,new Vector3(34,0,108));
                 return;
             }
             SpawnTarget(smallTargetPrefab, new Vector3(-12f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(0f, 1.1f, 35f));
             SpawnTarget(smallTargetPrefab, new Vector3(12f, 1.1f, 35f));
             SpawnTarget(largeTargetPrefab, new Vector3(0f, 1.8f, 55f));
+        }
+
+        // Vary the group centre and spacing while preserving the driving lanes and
+        // rejecting obstructed feet. Ground is sampled instead of assuming a flat map.
+        private void SeedGroup(GameObject prefab,int count,Vector3 centre)
+        {
+            if (!prefab) return;
+            var motor=prefab.GetComponent<CharacterController>();
+            centre.x+=_nightRandom.Next(-8,9);
+            centre.z+=_nightRandom.Next(-6,7);
+            for (int i=0; i<80 && count>0; i++)
+            {
+                float x=centre.x+_nightRandom.Next(-11,12);
+                float z=centre.z+_nightRandom.Next(-10,11);
+                if (!Physics.Raycast(new Vector3(x,50,z),Vector3.down,out var hit,55,~0,QueryTriggerInteraction.Ignore)
+                    || hit.normal.y<.84f || !hit.collider.name.Contains("shaped forest terrain")) continue;
+                Vector3 at=hit.point+Vector3.up*.08f;
+                float radius=Mathf.Max(.55f,motor.radius);
+                if (Physics.CheckCapsule(at+Vector3.up*radius,at+Vector3.up*(radius+motor.height),
+                    radius,~0,QueryTriggerInteraction.Ignore)) continue;
+                SpawnTarget(prefab,at);
+                count--;
+            }
         }
 
         private void SpawnAdditionalHunts()
@@ -222,7 +257,7 @@ namespace ClawCanopy.Prototype
                 !float.IsFinite(requestedPosition.x) || !float.IsFinite(requestedPosition.z)) return false;
             _spawnedTargets.RemoveAll(item => item == null);
             if (_spawnedTargets.Count >= 24) return false;
-            GameObject prefab = speciesIndex == 0 ? smallTargetPrefab : speciesIndex == 1 ? largeTargetPrefab :
+            GameObject prefab = speciesIndex == 4 ? _compy : speciesIndex == 5 ? _pachy : speciesIndex == 0 ? smallTargetPrefab : speciesIndex == 1 ? largeTargetPrefab :
                 (additionalLargeTargetPrefabs != null && speciesIndex >= 2 && speciesIndex - 2 < additionalLargeTargetPrefabs.Length ? additionalLargeTargetPrefabs[speciesIndex - 2] : null);
             if (prefab == null || Mathf.Abs(requestedPosition.x) > 145 || requestedPosition.z < -55 || requestedPosition.z > 165) return false;
             if (!Physics.Raycast(new Vector3(requestedPosition.x, 150, requestedPosition.z), Vector3.down,
@@ -275,14 +310,15 @@ namespace ClawCanopy.Prototype
             _transitioning = true;
             ClearExpeditionCargo();
             Run.CrewWipe();
-            StartCoroutine(ResetCrewAfterSettlement());
+            StartCoroutine(ResetCrewAfterSettlement(true));
         }
 
-        private IEnumerator ResetCrewAfterSettlement()
+        private IEnumerator ResetCrewAfterSettlement(bool showFall=false)
         {
             // Deadline handlers run inside ledger settlement. Wait until it has published the next
             // day before preparing the crew; this initial slice has no down/revive/spectator loop.
-            yield return null;
+            if (showFall) yield return new WaitForSeconds(3f);
+            else yield return null;
             if (NetworkServer.active)
                 ResetActorsAtBase();
             _transitioning = false;

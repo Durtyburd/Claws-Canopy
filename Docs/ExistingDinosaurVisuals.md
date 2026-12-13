@@ -1,5 +1,13 @@
 # Existing Dinosaur Visuals: Velociraptor and Iguanodon
 
+## Integrated prototype checkpoint — December 13
+
+`ExistingDinosaurVisualBuilder` now fits these existing package models onto the small/large prototype target prefabs. It samples the idle pose and bakes its actual skin vertices for scale/ground placement, rather than trusting animation-wide renderer bounds. Source assets remain unchanged; material derivatives live in `Assets/Art/CreatureVisuals/Materials`.
+
+`PrototypeDinosaurVisual` infers locomotion from replicated root movement, receives attack playback through the validated target RPC, and reads replicated death state. The death clip freezes at its final pose. `PrototypeCorpseHull` enables a simplified bone-aligned compound collider under the existing single cargo Rigidbody; the old proxy colliders are disabled. This is **not an articulated ragdoll**. Builder validation rejects nonuniform bone scales rather than silently distorting hull dimensions.
+
+Forest host smoke passed at 07:48:10 UTC: initialized animators, living-target kill/death state, hook, secure, delivery and duplicate rejection, plus existing sight and bridge checks. Test staging now uses actual center of mass. The inspected `updates/2026-12-13_02-48-09_forest-recovery.png` shows the truck/recovery view, but does not establish all-body collider fit. Remote-client animation, full skeletal ragdolls, settling/dragging stability and supplied replacement-model integration remain open. The findings below are the original intake, preserved as context.
+
 Read-only asset intake for using the supplied low-poly dinosaur models as visuals on the isolated prototype target/carcass. The imported package sources remain unchanged. This note records serialized prefab/controller facts and a safe integration shape; no Unity scene or prefab was edited or opened in Unity for visual validation.
 
 ## Findings

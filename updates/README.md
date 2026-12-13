@@ -1,5 +1,8 @@
 # Screenshot updates
 
+- `2026-12-13_02-48-09_forest-recovery.png`: inspected actual host recovery capture after sampled-pose creature fitting and compound corpse collision. View is dominated by the truck and road; it does not establish all-body fit or articulated ragdolls. Host kill/death-state, hook/secure/delivery and bridge checks passed.
+- `2026-12-13_02-30-58_forest-recovery.png`: earlier animated-creature trial exposed floating/collapse fit issues, prompting sampled skin bounds and replacement of old capsule collision. Retained as iteration evidence.
+
 - `2026-12-13_07-14-03-205_UTC_standalone-forest.png`: inspected actual Windows player capture after the matte truck correction. Shows dirt routes, grass/ferns, low-poly forest and supplied truck in developer mode. Keyboard/mouse/focus and -csdev flag were confirmed in the player log; synthetic keyboard toggles remain inconclusive.
 
 Dated PNGs will be added at meaningful visual/playable checkpoints, with one short caption here. These are actual game captures; placeholder visuals and unverified features will be identified. Avoid routine screenshots that do not show a useful change.

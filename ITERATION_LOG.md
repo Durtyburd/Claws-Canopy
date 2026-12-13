@@ -1,5 +1,11 @@
 # Iteration log
 
+## Animated creature recovery — December 13
+
+- Worked: existing animated rigs retain network/cargo ownership; sampled-pose fit and compound hull build passed, followed by host death/recovery/bridge smoke and a refreshed Windows package.
+- Failed: animation-wide renderer bounds caused poor fit; the old test also assumed the root was the new hull's center of mass. Review found an unchecked uniform bone-scale assumption.
+- Adjustment: bake idle skin vertices, stage recovery from actual COM, reject nonuniform scales, and keep settling/dragging/remote animation tests open. Compound collision is not articulated ragdoll completion.
+
 Purpose: learn quickly from actual results. Add at most three short bullets per meaningful checkpoint: worked, failed, next adjustment. Spend roughly a minute or less; do not log routine tool calls or duplicate the roadmap. Append outcomes when known, including corrections to earlier conclusions.
 
 ## Forest generation and updated package — December 13

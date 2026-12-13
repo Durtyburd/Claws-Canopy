@@ -39,6 +39,7 @@ namespace ClawCanopy.Prototype
             health = Mathf.Max(0, health - damage); _provoked = true;
             if (health > 0) return;
             dead = true; _controller.enabled = false;
+            GetComponent<PrototypeCorpseHull>()?.Activate();
             // A simple single-body collapse proves cargo; multi-bone ragdolls are a separate rigging gate.
             _cargo.Body.isKinematic = false;
             _cargo.Body.AddTorque(transform.right * 100, ForceMode.Impulse);
@@ -86,9 +87,18 @@ namespace ClawCanopy.Prototype
                 Vector3.Distance(transform.position, _target.transform.position) <= 2.5f)
             {
                 _attackTimer = 1.5f;
+                // Send cosmetic feedback before damage can end the expedition and destroy targets.
+                if (NetworkServer.active) RpcPlayAttack();
+                else GetComponent<PrototypeDinosaurVisual>()?.PlayAttack();
                 _target.ReceiveImpact(18, delta.normalized * 8 + Vector3.up * 3);
             }
             if (delta.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(delta);
+        }
+
+        [ClientRpc]
+        private void RpcPlayAttack()
+        {
+            GetComponent<PrototypeDinosaurVisual>()?.PlayAttack();
         }
 
         private bool HasSight(PrototypePlayer player)

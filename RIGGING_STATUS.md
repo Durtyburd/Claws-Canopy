@@ -4,6 +4,8 @@ Audit date: 2026-12-12 (local project date). Owner: Creature Technical Art, Rigg
 
 ## Scope and evidence limits
 
+December 13 prototype update: existing package Velociraptor/Iguanodon animated visuals are integrated on recovery targets. Sampled skin bounds improve fit; bone-aligned compound colliders share the one cargo Rigidbody. Host death-state and recovery smoke passed at 07:48:10 UTC. This does not pass the articulated-ragdoll gate. See `Docs/ExistingDinosaurVisuals.md` for implementation and remaining evidence.
+
 The user wants ragdoll physics for **all gameplay mobs and player characters**. This is a coverage requirement, not a claim that the current prototype implements it. The current `PrototypeHuntTarget` uses a single-body collapse to prove cargo recovery; it is not a multi-bone creature ragdoll.
 
 This intake read the supplied GLB JSON and binary skin-weight/accessor data, hierarchy links, inverse-bind-matrix counts, animation channels/times, and current species-prefab script references. No mesh, skeleton, animation, prefab or source GLB was edited. No visual deformation, animation playback, joint fit, Unity GLB rendering, or physical ragdoll behavior was validated by this audit. **Normalized skin weights and plausible bone counts do not prove a usable rig.**

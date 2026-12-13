@@ -33,6 +33,14 @@ namespace ClawCanopy.EditorTools
             try
             {
                 File.WriteAllText("prototype-result.txt", command + " RUNNING " + DateTime.UtcNow.ToString("O"));
+                if (command == "refresh")
+                {
+                    // Defer import until the polling callback returns; a domain reload may replace
+                    // this assembly. QUEUED is deliberate, not a claim that compilation passed.
+                    File.WriteAllText("prototype-result.txt", "refresh QUEUED " + DateTime.UtcNow.ToString("O"));
+                    EditorApplication.delayCall += () => AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+                    return;
+                }
                 if (command == "create") Create();
                 else if (command == "build") Build();
                 else if (command == "validate") Validate();
@@ -47,6 +55,7 @@ namespace ClawCanopy.EditorTools
                 else if (command == "forest-audit") ForestSceneAudit.Inspect();
                 else if (command == "truck-visuals") ImportedTruckVisuals.Apply();
                 else if (command == "terrain-reference") OriginalTerrainInspection.Inspect();
+                else if (command == "dinosaur-visuals") ExistingDinosaurVisualBuilder.Build();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.

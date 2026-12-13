@@ -1,6 +1,6 @@
 # Wilderness art direction
 
-The original game's terrain is also an explicit user reference. Preserve its assets and inspect its ground layers, vegetation and landforms (`OriginalTerrainReference.md`) before evolving the new scene. Corn Shucker's approved ground-level dirt-road and landscape captures are the closer reference for grass/soil transitions and rolling ground. These inspirations supplement the original style rather than authorizing deletion of the source terrain.
+The original game's terrain is the baseline style the user already likes. Preserve its assets and use its ground layers, vegetation and landforms (`OriginalTerrainReference.md`) when evolving the new scene. Corn Shucker's approved ground-level dirt-road and landscape captures provide additional guidance for grass/soil transitions and rolling ground. Keep the original visual character while adapting the layout for giant redwoods, truck routes and the river. These references do not authorize deletion of the source terrain.
 
 Use [RV There Yet?](https://store.steampowered.com/app/3949040/RV_There_Yet/) as the requested wilderness reference: readable low-poly masses, clear terrain silhouettes, and routes framed by vegetation and rocks. Our composition is a nighttime redwood hunting forest with its own layout and existing project assets.
 

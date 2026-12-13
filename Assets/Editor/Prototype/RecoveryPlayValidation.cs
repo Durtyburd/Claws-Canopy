@@ -38,6 +38,7 @@ namespace ClawCanopy.EditorTools
             _previousStartScene = EditorSceneManager.playModeStartScene;
             SessionState.SetString(Key + ".previous", _previousStartScene == null ? "" : AssetDatabase.GetAssetPath(_previousStartScene));
             SessionState.SetBool(Key, true);
+            SessionState.SetBool(Key + ".animated", false);
             SessionState.SetBool(Key + ".forest", scenePath == LoggingForestBlockoutBuilder.ScenePath);
             EditorSceneManager.playModeStartScene = sceneAsset;
             EditorApplication.isPlaying = true;
@@ -83,6 +84,17 @@ namespace ClawCanopy.EditorTools
             var target = UnityEngine.Object.FindAnyObjectByType<PrototypeHuntTarget>();
             var truck = UnityEngine.Object.FindAnyObjectByType<PrototypeTruck>();
             if (target == null || truck == null || !manager.Run.IsNightActive) { Finish("Expedition failed to initialize"); yield break; }
+            yield return null; // Newly spawned debug actors need their first Animator evaluation.
+            int animatedTargets = 0;
+            foreach (var visual in UnityEngine.Object.FindObjectsByType<PrototypeDinosaurVisual>(FindObjectsSortMode.None))
+            {
+                var animator = visual.GetComponentInChildren<Animator>();
+                if (animator == null || !animator.isInitialized || animator.runtimeAnimatorController == null ||
+                    animator.runtimeAnimatorController.animationClips.Length == 0 || animator.applyRootMotion)
+                { Finish("Dinosaur visual has no initialized, in-place animation rig"); yield break; }
+                animatedTargets++;
+            }
+            SessionState.SetBool(Key + ".animated", animatedTargets > 0);
             if (SessionState.GetBool(Key + ".forest", false))
             {
                 string routeFailure = null;
@@ -100,11 +112,24 @@ namespace ClawCanopy.EditorTools
             // Kill and recover a small body; choose by cargo class rather than FindAny ordering.
             PrototypeCarcass cargo = null;
             foreach (var candidate in UnityEngine.Object.FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None))
-                if (!candidate.IsLarge) { cargo = candidate; break; }
-            if (cargo == null) { Finish("No small target"); yield break; }
+                if (!candidate.IsLarge && candidate.GetComponent<PrototypeHuntTarget>() != null &&
+                    !candidate.GetComponent<PrototypeHuntTarget>().IsDead) { cargo = candidate; break; }
+            if (cargo == null) { Finish("No living small target to kill"); yield break; }
             cargo.GetComponent<PrototypeHuntTarget>().TakeDamage(1000);
+            if (!cargo.GetComponent<PrototypeHuntTarget>().IsDead) { Finish("Damage did not kill the living target"); yield break; }
+            var deathAnimator = cargo.GetComponentInChildren<Animator>();
+            if (deathAnimator != null)
+            {
+                yield return new WaitForSeconds(0.35f);
+                if (!deathAnimator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Velociraptor_Death"))
+                { Finish("Killed small target did not enter its death animation"); yield break; }
+                yield return new WaitForSeconds(Mathf.Clamp(deathAnimator.GetCurrentAnimatorStateInfo(0).length, 0.5f, 5));
+            }
             var winch = truck.GetComponent<PrototypeWinch>();
-            cargo.Body.position = truck.WinchPoint.position + Vector3.back * 1.5f;
+            // The anatomical hull moves center of mass away from the old capsule's root origin.
+            // Stage the actual recovery point behind the truck rather than assuming COM == root.
+            Vector3 recoveryPoint = truck.WinchPoint.position - truck.transform.forward * 2.7f;
+            cargo.Body.position += recoveryPoint - cargo.Body.worldCenterOfMass;
             cargo.Body.linearVelocity = Vector3.zero; cargo.Body.angularVelocity = Vector3.zero;
             // Rigidbody teleport is applied by physics before Transform-based interaction distances are read.
             yield return new WaitForFixedUpdate();
@@ -117,7 +142,7 @@ namespace ClawCanopy.EditorTools
                 yield break;
             }
             if (winch.TryAttach(cargo, player.transform)) failure = failure ?? "Duplicate hook accepted";
-            if (!winch.TrySecure()) { Finish("Secure rejected close body: " + winch.Status); yield break; }
+            if (!winch.TrySecure()) { Finish("Secure rejected close body: " + winch.Status + "; COM distance=" + Vector3.Distance(truck.WinchPoint.position, cargo.Body.worldCenterOfMass)); yield break; }
             yield return new WaitForFixedUpdate();
             if (!cargo.IsSecured || winch.SecuredCount != 1) failure = failure ?? "Cargo secure state mismatch";
             Directory.CreateDirectory("updates");
@@ -139,7 +164,7 @@ namespace ClawCanopy.EditorTools
         private static void Finish(string failure)
         {
             bool forest = SessionState.GetBool(Key + ".forest", false);
-            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, kill, hook, secure, delivery, duplicate rejection" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") : "FAIL: " + failure);
+            File.WriteAllText("prototype-play-result.txt", failure == null ? "PASS: host spawn, sight/cover/memory, night start, development flight toggle, corpse spawn, truck motion, living-target kill, hook, secure, delivery, duplicate rejection" + (forest ? "; forest road clearance, road support, both physical bridge crossings" : "") + (SessionState.GetBool(Key + ".animated", false) ? "; initialized animated targets and death state" : "") : "FAIL: " + failure);
             if (forest) File.Copy("prototype-play-result.txt", "forest-play-result.txt", true);
             File.WriteAllText("prototype-result.txt", "smoke " + (failure == null ? "PASS " : "FAIL ") + DateTime.UtcNow.ToString("O"));
             if (failure != null) Debug.LogError("Recovery smoke: " + failure); else Debug.Log("Recovery host smoke passed");

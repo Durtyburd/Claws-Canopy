@@ -31,6 +31,8 @@ Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking 
 
 ## Script inventory
 
+Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentation only; `PrototypeCorpseHull` enables bone-aligned compound collision under the existing cargo Rigidbody at death. `ExistingDinosaurVisualBuilder` fits existing package rigs from sampled skin vertices and rejects nonuniform bone scales. These do not implement articulated ragdolls. Setup/evidence: `Docs/ExistingDinosaurVisuals.md`.
+
 | Script | Responsibility |
 |---|---|
 | [ AI/DetectionUtils.cs ](Assets/Scripts/AI/DetectionUtils.cs) | Shared visibility-scaled distance test used by dinosaur perception. |

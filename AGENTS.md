@@ -1,5 +1,7 @@
 # Project working instructions
 
+Use the shared forest review in [PROJECT_AGENTS.md](PROJECT_AGENTS.md) for environment milestones. Project Codex roles live in .codex/agents. Use the project tracker for handoffs. These roles operate independently of external assistants and paid generation tools.
+
 “Claw & Canopy” is the working title only. Do not assume final branding or rename project folders, namespaces, assets or external identities without a deliberate migration.
 
 User workflow: continue through roadmap tasks after each milestone, use existing assets, update the playable Windows build and push tested source milestones periodically. Use lighter models for bounded suitable agent work; do not select higher-tier models. Preserve unrelated local edits/deletions when staging. Developer launch uses the exact `-csdev` shortcut flag; ordinary launches keep cheats disabled. Confirmed design answers are maintained in [Docs/DesignDecisions.md](Docs/DesignDecisions.md).

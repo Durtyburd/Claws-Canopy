@@ -135,6 +135,9 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
   captured=datetime.fromtimestamp(source.stat().st_mtime,timezone.utc).strftime('%Y-%m-%d_%H-%M-%S_UTC')
   target=ROOT/'updates'/f'{captured}_{label}.png';target.parent.mkdir(exist_ok=True)
   shutil.copy2(source,target);artifacts.append(str(target.relative_to(ROOT)))
+ if environment:
+  from forest_review import review
+  review(artifacts)
  return artifacts
 def run(profile):
  start=now(); steps=[]; status(profile,'starting','',start,steps)

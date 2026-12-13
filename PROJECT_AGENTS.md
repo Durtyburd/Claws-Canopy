@@ -4,6 +4,17 @@ Updated 2026-12-12. Companion: [REVAMP_PLAN.md](REVAMP_PLAN.md).
 
 These are reusable roles, not permanently running processes. They must be instantiated with the project context and a bounded task when needed. No agent, automation, or background schedule is installed by this document. Initially one agent may wear several hats; use specialists only when the task merits it.
 
+## Shared forest review
+
+The lead assigns one owner per asset and one writer for the Unity scene. Use the same [tracker](Docs/PROJECT_TRACKER.md), dated screenshots in updates and iteration log across tools. At handoff record the tested commit or build time, paths changed, evidence, unresolved defects and next owner. Keep private assistant histories and machine settings outside the repository.
+
+1. Forest art director (`forest_art_director`) compares player-height views with the supplied references and selects one composition problem for the next pass.
+2. Unity environment specialist (`unity_environment`) implements that pass within assigned files. The lead runs the environment checkpoint, checks both crossings and records any measured frame times.
+3. Playtest critic (`playtest_critic`) reviews the result independently using observation, player impact, fix and retest. Label screenshots, hands-on play and code review accurately.
+4. The lead records the decision in the tracker. Compare the same trail, fern and river views in night lighting before expanding the approach across the map. Include a neutral view for diagnosing materials and a normal HUD view for playability.
+
+Codex definitions live in .codex/agents. Other tools can use these responsibilities directly from this document. No background sync or external service is required.
+
 ## Roster
 
 | Role / reusable task name | Owns and delivers | Activate when |

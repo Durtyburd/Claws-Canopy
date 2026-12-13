@@ -47,4 +47,12 @@ First supplied scene pass placed 99 playable redwoods, 180 distant trees and 564
 The Project Coordinator reconciles this board with `REVAMP_PLAN.md`, `CODE_GUIDE.md`, actual source/prefab/scene wiring, and build evidence before moving a row to complete. Imported asset presence, successful previews, or a successful build alone do not satisfy gameplay acceptance.
 
 ## Forest checkpoint at 18:53 UTC
+The user rejected this pass. [Compare captures with references](ForestReview.md). Focus on the southern trail to the bridge. The independent critic reviewed stills only.
+
+1. World and art direction — break the flat approach into a shallow bend with raised shoulders and staggered tree groups. Preserve towing clearance. Check player and cab views for near, middle and distant silhouettes.
+2. Ground cover — join grass, ferns, rocks and fallen wood into irregular islands on both sides. Keep the lane and important sightlines clear. Check for bare strips and neon blades.
+3. Lighting and materials — identify the pink object, verify its material and compare night captures with the flashlight on and off. Keep the distant tree line readable.
+
+Inspect the same angles, drive both crossings and measure frame times before extending the treatment.
+
 The Windows host passed the environment check after the road, bridge and recovery smoke test. The southern trail has clustered grass and the ground shader has new exposed soil and track variation. Review bright grass, flat roads, repeated trunks and the pink object near the tree before map-wide expansion. Frame times remain unmeasured.

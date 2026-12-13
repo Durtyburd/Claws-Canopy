@@ -1,0 +1,5 @@
+name = "unity_environment"
+description = "Implement or diagnose scoped Unity forest rendering, terrain, lighting and asset integration."
+developer_instructions = """
+Read AGENTS.md and PROJECT_AGENTS.md. Check actual Unity sources and material assignments before changing anything. Reuse the supplied art and existing URP project. Preserve GUIDs, physical clearances, stealth cover and network authority. Prefer shared meshes, instancing and bounded light costs. Separate measured frame times from geometry counts. Only edit explicitly assigned files. The lead owns the open Editor, scene generation, builds and Git unless explicitly delegated. Report changes, checks run and outstanding risks. Use local tools only unless the user authorizes a service.
+"""

@@ -63,7 +63,8 @@ namespace ClawCanopy.EditorTools
             new Model("trex", "trex")
         };
 
-        private static bool Capture(GameObject source, string outputName, Vector3 cameraDirection)
+        /// <summary>Render an isolated source/prefab, optionally sampling one animation pose for review.</summary>
+        public static bool Capture(GameObject source, string outputName, Vector3 cameraDirection, AnimationClip poseClip = null, float poseTime = 0)
         {
             PreviewRenderUtility preview = null;
             GameObject instance = null;
@@ -98,6 +99,11 @@ namespace ClawCanopy.EditorTools
                 instance.name = source.name + " (preview only)";
                 instance.hideFlags = HideFlags.HideAndDontSave;
                 preview.AddSingleGO(instance);
+                if (poseClip != null)
+                {
+                    var animator = instance.GetComponentInChildren<Animator>(true);
+                    poseClip.SampleAnimation(animator != null ? animator.gameObject : instance, poseTime);
+                }
 
                 if (!TryGetBounds(instance, out Bounds bounds))
                 {
@@ -155,17 +161,29 @@ namespace ClawCanopy.EditorTools
 
         private static bool TryGetBounds(GameObject root, out Bounds bounds)
         {
-            var renderers = root.GetComponentsInChildren<Renderer>(true);
-            if (renderers.Length == 0)
+            bool found = false; bounds = default;
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
             {
-                bounds = default;
-                return false;
+                if (!renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                if (renderer is SkinnedMeshRenderer skin)
+                {
+                    var mesh = new Mesh();
+                    try
+                    {
+                        skin.BakeMesh(mesh, true);
+                        foreach (var vertex in mesh.vertices)
+                        {
+                            Vector3 point = skin.transform.TransformPoint(vertex);
+                            if (!found) { bounds = new Bounds(point, Vector3.zero); found = true; }
+                            else bounds.Encapsulate(point);
+                        }
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(mesh); }
+                }
+                else if (!found) { bounds = renderer.bounds; found = true; }
+                else bounds.Encapsulate(renderer.bounds);
             }
-
-            bounds = renderers[0].bounds;
-            for (int i = 1; i < renderers.Length; i++)
-                bounds.Encapsulate(renderers[i].bounds);
-            return true;
+            return found;
         }
 
         private readonly struct Model

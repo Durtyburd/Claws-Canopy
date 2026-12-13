@@ -1,5 +1,9 @@
 # Screenshot updates
 
+- `2026-12-13_10-40-46_standalone-supplied-models.png`: inspected actual Windows build capture with the supplied live raptor and soldier art. The crew is a visual fixture, not a remote client. Uses normal night lighting; the developer model probe stages the view.
+- `2026-12-13_10-40-48_standalone-supplied-ragdoll.png`: same actual Windows probe after raptor death and articulation. Packaged model check passed; remote co-op/input and full player ragdoll scope remain open.
+- `2026-12-13_10-27-35_forest-recovery.png`: inspected actual host recovery capture with supplied crew/raptor visual fixtures beside the truck. Fixtures do not establish multiplayer acceptance. Host recovery and both-size physics checks passed.
+
 - `2026-12-13_03-16-57_forest-recovery.png`: inspected actual host capture showing a collapsed articulated raptor secured on the supplied truck. Fallen orientation and COM-based bed placement replace upright-root placement. Both-size settling/joint-gap and small secure/delivery checks passed; loaded-loop/remote/large-towing acceptance remains separate.
 
 - `2026-12-13_03-00-41_forest-layout-overview.png`: inspected current Unity forest scene overview, with temporary bright inspection lighting and fog disabled to show layout. This is not nighttime gameplay lighting. Roads, terrain, river and bridges are visible. Saved source lighting was restored.

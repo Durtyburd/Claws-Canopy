@@ -1,5 +1,11 @@
 # Confirmed design decisions
 
+## Latest map and scale direction — December 13
+
+- Use the user-supplied redwood concept in `Docs/ArtReferences/RedwoodForestConcept.jpg`: giant flared trunks, dense fern/groundcover, river valleys/waterfalls, clearings and ridges, adapted to stylized nighttime gameplay.
+- Use a fixed 1.8 m human reference and put all dinosaurs into coherent species-relative scale. Keep uniform proportions; scale collision, physics, hauling and placement checks along with art.
+- Raptor choice explicitly confirmed: human-height movie-style raptor, retaining its current hunting role. It is not intended as a small scientific Velociraptor.
+
 December 13, 2026. These are user decisions, not claims of implemented gameplay. Newer explicit decisions supersede older roadmap alternatives. Working title: Claw & Canopy.
 
 ## Forest, water and travel

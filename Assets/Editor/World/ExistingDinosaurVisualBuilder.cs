@@ -31,6 +31,8 @@ namespace ClawCanopy.EditorTools
             BuildTarget(SmallTargetPath, SmallModelPath, SmallLength);
             BuildTarget(LargeTargetPath, LargeModelPath, LargeLength);
             AssetDatabase.SaveAssets();
+            if (AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Art/CreatureVisuals/SuppliedRaptor/RaptorWorkingRig.asset") != null)
+                SuppliedRaptorVisualBuilder.Build();
             Debug.Log("Animated dinosaur visuals added to the saved prototype target prefabs.");
         }
 
@@ -73,20 +75,23 @@ namespace ClawCanopy.EditorTools
                 if (animator == null) throw new InvalidOperationException("Dinosaur prefab has no Animator: " + modelPath);
                 foreach (var clip in animator.runtimeAnimatorController.animationClips)
                     if (clip.name.EndsWith("_Idle", StringComparison.OrdinalIgnoreCase)) { clip.SampleAnimation(model, 0); break; }
-                Bounds bounds = PoseBounds(model);
-                if (bounds.size.x <= 0.001f) throw new InvalidOperationException("Dinosaur model has no measurable length on local X: " + modelPath);
-
-                float scale = desiredLength / bounds.size.x;
-                model.transform.localScale = Vector3.one * scale;
                 // Bounds establish length, but not which end is the head. Use the inspected named
                 // head joint to point the existing rig forward rather than guessing an axis sign.
-                Transform head = null;
+                Transform head = null, pelvis = null;
                 foreach (var bone in model.GetComponentsInChildren<Transform>(true))
-                    if (bone.name == "Head_M") { head = bone; break; }
-                if (head == null) throw new InvalidOperationException("Missing inspected Head_M joint: " + modelPath);
-                Vector3 forward = Vector3.ProjectOnPlane(head.position - model.transform.position, Vector3.up);
+                {
+                    if (bone.name == "Head_M") head = bone;
+                    if (bone.name == "Root_M") pelvis = bone;
+                }
+                if (head == null || pelvis == null) throw new InvalidOperationException("Missing inspected head/pelvis joints: " + modelPath);
+                Vector3 forward = Vector3.ProjectOnPlane(head.position - pelvis.position, Vector3.up);
                 if (forward.sqrMagnitude < 0.001f) throw new InvalidOperationException("Cannot establish dinosaur facing: " + modelPath);
                 model.transform.localRotation = Quaternion.FromToRotation(forward.normalized, Vector3.forward);
+                // Fit longitudinal extent AFTER facing +Z. The package model's original X extent
+                // is its width, so using it as length produced an oversized, mismatched reference rig.
+                Bounds bounds = PoseBounds(model);
+                if (bounds.size.z <= 0.001f) throw new InvalidOperationException("Dinosaur has no measurable longitudinal extent.");
+                model.transform.localScale *= desiredLength / bounds.size.z;
                 bounds = PoseBounds(model);
                 Vector3 offset = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
                 model.transform.localPosition = offset;
@@ -130,7 +135,8 @@ namespace ClawCanopy.EditorTools
                 var baked = new Mesh();
                 try
                 {
-                    skin.BakeMesh(baked);
+                    // Compensate renderer scale; TransformPoint below applies it exactly once.
+                    skin.BakeMesh(baked, true);
                     foreach (var vertex in baked.vertices)
                     {
                         Vector3 point = skin.transform.TransformPoint(vertex);

@@ -1,5 +1,13 @@
 # Wilderness art direction
 
+## User-supplied redwood concept
+
+The current composition reference is [RedwoodForestConcept.jpg](ArtReferences/RedwoodForestConcept.jpg), supplied December 13. It is concept/reference art, not a game screenshot, an asset license, or final naming. Its daylight makes the forms readable; the game remains a stylized low-poly night hunt.
+
+Carry over enormous reddish trunks with flared roots, layered groves, a thick fern/grass/groundcover floor, mossy rocks and fallen timber, uneven river valleys with small waterfalls, open fern clearings, and wooded ridge overlooks. Build believable landforms and vegetation clusters around truck-sized route corridors. The forest should continue beyond the road rather than read as trees scattered on a rectangular flat yard. Keep the original terrain's familiar ground palette and materials, with Corn Shucker informing road/grass transitions.
+
+Next map pass: improve trunk taper/root flares; shape valley banks and ridge silhouettes; make road bends follow terrain; cluster vegetation while preserving loaded-truck clearance; and create one composed river/fern/redwood view before repeating it across the full region. Night readability, actual concealment zones, collision, return routes and measured rendering cost remain part of acceptance.
+
 The original game's terrain is the baseline style the user already likes. Preserve its assets and use its ground layers, vegetation and landforms (`OriginalTerrainReference.md`) when evolving the new scene. Corn Shucker's approved ground-level dirt-road and landscape captures provide additional guidance for grass/soil transitions and rolling ground. Keep the original visual character while adapting the layout for giant redwoods, truck routes and the river. These references do not authorize deletion of the source terrain.
 
 Use [RV There Yet?](https://store.steampowered.com/app/3949040/RV_There_Yet/) as the requested wilderness reference: readable low-poly masses, clear terrain silhouettes, and routes framed by vegetation and rocks. Our composition is a nighttime redwood hunting forest with its own layout and existing project assets.

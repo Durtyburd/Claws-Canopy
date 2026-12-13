@@ -70,6 +70,15 @@ namespace ClawCanopy.EditorTools
             if (perceptionFailure != null) { Finish(perceptionFailure); yield break; }
             manager.BeginOrEndNight(player);
             yield return new WaitForSeconds(0.5f);
+            var crewVisual = player.GetComponentInChildren<PrototypeCrewVisual>(true);
+            if (crewVisual != null)
+            {
+                var crewAnimator = crewVisual.GetComponentInChildren<Animator>(true);
+                if (crewAnimator == null || !crewAnimator.isInitialized || crewAnimator.runtimeAnimatorController == null || crewAnimator.applyRootMotion)
+                { Finish("Supplied crew model did not initialize its in-place Animator"); yield break; }
+                foreach (var clip in crewAnimator.runtimeAnimatorController.animationClips)
+                    if (clip.legacy) { Finish("Crew controller contains a legacy-only clip"); yield break; }
+            }
             if (!player.ApplyDevelopmentAction(0) || !player.DebugFlightActive)
             { Finish("Development flight did not enable"); yield break; }
             if (!player.ApplyDevelopmentAction(0) || player.DebugFlightActive)
@@ -190,6 +199,28 @@ namespace ClawCanopy.EditorTools
                 foreach (var limb in cargo.GetComponentsInChildren<Rigidbody>())
                     if (!limb.isKinematic) failure = failure ?? "Secured small ragdoll retained a dynamic limb";
             Directory.CreateDirectory("updates");
+            if (crewVisual != null)
+            {
+                // A non-networked visual fixture shows the supplied crew art in the real game
+                // camera. It is not a fake remote connection or multiplayer acceptance evidence.
+                var display = new GameObject("Crew model inspection fixture - not a network player");
+                display.transform.position = new Vector3(-3, 0.15f, -1);
+                display.transform.rotation = Quaternion.Euler(0, 180, 0);
+                var prefabVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prototype/Player.prefab").transform.Find("SuppliedCrewVisual");
+                UnityEngine.Object.Instantiate(prefabVisual.gameObject, display.transform);
+                var raptorDisplay = new GameObject("Raptor model inspection fixture - not a network actor");
+                raptorDisplay.SetActive(false);
+                raptorDisplay.transform.position = new Vector3(3, 0.15f, 1);
+                raptorDisplay.transform.rotation = Quaternion.Euler(0, 180, 0);
+                var raptorVisual = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prototype/SmallTarget.prefab").transform.Find("DinosaurVisual");
+                UnityEngine.Object.Instantiate(raptorVisual.gameObject, raptorDisplay.transform);
+                foreach (var collider in raptorDisplay.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+                foreach (var joint in raptorDisplay.GetComponentsInChildren<Joint>(true)) UnityEngine.Object.DestroyImmediate(joint);
+                foreach (var body in raptorDisplay.GetComponentsInChildren<Rigidbody>(true)) UnityEngine.Object.DestroyImmediate(body);
+                raptorDisplay.SetActive(true);
+                player.transform.position = new Vector3(-2, 0.2f, -10);
+                yield return new WaitForSeconds(0.3f);
+            }
             ScreenCapture.CaptureScreenshot(Path.GetFullPath("updates/" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") +
                 (SessionState.GetBool(Key + ".forest", false) ? "_forest-recovery.png" : "_recovery-prototype.png")));
             yield return new WaitForSeconds(0.2f);

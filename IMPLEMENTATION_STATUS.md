@@ -4,7 +4,7 @@ Working title only: Claw & Canopy. Updated December 13, 2026.
 
 ## Latest playable package
 
-Windows forest development build succeeded at **08:20:45 UTC**, including first articulated dinosaur corpses, clearing hunt starts, preserved cargo pose and the deferred ground-rendering fix. Launch `Builds/RecoveryPrototype/Play Prototype.lnk` normally or `Play Prototype Dev.lnk` with `-csdev`. `BUILD_INFO.txt` beside the executable records scene and build time. Both launch modes started a real standalone host on the preceding landscape build. Normal launch omits developer HUD instructions; developer launch shows them and logs the flag as enabled. The newest articulation package has not yet had a standalone launch check.
+Windows forest development build succeeded at **15:39:45 UTC**, including supplied soldier locomotion and the supplied raptor mesh on the working animated/articulated rig. Launch `Builds/RecoveryPrototype/Play Prototype.lnk` normally or `Play Prototype Dev.lnk` with `-csdev`. `BUILD_INFO.txt` records scene/build time. The explicit packaged `-csdev -cs-model-check` passed at **15:40:49 UTC**, starting a real host/night, checking model material/Animator startup, capturing live models and checking articulated raptor death. This is separate from keyboard or remote co-op verification. See `Docs/SuppliedModelIntegration.md`.
 
 The standalone detects Keyboard and Mouse with focus. Automated synthetic F5/flashlight keystrokes did not visibly toggle the controls, so **standalone keyboard verification remains inconclusive**. Host API flight/spawn checks passed. Double-Space keyboard timing and real remote-client inputs still need a direct play check.
 
@@ -20,9 +20,11 @@ The standalone detects Keyboard and Mouse with focus. Automated synthetic F5/fla
 
 ## Current limits and next slice
 
+Supplied soldier/raptor model integration is now a first playable pass. Host recovery passed at 15:27:36 UTC and the full small-cargo loop passed at 15:30:34 UTC with the supplied raptor. Claw/neck weighting, foot contact, player crouch/seated poses, player ragdolls and remote animation remain open. The user confirmed a 1.8 m human scale reference and human-height movie-style raptor; the rest of the species-scale pass is next. The user-supplied redwood concept is saved under `Docs/ArtReferences` and recorded in `Docs/ArtDirection.md`.
+
 Existing package Velociraptor/Iguanodon targets now have a first articulated corpse setup: 14 limited-joint child bodies plus the cargo anchor. Host handoff, bounded settling and joint-gap checks for both sizes passed at 08:16:58 UTC, together with small secure/delivery. Secured cargo preserves fallen orientation and seats physical COM on the bed. Forest starts use terrain/clearance-checked markers in clearings rather than stationary targets in the road. The complete small-cargo loaded loop passed at 08:19:13 UTC: both bridges, turns, root/limb following and one delivery. Remote poses, large towing, moving-animation death and snags remain unverified. See `Docs/RagdollPrototype.md`.
 
-Supplied replacement rig integration, player ragdolls/downed/dead/spectating/revival, swimming, truck self-recovery, AI hearing/proximity voice, Compy carrying, full shop/upgrades/contracts, persistence and Steam joining remain pending. Current expiry/reset behavior is the prototype rule in `PROTOTYPE_GUIDE.md`, not the full confirmed design.
+Remaining supplied creature conversions, player ragdolls/downed/dead/spectating/revival, swimming, truck self-recovery, AI hearing/proximity voice, Compy carrying, full shop/upgrades/contracts, persistence and Steam joining remain pending. Current expiry/reset behavior is the prototype rule in `PROTOTYPE_GUIDE.md`, not the full confirmed design.
 
 `Docs/ForestPerformance.md` is a saved-scene geometry/light inventory, not an FPS/GPU-memory benchmark. Packaged 1–4 player performance, long sessions, reconnects and all cargo sizes remain unverified.
 

@@ -25,7 +25,7 @@ namespace ClawCanopy.EditorTools
             new Vector3(0f, 0f, 52f), new Vector3(0f, 0f, 105f), new Vector3(0f, 0f, 137f),
             new Vector3(30f, 0f, 140f), new Vector3(62f, 0f, 137f), new Vector3(65f, 0f, 92f),
             new Vector3(65f, 0f, 52f), new Vector3(65f, 0f, 43f), new Vector3(35f, 0f, 40f),
-            new Vector3(4f, 0f, 40f), new Vector3(0f, 0f, 12f), new Vector3(8f, 0f, 0f)
+            new Vector3(4f, 0f, 40f), new Vector3(0f, 0f, 12f), new Vector3(11f, 0f, 0f)
         };
 
         static LoadedRecoveryValidation() { EditorApplication.playModeStateChanged += OnPlayState; }
@@ -122,7 +122,7 @@ namespace ClawCanopy.EditorTools
                 for (int i = 0; i < Waypoints.Length; i++)
                 {
                     string driveFailure = null;
-                    yield return DriveTo(truck, Waypoints[i], i == 1 || i == 6, error => driveFailure = error);
+                    yield return DriveTo(truck, Waypoints[i], i == 1 || i == 6, error => driveFailure = error, i == Waypoints.Length - 1 ? 2f : 3.5f);
                     if (driveFailure != null) { failure = driveFailure; yield break; }
                     if (cargo != null && (!cargo.IsSecured || winch.SecuredCount != 1))
                     { failure = "Cargo detached during route leg " + i; yield break; }
@@ -155,7 +155,7 @@ namespace ClawCanopy.EditorTools
             }
         }
 
-        private static IEnumerator DriveTo(PrototypeTruck truck, Vector3 destination, bool bridge, Action<string> complete)
+        private static IEnumerator DriveTo(PrototypeTruck truck, Vector3 destination, bool bridge, Action<string> complete, float arrivalRange = 3.5f)
         {
             truck.SetDriven(true);
             float deadline = Time.realtimeSinceStartup + 24f;
@@ -166,7 +166,7 @@ namespace ClawCanopy.EditorTools
             {
                 Vector3 delta = destination - truck.Body.position;
                 Vector3 flatDelta = Vector3.ProjectOnPlane(delta, Vector3.up);
-                if (flatDelta.magnitude < 3.5f)
+                if (flatDelta.magnitude < arrivalRange)
                 {
                     truck.SetDriven(false);
                     if (bridge && !crossedBridge) { complete("Loaded truck did not reach bridge waypoint " + destination); yield break; }

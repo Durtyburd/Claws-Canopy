@@ -59,6 +59,10 @@ namespace ClawCanopy.EditorTools
                 else if (command == "truck-visuals") ImportedTruckVisuals.Apply();
                 else if (command == "terrain-reference") OriginalTerrainInspection.Inspect();
                 else if (command == "dinosaur-visuals") ExistingDinosaurVisualBuilder.Build();
+                else if (command == "raptor-inspect") SuppliedRaptorInspection.Inspect();
+                else if (command == "player-visuals") SuppliedPlayerVisualBuilder.Build();
+                else if (command == "raptor-visuals") SuppliedRaptorVisualBuilder.Build();
+                else if (command == "supplied-visuals-check") SuppliedVisualValidation.InspectAndCapture();
                 else if (command == "forest-build") BuildForest();
                 else throw new InvalidOperationException("Unknown prototype command");
                 // Starting Play Mode schedules work; only the runner can report the final outcome.

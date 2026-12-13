@@ -1,5 +1,11 @@
 # Iteration log
 
+## Supplied models — December 13
+
+- Worked: soldier locomotion and supplied raptor skin share the existing authoritative roots; pose, host recovery, loaded loop and packaged model/ragdoll checks passed.
+- Failed: fitting measured snapshot scale twice; initial reference sizing used width as length; fine-joint anatomy and side mixing distorted the transferred skin; a dirty original scene paused packaging.
+- Adjustment: correct the fit axes/scale, use coarse anatomically matched influences, review side poses as well as numbers, preserve both disk/open scene snapshots before saving, and keep packaged checks opt-in.
+
 ## Jointed corpses and loaded route — December 13
 
 - Worked: both-size settling/joint checks and small recovery passed; the loaded loop crossed both bridges, kept every limb with the truck and delivered once.

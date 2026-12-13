@@ -31,6 +31,8 @@ Add future Vehicles, Recovery, Hunts, Economy, Core, Persistence and Networking 
 
 ## Script inventory
 
+Supplied art: `SuppliedPlayerVisualBuilder` owns the player child/controller/clip derivatives; `PrototypeCrewVisual` reads replicated movement for presentation. `SuppliedRaptorVisualBuilder` and `SkinWeightTransfer` bind the supplied mesh to the working rig. `SuppliedVisualValidation` captures sampled poses; `PrototypeModelBuildCheck` is an explicit development-command-line packaged asset check. Source GLBs stay untouched. Setup, verified scope and art/lifecycle limits: `Docs/SuppliedModelIntegration.md`.
+
 Prototype creature visuals: `PrototypeDinosaurVisual` owns animation presentation; `PrototypeCorpseHull` enables the authored colliders. `PrototypeCreatureRagdoll` owns host articulation, remote bone presentation and cargo freeze/relocation. `ExistingDinosaurVisualBuilder` fits package rigs from sampled skin vertices and rejects nonuniform bone scales. First jointed implementation and evidence limits: `Docs/RagdollPrototype.md`. `ForestHuntPlacement` authors checked clearing starts; `ForestOverviewCapture` renders a temporary inspection view. Player rescue remains a separate lifecycle.
 
 | Script | Responsibility |

@@ -96,3 +96,8 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked — a loaded run exposed the stale straight-line steering through the new ridge.
 - Failed — checking the cargo object in the same frame as the transaction confused receipt time with end-of-frame destruction.
 - Adjusted — steer with the authored road curve and check both the receipt and physical removal after frame end.
+
+### River and torch, 2026-12-13
+- Worked — sourcing the bank edges from the ground collider preserved the actual terrain height.
+- Failed — the initial orbital capture showed default Unity materials rendering pink in Windows.
+- Adjusted — use explicit URP materials, inspect the packaged build and retain matched off/on views.

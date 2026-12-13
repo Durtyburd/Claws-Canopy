@@ -195,12 +195,20 @@ Shader "ClawCanopy/ForestGround"
                 SurfaceData surfaceData = (SurfaceData)0;
                 surfaceData.albedo = ForestAlbedo(input.positionWS,
                     distance(GetCameraPositionWS(), input.positionWS), input.basin);
+                // A noisy damp margin follows the bank elevation, never a rectangular decal.
+                float3 pWS = input.positionWS;
+                float detail = ValueNoise(pWS.xz * 3.5);
+                half shore = (1.0h - step(0.5h, _SurfaceKind)) *
+                    (1.0h - smoothstep(7.8,8.15,abs(pWS.z-70))) *
+                    (1.0h - smoothstep(-0.46,-0.06,pWS.y + 0.11*(detail-0.5)));
+                half3 silt = lerp(half3(0.052,0.038,0.026),half3(0.19,0.143,0.079),detail);
+                surfaceData.albedo = lerp(surfaceData.albedo,silt,shore);
                 surfaceData.metallic = 0.0h;
                 surfaceData.specular = 0.0h;
                 // UV1 stores dampness and a water flag only on baked basin geometry.
                 // Meshes without UV1 may feed their regular UVs into this channel.
                 half graded = step(0.5h, _SurfaceKind) * step(-1.5h, input.basin.y);
-                half wet = graded * saturate(input.basin.x);
+                half wet = max(shore * (1-smoothstep(-0.61,-0.24,pWS.y)), graded * saturate(input.basin.x));
                 half pool = graded * step(0.5h, input.basin.y);
                 surfaceData.albedo *= 1.0h - wet * 0.57h;
                 surfaceData.albedo = lerp(surfaceData.albedo, half3(0.028h,0.031h,0.029h), pool);

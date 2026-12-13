@@ -36,6 +36,15 @@ namespace ClawCanopy.Prototype
         private Camera _camera;
         private Light _light;
         private Light _remoteLight;
+        private RiverNightView _weather;
+        private FieldTorch _torch;
+        internal RiverNightView Weather => _weather;
+
+        public override void OnStopLocalPlayer()
+        {
+            _weather?.Restore();
+            base.OnStopLocalPlayer();
+        }
         [SyncVar] private float viewPitch;
         private Vector2 _move;
         private bool _sprint, _reel, _brake;
@@ -81,6 +90,8 @@ namespace ClawCanopy.Prototype
             _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
             foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
+            _weather = new RiverNightView(_camera);
+            _torch = new FieldTorch(view.transform);
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
             if (Debug.isDebugBuild)
                 Debug.Log("Prototype local input: keyboard=" + (Keyboard.current != null ? Keyboard.current.name : "missing") +
@@ -168,6 +179,10 @@ namespace ClawCanopy.Prototype
             if (!isLocalPlayer || _camera == null) return;
             _camera.transform.position = transform.position + Vector3.up * EyeHeight;
             _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
+            _weather.Tick(Session ? Session.Run : null);
+            _torch.Show(IsAlive && !InShip && !Seated && truckId==0 &&
+                (!PrototypeEnvironmentBuildCheck.HideInspectionHud || PrototypeEnvironmentBuildCheck.ShowEquipment),
+                BeamActive,whiteLight,_focus);
             ApplyBeam(_light,true);
         }
 
@@ -280,6 +295,14 @@ namespace ClawCanopy.Prototype
             beam.range = whiteLight ? Mathf.Lerp(15,53,_focus) : Mathf.Lerp(7,23,_focus);
             beam.intensity = whiteLight ? Mathf.Lerp(46,322,concentration) : Mathf.Lerp(10,62,concentration);
             beam.spotAngle = Mathf.Lerp(85,19,_focus);
+            float wet = RiverNightView.Submerged(transform.position + Vector3.up*EyeHeight);
+            if (wet>0)
+            {
+                // Suspended sediment scatters even a tightly focused beam.
+                beam.range = Mathf.Lerp(beam.range,whiteLight ? 2.45f : 1.65f,wet);
+                beam.intensity = Mathf.Lerp(beam.intensity,whiteLight ? 13f : 4f,wet);
+                beam.spotAngle = Mathf.Lerp(beam.spotAngle,84,wet);
+            }
             beam.innerSpotAngle = beam.spotAngle * Mathf.Lerp(0.54f,0.34f,_focus);
         }
 

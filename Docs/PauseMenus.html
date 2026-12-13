@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Pause menu studies • Redwood expedition</title>
+<style>
+*{box-sizing:border-box}html{font-size:min(.078125vw,.138889vh)}body{margin:0;background:#070b0c;color:#f4f1e6;font:16rem 'Segoe UI',sans-serif;overflow:hidden;display:grid;place-items:center;height:100vh}
+main{position:relative;width:1280rem;height:720rem;overflow:hidden;background:url('../updates/2026-12-13_21-47-36_UTC_standalone-environment-ridge-fall.png') center/cover}
+main:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#080c0df5 0%,#0b1011e3 29%,transparent 68%)}
+button{color:inherit;background:none;border:0;cursor:pointer;font:inherit;text-align:left;padding:0}
+button:focus-visible{outline:2rem solid currentColor;outline-offset:4rem}
+.mono,.eyebrow,footer,small,.readout,.time{font: bold 13rem Consolas,monospace;letter-spacing:1.5rem;text-transform:uppercase}
+header,footer,.time,.eyebrow,button,.readout,.row{display:flex;align-items:center;justify-content:space-between}
+header{position:absolute;left:66rem;right:66rem;top:45rem}
+.badge{display:flex;gap:13rem;align-items:center;font:22rem Impact;letter-spacing:1rem}
+svg{width:38rem;height:38rem;fill:currentColor}
+.time{gap:13rem;background:#090f10df;padding:11rem 16rem;color:#eee;box-shadow:0 0 0 1rem #ffffff20}
+.time:before{content:'';width:8rem;height:8rem;background:var(--ink);border-radius:50%;box-shadow:0 0 14rem var(--ink)}
+section{position:absolute;left:68rem;top:142rem;width:365rem}
+h1{margin:7rem 0 22rem;font:78rem/.97 Impact,'Arial Black';letter-spacing:1rem;text-transform:uppercase}
+.eyebrow,.badge,.readout b{color:var(--ink)}
+nav{display:grid;gap:6rem}nav button{width:100%;height:54rem;font:600 21rem Bahnschrift,'Segoe UI';padding:0 18rem;background:#ffffff0c;border-left:3rem solid #ffffff25}
+nav button i{font:13rem Consolas;opacity:.68;letter-spacing:1rem;font-style:normal}
+nav button.active,nav button:hover{background:var(--ink);color:#101615;border-color:var(--ink)}
+nav button:last-child{margin-top:9rem;background:transparent;border:0;color:#f2ada1;font-size:16rem}
+nav button:last-child:hover,nav button:last-child.active{color:#ffe2d8;background:#702b27}
+.readout{margin-top:24rem;gap:18rem}
+.meter{height:5rem;background:#ffffff24;margin-top:11rem}.meter:after{content:'';display:block;background:var(--ink);width:68%;height:100%}
+footer{position:absolute;bottom:35rem;left:68rem;right:68rem;font-size:12rem;color:#d1d6d4}
+footer div{display:flex;align-items:center;gap:10rem}
+kbd{border:1rem solid #93978e;border-radius:3rem;padding:4rem 7rem}
+#picker{display:flex;gap:8rem;position:fixed;bottom:8px;left:50%;transform:translateX(-50%);padding:6px;background:#0a1013;border:1px solid #545a5c;white-space:nowrap;z-index:9}
+#picker button{font:13px 'Segoe UI';padding:6px 12px}#picker button.on{background:#e6e9e8;color:#0c1517}
+.a{--ink:#ffae38}.a .eyebrow:after{content:'';height:10rem;width:121rem;background:repeating-linear-gradient(-60deg,#ffae38 0 5rem,transparent 5rem 9rem)}
+.a nav button{text-transform:uppercase;letter-spacing:1rem}.a h1{font-size:65rem;white-space:nowrap}.a section{top:131rem}
+.b{--ink:#81edda}.b:before{background:radial-gradient(ellipse at center,#001a2260,#00141e63)}
+.b section{top:108rem;left:421rem;width:438rem;padding:30rem 34rem;background:linear-gradient(145deg,#112b35f5,#08151ff2);border:1rem solid #76f9df64;box-shadow:0 15rem 65rem #0009,inset 0 2rem var(--ink);border-radius:18rem;backdrop-filter:blur(9rem)}
+.b h1{font:500 42rem/1.15 'Segoe UI';text-transform:none;letter-spacing:-1rem;margin:9rem 0 22rem}
+.b nav{gap:8rem}.b nav button{border:1rem solid #6a919e55;border-radius:8rem;font:500 18rem 'Segoe UI';height:50rem}.b nav button:last-child{border:0;margin:0;height:39rem}
+.b .badge{font:600 16rem Bahnschrift;letter-spacing:3rem}
+.b .eyebrow:after{content:'◌  ◌  ◌  ○';font-size:17rem}
+.b .meter{height:4rem}.b .readout{margin-top:14rem}.b .time{border-radius:22rem}
+.c{--ink:#efd57e}.c:before{background:linear-gradient(270deg,#091310a6,transparent 75%)}
+.c section{left:auto;right:116rem;top:102rem;width:403rem;transform:rotate(2deg);color:#29362e;padding:32rem 34rem 34rem;background:repeating-linear-gradient(0deg,#38462d13 0 1rem,transparent 1rem 24rem),linear-gradient(115deg,#ece5cc,#c5ba93);box-shadow:8rem 8rem #3c4b39,13rem 17rem #151d19,0 28rem 55rem #000a}
+.c section:before{content:'';position:absolute;top:-14rem;height:31rem;width:132rem;left:135rem;background:#ab9a67df;transform:rotate(-6deg);box-shadow:0 2rem 2rem #1f220d20}
+.c h1{font:bold 52rem Georgia;text-transform:none;letter-spacing:-2rem;margin:6rem 0 20rem}
+.c .eyebrow,.c .readout b{color:#91432a}.c .eyebrow:after{content:'N° 02';font:italic bold 22rem Georgia}
+.c nav{gap:0}.c nav button{border:0;border-bottom:1rem dashed #444c3e90;background:none;font:700 19rem 'Courier New';height:51rem;padding:0 12rem}
+.c nav button.active,.c nav button:hover{color:#fcf3cf;background:#304d3c}.c nav button:last-child{color:#81351f;margin:0}.c nav button:last-child:hover,.c nav button:last-child.active{background:#84351f;color:#fff}
+.c .meter{background:#283e2c36}.c .meter:after{background:#9f4828}.c .badge{font:bold 22rem Georgia;color:#f0e5c5}.c .time{background:#18261b}
+.sub{min-height:235rem}.sub p{font-size:16rem;line-height:1.6}.row{padding:10rem 0;border-bottom:1rem solid #858b8660}.sub button{margin-top:19rem;font-weight:bold;text-decoration:underline}input{width:165rem;accent-color:#719d8a}
+.hidden header,.hidden section,.hidden footer,.hidden:before{display:none}
+</style>
+<body>
+<main><header><div class="badge"><svg viewBox="0 0 40 40"><path d="M1 33 10 20H6L17 4l11 16h-4l9 13H20v5h-6v-5ZM26 6l4-6 10 16h-5l5 9h-6l-5-8h3Z"/></svg><span id="name"></span></div><div class="time">HUNT LIVE &nbsp;•&nbsp; 14:32</div></header>
+<section><div class="eyebrow" id="tag"></div><h1></h1><nav></nav><div class="sub" hidden></div>
+<div class="readout"><span>QUOTA &nbsp; 68%</span><b>$340 / $500</b></div><div class="meter"></div></section>
+<footer><div><kbd>ESC</kbd> Resume &nbsp; <kbd>↑ ↓</kbd> Navigate</div><div>Co-op &nbsp; / &nbsp; The hunt continues</div></footer></main>
+<div id="picker"><button>01 &nbsp; Logging crew</button><button>02 &nbsp; Orbital</button><button>03 &nbsp; Field notes</button></div>
+<script>
+const q=s=>document.querySelector(s), m=q('main'), n=q('nav'), sub=q('.sub'), picks=[...q('#picker').children];
+const themes=[['REDWOOD  /  RECOVERY','Night 02 of 03','Field menu'],['ORBITAL SUPPLY','Crew link • 03/04','Expedition menu'],['Redwood Survey Co.','Expedition log','Field notes']];
+const labels=['Resume hunt','Crew & voice','Contract','Settings','Leave session'];
+let theme=0, index=0;
+const volume={Crew:75,Effects:80,Music:40};
+function select(i){
+ theme=i; m.className='abc'[i];picks.forEach((b,j)=>b.classList.toggle('on',i===j));
+ const [name,tag,title]=themes[i];q('#name').textContent=name;q('#tag').textContent=tag;q('h1').textContent=title;
+ sub.hidden=true;n.style.display='grid';sub.replaceChildren();n.replaceChildren();
+ labels.forEach((label,j)=>{const b=document.createElement('button'); b.innerHTML='<span>'+label+'</span><i>'+(!j?'ESC':j===1?'03 / 04':j===2?'01':j===3?'⚙':'↗')+'</i>';b.onclick=()=>openPanel(j);b.onmouseenter=()=>mark(j);n.append(b)});mark(0);
+}
+function mark(j){index=j;[...n.children].forEach((b,i)=>b.classList.toggle('active',i===j))}
+function openPanel(j){
+ if(!j){m.classList.add('hidden');return}
+ n.style.display='none';sub.hidden=false;q('h1').textContent=['','Crew','Contract','Settings','Leave?'][j];
+ const rows=keys=>keys.map(k=>'<label class="row">'+k+'<input type="range" aria-label="'+k+'" value="'+volume[k]+'" oninput="volume[this.getAttribute(\'aria-label\')]=this.value"></label>').join('');
+ sub.innerHTML=['','<div class="row">You <b>Host</b></div><div class="row">Reed <b>Speaking</b></div><div class="row">Finch <b>Quiet</b></div>'+rows(['Crew']),'<p>Optional contract</p><h2>Recover a raptor</h2><p>Launch one raptor from the cargo pad before returning to orbit.</p><b>Bonus &nbsp; $60</b>',rows(['Crew','Effects','Music']),'<p>Leaving as host ends this session for the whole crew.</p><button id="exit">End session preview</button>'][j]+'<button id="back">← Back</button>';
+ q('#back').onclick=()=>select(theme);if(q('#exit'))q('#exit').onclick=()=>m.classList.add('hidden');
+}
+picks.forEach((b,i)=>b.onclick=()=>select(i));
+m.onclick=e=>{if(e.target===m&&m.classList.contains('hidden'))select(theme)};
+document.onkeydown=e=>{
+ if(e.key==='Escape'){if(!sub.hidden||m.classList.contains('hidden'))select(theme);else openPanel(0)}
+ if(e.target.tagName==='INPUT')return;
+ if(['1','2','3'].includes(e.key))select(Number(e.key)-1);
+ if(!sub.hidden||m.classList.contains('hidden'))return;
+ if(['ArrowDown','ArrowUp','Enter'].includes(e.key)&&!(e.key==='Enter'&&e.target.tagName==='BUTTON')){e.preventDefault();if(e.key==='Enter')openPanel(index);else mark((index+(e.key==='ArrowDown'?1:4))%5)}
+};
+const capture=new URLSearchParams(location.search).get('view');
+if(capture)q('#picker').style.display='none';
+select(capture?Number(capture)-1:0);
+</script></body></html>

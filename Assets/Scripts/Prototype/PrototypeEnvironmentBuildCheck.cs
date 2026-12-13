@@ -20,6 +20,7 @@ namespace ClawCanopy.Prototype
         private bool _neutral;
 
         // Only suppress the debug panel during explicit standalone art captures.
+        public static bool ShowEquipment { get; private set; }
         public static bool HideInspectionHud { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -206,6 +207,39 @@ namespace ClawCanopy.Prototype
                 yield return new WaitForSeconds(0.4f);
                 Require(File.Exists(file), "Missing comparison " + file);
             }
+            // Follow the physical banks with independent raycasts before judging the light.
+            foreach (string side in new[]{"South","North"})
+            {
+                var bank = GameObject.Find(side+" sloping riverbank");
+                Require(bank && bank.TryGetComponent<MeshCollider>(out _),"Missing "+side+" shore");
+                var surface = bank.GetComponent<MeshCollider>();
+                float last = -0.05f;
+                for (int sample=1; sample<=30; sample++)
+                {
+                    float z = side=="South" ? 62+sample*0.25f : 78-sample*0.25f;
+                    Require(surface.Raycast(new Ray(new Vector3(-75,1,z),Vector3.down),out var hit,5) &&
+                        hit.point.y<=last+0.001f && last-hit.point.y<0.18f,side+" bank discontinuity at "+z);
+                    last=hit.point.y;
+                }
+                Require(last < -2.6f,"Bank does not reach bed");
+            }
+            ShowEquipment = true;
+            foreach (string site in new[]{"shore","underwater-off","underwater-lit","dark-off","dark-lit"})
+            {
+                bool wet=site.StartsWith("underwater");
+                player.Weather.PreviewDarkness=site.StartsWith("dark");
+                var at = wet ? new Vector3(-75,-2.72f,70) :
+                    site=="shore" ? new Vector3(-75,0.1f,61) : new Vector3(34,3.4f,148.4f);
+                var aim = wet ? new Vector3(-75,-2.5f,68.4f) :
+                    site=="shore" ? new Vector3(-70,-0.55f,65) : new Vector3(52,1.4f,141.8f);
+                Require(player.StageDevelopmentView(at,aim) && player.SetDevelopmentFlashlight(true,!site.EndsWith("off")),"Cannot frame "+site);
+                yield return new WaitForSeconds(0.6f);
+                Require(wet ? player.Weather.Immersion>0.99f : player.Weather.Immersion==0,"Wrong water state at "+site);
+                ScreenCapture.CaptureScreenshot(Path.Combine(_output,"environment-"+site+".png"));
+                yield return new WaitForSeconds(0.45f);
+            }
+            ShowEquipment=false;
+            player.Weather.PreviewDarkness=false;
             // Fixed roadside sightline at three actual gameplay power settings.
             Require(player.StageDevelopmentView(new Vector3(1.5f,0.2f,16),
                 new Vector3(6.8f,1,25)), "Cannot frame beam test");

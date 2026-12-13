@@ -2,6 +2,16 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Interface studies and fire assets
+
+[Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The game still uses its existing escape behavior. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
+
+## River and lighting — December 13
+
+Both channel edges now descend into the bed. Reduced visibility follows the camera depth. The current game lets players walk along the bed. Swimming, drowning and winch-based vehicle recovery remain open. The three darkest periods are prototype timing choices. No remote player acceptance yet.
+
+Pachycephalosaurus is archived in SourceArt/Creatures/Originals. Its 4,394 triangles, 26 skin joints and three images imported in Blender. No clips are embedded. Raw height 0.557 m. Check limb mapping and scale before authoring animation. Neither the Compy nor the Pachy is a live spawn yet.
+
 ## Orbital shop, pod and cargo pad — December 13
 
 The host test deploys from the ship, verifies the truck interlock, launches an unloaded carcass once, checks the seated screen hold and returns to the ship. A second deployment checks a fatal pad launch. Boarding uses four exclusive seats with a two-second hold. Test with a remote player before accepting the 30-second warning, disconnects and simultaneous chair claims. The shop is a separate room in the same scene with a prototype health purchase. Travel is instantaneous and seating still needs character poses.

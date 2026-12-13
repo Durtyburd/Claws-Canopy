@@ -125,3 +125,7 @@ ForestGroundArt starts with PT_Ground_Grass_Green_01. ForestFloorBuilder assigns
 ### Orbital transport
 
 PrototypeDeliveryBay owns the runtime art anchor, truck interlock and one-shot ledger transaction. OrbitalPadArt evaluates the box animation against PrototypeRun.LaunchTime. OrbitalArt builds the four-seat pod and separate ship room. The orbital region of PrototypePlayer owns chair occupancy, input freshness, aim validation and the hold meter. PrototypeSessionManager resolves boarding, wipe and return through the existing quota ledger. Use the orbital checkpoint for both short and loaded route checks.
+
+### River visibility
+
+ForestRiverBanks joins the static terrain collision edges to the channel on scene setup. ForestGround blends damp soil by height and noise. RiverNightView runs on the local camera, caches the scene settings and restores them on disconnect. Eye height controls immersion. The replicated hunt clock drives cloud cover. FieldTorch draws the camera-mounted lamp and follows beam power, lens and focus. Its material has a faint emission so it stays visible without a world light.

@@ -1,5 +1,9 @@
 # Screenshot updates
 
+- [Interactive pause concepts](../Docs/PauseMenus.html) show three UI studies on a Windows ridge capture. The crew, contract and quota values are examples. These controls only affect the preview.
+
+- [Pachycephalosaurus](2026-12-13_pachy-blender.png) is a Blender inspection render of the supplied model. [Windows review](../Docs/ForestReview.md) includes the ship, pod, pad, river and night controls.
+
 - [Cleaned Compy](2026-12-13_compy-clean-blender.png) is a Blender inspection render of the rigged derivative. The detached underside strip is removed. This is an asset preview.
 
 - December 13 evening forest pass. [Windows captures](../Docs/ForestReview.md) cover the northern grade, mixed redwoods, hiding grass and flashlight settings. Neutral inspection raises the lighting for art review only.

@@ -29,6 +29,7 @@ namespace ClawCanopy.Prototype
                     sign.gameObject.SetActive(false);
             var root = new GameObject("Orbital logistics").transform;
             root.SetParent(transform,true);
+            ForestRiverBanks.Build(root);
             OrbitalArt.Build(root,Pod,Ship);
             _pad = new OrbitalPadArt(root,_center);
             _labels = root.GetComponentsInChildren<TextMesh>();

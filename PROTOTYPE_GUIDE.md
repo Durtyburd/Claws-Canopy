@@ -41,7 +41,7 @@ Development controls are implemented in `PrototypePlayer.Development.cs`; the Wi
 
 Start a night, drive up the road, shoot a target, hook its body, reel and secure it, then stop near the middle of the striped pad. Press G once per load and drive clear. Check the crew is clear before pressing the red switch. Delivery pays; killing does not. Truck supports three small cargo bodies OR one large tow. Other crew can operate the winch nearby. Cash purchases leave quota credit intact.
 
-The green grass test volume reduces visibility. Solid rock/tree/low-roof geometry blocks the prototype creature's sight. These tests do not yet convert the existing species AI. Nighttime redwood trunks and vegetation are blockout geometry rather than final environment art. The separate generated forest includes a river and two road bridges. Water is visual only; swimming and vehicle recovery from the channel remain pending.
+The green grass test volume reduces visibility. Solid rock/tree/low-roof geometry blocks the prototype creature's sight. These tests do not yet convert the existing species AI. Nighttime redwood trunks and vegetation are blockout geometry rather than final environment art. The separate generated forest includes a river and two road bridges. Sloping banks lead into the river. The flashlight loses reach underwater and the view turns murky at eye level. The prototype allows walking on the bed. Swimming and vehicle recovery remain pending.
 
 When every survivor is seated the completed hold departs immediately. Otherwise the pod broadcasts a 30-second warning. Boarding everyone ends that wait early. Emptying the pod cancels the warning. Anyone without a seat at departure is lost. The hunt deadline still applies. Unlaunched bodies earn nothing.
 

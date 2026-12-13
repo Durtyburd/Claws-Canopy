@@ -84,6 +84,13 @@ def review(paths):
             if result.startswith("Review "):
                 raise RuntimeError(f"{name} {result}")
             lines.append(f"![{name}](../updates/{name})")
+    water = [next((Path(p).name for p in paths if str(p).endswith(f"-{site}.png")),None)
+             for site in ("shore","underwater-off","underwater-lit","dark-off","dark-lit")]
+    if all(water):
+        lines.extend(["", "## River and darkness", "", f"![Bank](../updates/{water[0]})",
+                      "", "| Location | Off | White |","|---|---|---|",
+                      f"| Underwater | ![Off](../updates/{water[1]}) | ![On](../updates/{water[2]}) |",
+                      f"| Moonless road | ![Off](../updates/{water[3]}) | ![On](../updates/{water[4]}) |"])
     target = ROOT / "Docs/ForestReview.md"
     temp = target.with_suffix(".md.tmp")
     temp.write_text("\n".join(lines), encoding="utf-8")

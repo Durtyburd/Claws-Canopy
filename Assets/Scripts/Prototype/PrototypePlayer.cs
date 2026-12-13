@@ -1,0 +1,316 @@
+using System.Collections.Generic;
+using Mirror;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ClawCanopy.Prototype
+{
+    /// <summary>
+    /// Server-authoritative player for the isolated recovery yard. Requires CharacterController,
+    /// NetworkIdentity and server-to-client NetworkTransform. Input belongs only to the local player.
+    /// This prototype intentionally keeps the original player prefab and scenes untouched.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController), typeof(NetworkIdentity))]
+    public sealed partial class PrototypePlayer : NetworkBehaviour
+    {
+        private static readonly List<PrototypePlayer> Players = new List<PrototypePlayer>();
+        public static IReadOnlyList<PrototypePlayer> Active => Players;
+        [SyncVar] private float health = 100;
+        [SyncVar] private float stamina = 100;
+        [SyncVar] private float charge = 100;
+        [SyncVar] private bool whiteLight;
+        [SyncVar] private bool low;
+        [SyncVar] private int grassZones;
+        [SyncVar] private uint truckId;
+        [SyncVar] private uint winchId;
+        private CharacterController _controller;
+        private Camera _camera;
+        private Light _light;
+        private Light _remoteLight;
+        [SyncVar] private float viewPitch;
+        private Vector2 _move;
+        private bool _sprint, _reel, _brake;
+        private float _yaw, _pitch, _serverYaw, _serverPitch, _sendTimer, _lastInput, _actionTime;
+        private Vector3 _impact;
+        private float _vertical;
+        private PrototypeTruck _truck;
+        private PrototypeWinch _winch;
+        private PrototypeSessionManager _session;
+        private bool _cursorLocked = true;
+        public bool IsAlive => health > 0;
+        public bool IsAtBase => Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
+        public float EyeHeight => low ? 0.65f : 1.65f;
+        public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (whiteLight && charge > 0 ? 1.5f : 1);
+        public void EnterGrass() { if (isServer) grassZones++; }
+        public void ExitGrass() { if (isServer) grassZones = Mathf.Max(0, grassZones - 1); }
+        private PrototypeSessionManager Session => _session != null ? _session : (_session = FindAnyObjectByType<PrototypeSessionManager>());
+
+        private void Awake() { _controller = GetComponent<CharacterController>(); }
+        public override void OnStartServer() { Players.Add(this); }
+        public override void OnStopServer() { LeaveTruck(true); Players.Remove(this); }
+        public override void OnStartClient()
+        {
+            if (!isServer) _controller.enabled = false;
+            var beam = new GameObject("Crew flashlight"); beam.transform.SetParent(transform, false);
+            _remoteLight = beam.AddComponent<Light>(); _remoteLight.type = LightType.Spot;
+            _remoteLight.range = 32; _remoteLight.spotAngle = 65;
+        }
+        public override void OnStartLocalPlayer()
+        {
+            foreach (var cam in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                if (cam.GetComponentInParent<PrototypePlayer>() == null) cam.gameObject.SetActive(false);
+            var view = new GameObject("Local player view");
+            view.transform.SetParent(transform, false);
+            _camera = view.AddComponent<Camera>(); _camera.nearClipPlane = 0.08f; _camera.farClipPlane = 250;
+            // The default procedural sky is daylight even in a dark scene. The test yard is a night expedition.
+            _camera.clearFlags = CameraClearFlags.SolidColor; _camera.backgroundColor = new Color(0.009f, 0.014f, 0.024f);
+            view.AddComponent<AudioListener>();
+            _light = view.AddComponent<Light>(); _light.type = LightType.Spot;
+            _light.range = 32; _light.spotAngle = 65; _light.intensity = 5;
+            _yaw = transform.eulerAngles.y;
+            foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
+            Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
+        }
+
+        private void Update()
+        {
+            if (!isLocalPlayer || Keyboard.current == null || Mouse.current == null) return;
+            var kb = Keyboard.current; var mouse = Mouse.current;
+            bool consumedEscape = UpdateDevelopmentControls();
+            if (kb.escapeKey.wasPressedThisFrame && !consumedEscape)
+            {
+                _cursorLocked = !_cursorLocked;
+                Cursor.lockState = _cursorLocked ? CursorLockMode.Locked : CursorLockMode.None;
+                Cursor.visible = !_cursorLocked;
+            }
+            if (_cursorLocked)
+            {
+                Vector2 look = mouse.delta.ReadValue() * 0.12f;
+                _yaw += look.x; _pitch = Mathf.Clamp(_pitch - look.y, -80, 80);
+            }
+            _sendTimer -= Time.deltaTime;
+            if (_sendTimer <= 0)
+            {
+                _sendTimer = 0.05f;
+                Vector2 movement = _cursorLocked ? new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
+                    (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0)) : Vector2.zero;
+                CmdInput(movement, _yaw, _pitch, _cursorLocked && kb.leftShiftKey.isPressed,
+                    _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed, kb.spaceKey.isPressed);
+                if (DevelopmentCheatsEnabled && debugFlight)
+                    CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
+            }
+            if (!_cursorLocked) return;
+            if (kb.eKey.wasPressedThisFrame) CmdAction(0);
+            if (kb.tKey.wasPressedThisFrame) CmdAction(1);
+            if (kb.gKey.wasPressedThisFrame) CmdAction(2);
+            if (kb.fKey.wasPressedThisFrame) CmdAction(3);
+            if (kb.nKey.wasPressedThisFrame) CmdAction(4);
+            if (kb.jKey.wasPressedThisFrame) CmdAction(5);
+            if (mouse.leftButton.wasPressedThisFrame) CmdAction(6);
+            if (kb.bKey.wasPressedThisFrame) CmdAction(7);
+        }
+
+        private void LateUpdate()
+        {
+            if (_remoteLight != null)
+            {
+                _remoteLight.enabled = !isLocalPlayer && charge > 0 && IsAlive;
+                _remoteLight.transform.position = transform.position + Vector3.up * EyeHeight;
+                _remoteLight.transform.rotation = Quaternion.Euler(viewPitch, transform.eulerAngles.y, 0);
+                _remoteLight.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
+                _remoteLight.intensity = whiteLight ? 6 : 2;
+            }
+            if (!isLocalPlayer || _camera == null) return;
+            _camera.transform.position = transform.position + Vector3.up * EyeHeight;
+            _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
+            _light.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
+            _light.intensity = whiteLight ? 6 : 2;
+            _light.enabled = charge > 0 && IsAlive;
+        }
+
+        [Command]
+        private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool brake)
+        {
+            if (!float.IsFinite(movement.x) || !float.IsFinite(movement.y) || !float.IsFinite(yaw) || !float.IsFinite(pitch)) return;
+            _move = Vector2.ClampMagnitude(movement, 1); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
+            viewPitch = _serverPitch;
+            if (reel && !_reel)
+            {
+                var nearby = NearestWinch(5);
+                if (nearby != null) { _winch = nearby; winchId = nearby.netId; }
+            }
+            _sprint = sprint; _reel = reel; _brake = brake; _lastInput = Time.time;
+            if (crouch) low = true;
+            else if (low && CanStand()) low = false;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!isServer) return;
+            bool fresh = Time.time - _lastInput < 0.3f;
+            if (!IsAlive) { LeaveTruck(); return; }
+            charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
+            if (_truck != null)
+            {
+                _controller.enabled = false;
+                transform.position = _truck.Seat.position;
+                _truck.SetDriverInput(fresh ? _move.y : 0, fresh ? _move.x : 0, _brake || !fresh);
+            }
+            else
+            {
+                if (!_controller.enabled) _controller.enabled = true;
+                if (DevelopmentCheatsEnabled && debugFlight)
+                {
+                    _controller.detectCollisions = false;
+                    Vector3 flight = Quaternion.Euler(_serverPitch, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
+                    if (!fresh) flight = Vector3.zero;
+                    float lift = fresh && Time.time - _lastDebugLift < 0.3f ? _debugLift : 0;
+                    _controller.Move(Vector3.ClampMagnitude(flight + Vector3.up * lift, 1) * (_sprint ? 24 : 12) * Time.fixedDeltaTime);
+                    _vertical = 0; _impact = Vector3.zero;
+                    transform.rotation = Quaternion.Euler(0, _serverYaw, 0);
+                    return;
+                }
+                _controller.detectCollisions = true;
+                _controller.height = low ? 0.8f : 1.8f;
+                _controller.center = Vector3.up * (_controller.height / 2);
+                bool running = fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0;
+                stamina = Mathf.Clamp(stamina + Time.fixedDeltaTime * (running ? -18 : 12), 0, 100);
+                var move = Quaternion.Euler(0, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
+                if (!fresh) move = Vector3.zero;
+                _vertical = _controller.isGrounded ? -2 : Mathf.Max(-35, _vertical - 20 * Time.fixedDeltaTime);
+                _controller.Move((move * (low ? 2 : running ? 6 : 4) + _impact + Vector3.up * _vertical) * Time.fixedDeltaTime);
+                _impact = Vector3.MoveTowards(_impact, Vector3.zero, 12 * Time.fixedDeltaTime);
+                transform.rotation = Quaternion.Euler(0, _serverYaw, 0);
+            }
+            // Only active operators refresh the request. A previous operator must not cancel
+            // a teammate's Reel(true); the winch's existing timeout handles release/disconnect.
+            if (_winch != null && fresh && _reel && _truck == null &&
+                Vector3.Distance(transform.position, _winch.transform.position) < 5) _winch.Reel(true);
+            if (transform.position.y < -15) ExpireOutsideBase();
+        }
+
+        // Only additional head space is queried: floor and our own controller must not block uncrouching.
+        private bool CanStand()
+        {
+            var hits = Physics.OverlapCapsule(transform.position + Vector3.up * 1.05f,
+                transform.position + Vector3.up * 1.55f, 0.26f, ~0, QueryTriggerInteraction.Ignore);
+            foreach (var hit in hits) if (!hit.transform.IsChildOf(transform)) return false;
+            return true;
+        }
+
+        [Command]
+        private void CmdAction(int action)
+        {
+            if (!IsAlive || Time.time < _actionTime) return;
+            _actionTime = Time.time + 0.12f;
+            if (action == 3) { whiteLight = !whiteLight; return; }
+            if (action == 4) { if (IsAtBase) Session.BeginOrEndNight(this); return; }
+            if (action == 5 && IsAtBase)
+            {
+                charge = 100;
+                foreach (var truck in FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None))
+                    if (Vector3.Distance(truck.transform.position, transform.position) < 12) { truck.Recharge(100); truck.Repair(200); }
+                return;
+            }
+            if (action == 7 && IsAtBase && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
+            { health = Mathf.Min(150, health + 25); return; }
+            if (action == 0 && _truck != null) { LeaveTruck(); return; }
+            if (action == 1 || action == 2)
+            {
+                var winch = NearestWinch(5);
+                if (winch != null) { if (action == 1) winch.TrySecure(); else winch.Release(); }
+                return;
+            }
+            Vector3 origin = transform.position + Vector3.up * EyeHeight;
+            Vector3 direction = Quaternion.Euler(_serverPitch, _serverYaw, 0) * Vector3.forward;
+            if (!Physics.Raycast(origin, direction, out var hit, action == 6 ? 90 : 4, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (action == 6)
+            {
+                if (!Session.Run.IsNightActive || _truck != null) return;
+                var target = hit.collider.GetComponentInParent<PrototypeHuntTarget>();
+                if (target != null) target.ReceiveShot(20, this);
+                else hit.collider.GetComponentInParent<IDamageable>()?.TakeDamage(20);
+                return;
+            }
+            if (action != 0) return;
+            var vehicle = hit.collider.GetComponentInParent<PrototypeTruck>();
+            if (vehicle != null && !vehicle.IsDriven)
+            {
+                _truck = vehicle; truckId = vehicle.netId; vehicle.SetDriven(true); return;
+            }
+            var carcass = hit.collider.GetComponentInParent<PrototypeCarcass>();
+            if (carcass != null)
+            {
+                var winch = NearestWinch(30);
+                if (winch != null && winch.TryAttach(carcass, transform)) { _winch = winch; winchId = winch.netId; }
+            }
+        }
+
+        private PrototypeWinch NearestWinch(float range)
+        {
+            PrototypeWinch closest = null;
+            foreach (var winch in FindObjectsByType<PrototypeWinch>(FindObjectsSortMode.None))
+            {
+                float distance = Vector3.Distance(transform.position, winch.transform.position);
+                if (distance < range) { closest = winch; range = distance; }
+            }
+            return closest;
+        }
+
+        private void LeaveTruck(bool force = false)
+        {
+            if (_truck == null) { truckId = 0; return; }
+            Vector3 exit = _truck.ExitPoint.position;
+            // Refuse an obstructed exit instead of placing the player inside scenery.
+            if (!force && IsAlive && Physics.CheckCapsule(exit + Vector3.up * 0.35f, exit + Vector3.up * 1.4f, 0.28f, ~0, QueryTriggerInteraction.Ignore)) return;
+            _truck.SetDriven(false); _truck = null; truckId = 0;
+            transform.position = exit; _controller.enabled = true;
+        }
+
+        /// <summary>Host-only contact response; damage and impulse are independent.</summary>
+        public void ReceiveImpact(float damage, Vector3 impulse)
+        {
+            if (!isServer || !IsAlive) return;
+            if (!DevelopmentCheatsEnabled || !debugInvulnerable) health = Mathf.Max(0, health - damage);
+            _impact = Vector3.ClampMagnitude(impulse, 15);
+            if (_truck != null) _truck.TakeDamage(damage);
+        }
+
+        public void ExpireOutsideBase() { if (isServer && !IsAtBase) { health = 0; LeaveTruck(); } }
+        public void PrepareForNight()
+        {
+            if (!isServer) return;
+            health = 100; charge = 100; stamina = 100;
+            if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
+            _controller.enabled = false; transform.position = new Vector3(-6 + Players.IndexOf(this) * 2, 0.3f, -8);
+            _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; grassZones = 0;
+            _winch = null; winchId = 0;
+            debugFlight = false; _debugLift = 0; _controller.detectCollisions = true;
+        }
+
+        private void OnGUI()
+        {
+            if (!isLocalPlayer) return;
+            GUI.color = Color.white;
+            GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
+            var run = Session != null ? Session.Run : null;
+            GUILayout.BeginArea(new Rect(16, 16, 560, 250), GUI.skin.box);
+            GUILayout.Label("CLAW & CANOPY — RECOVERY PROTOTYPE");
+            if (run != null) GUILayout.Label($"Day {run.Day} | Quota ${run.QuotaCredit}/${run.QuotaTarget} | Cash ${run.Cash} | {run.SecondsRemaining:0}s");
+            GUILayout.Label($"HP {health:0} | Stamina {stamina:0} | Light {charge:0}% ({(whiteLight ? "white" : "red")})");
+            GUILayout.Label("WASD move/drive | Shift sprint | Hold C crouch | F light");
+            GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");
+            GUILayout.Label("Mouse shoot | Space truck brake | Esc cursor");
+            GUILayout.Label("At base: N start/end night | J charge/repair | B $40 heal");
+            if (DevelopmentCheatsEnabled) GUILayout.Label("F5 cheats | Double Space fly | Flight: Space up, Ctrl down, Shift fast");
+            PrototypeWinch displayWinch = _winch;
+            if (displayWinch == null && winchId != 0 && NetworkClient.spawned.TryGetValue(winchId, out var winchIdentity))
+                displayWinch = winchIdentity.GetComponent<PrototypeWinch>();
+            if (displayWinch != null) GUILayout.Label(displayWinch.Status);
+            if (!IsAlive) GUILayout.Label("Dead — prototype reset on next expedition (rescue/spectate pending)");
+            if (run != null && run.RunFailed) GUILayout.Label("Quota failed. At base press N to restart the run.");
+            GUILayout.EndArea();
+            DrawDevelopmentMenu();
+        }
+    }
+}

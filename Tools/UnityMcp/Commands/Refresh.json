@@ -1,0 +1,4 @@
+{
+  "Title": "Refresh changed project scripts",
+  "Code": "using UnityEditor;\ninternal class CommandScript : IRunCommand { public void Execute(ExecutionResult result) { EditorApplication.delayCall += () => AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); result.Log(\"Queued Unity project refresh after this MCP response.\"); } }"
+}

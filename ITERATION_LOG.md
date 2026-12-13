@@ -1,0 +1,27 @@
+# Iteration log
+
+Purpose: learn quickly from actual results. Add at most three short bullets per meaningful checkpoint: worked, failed, next adjustment. Spend roughly a minute or less; do not log routine tool calls or duplicate the roadmap. Append outcomes when known, including corrections to earlier conclusions.
+
+## Forest generation and updated package — December 13
+
+- Worked: latest Windows BuildReport succeeded; saved forest scene generated with road loop, river, two bridges and collidable redwoods.
+- Failed: launcher timestamp understated build freshness; initial route check also misclassified a live target as permanent terrain.
+- Adjustment: inspect BuildReport and packaged gameplay assembly; isolate hunt colliders during road checks and restore them before recovery assertions.
+
+## First recovery slice — verification in progress
+
+- Worked: isolated scene/prefab generation, Unity compilation/Mirror weaving and a first Windows package succeeded; focused economic invariants passed outside Unity Test Runner.
+- Failed: host recovery smoke did not verify delivery. Its earlier reporting overwrote the first failure with a misleading duplicate-receipt error; a successful command dispatch was also labeled PASS before the play check finished.
+- Adjustment: preserve the first failed assertion, distinguish dispatched/running/passed checks, and finish the real host loop before claiming the slice works or expanding it.
+
+## Creature intake
+
+- Worked: original model files preserved and copies hash-checked; binary inspection exposed rig/animation gaps early.
+- Failed: joint counts alone were initially too easy to interpret as readiness; the iguanodon has humanoid-style rig risks, while new Parasaurolophus/T-Rex sources have no rigs.
+- Adjustment: record structural findings separately from visual deformation/animation/ragdoll acceptance; prove one creature end to end before roster-wide conversion.
+
+## Unity connection
+
+- Worked: reused Claude's existing official relay, installed its matching project bridge, registered the project-scoped Codex server and verified a console read through MCP.
+- Failed: sandbox probes returned empty tools or timed out while the identical outside-sandbox probe succeeded.
+- Adjustment: test local IPC outside the sandbox when authorized; distinguish configured, discovered and actually callable tools. Avoid adding a second Unity bridge unnecessarily.

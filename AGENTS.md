@@ -1,0 +1,15 @@
+# Project working instructions
+
+“Claw & Canopy” is the working title only. Do not assume final branding or rename project folders, namespaces, assets or external identities without a deliberate migration.
+
+Read [CODE_GUIDE.md](CODE_GUIDE.md), [PROJECT_AGENTS.md](PROJECT_AGENTS.md) and the relevant sections of [REVAMP_PLAN.md](REVAMP_PLAN.md) before project changes. Use actual scripts/scenes as the source of truth; distinguish implemented behavior from proposed features. CLAUDE.md is additional historical context.
+
+Preserve the existing domain organization, Inspector sections, clear method names and useful explanatory comments. New/changed first-party scripts must document purpose, setup, collaborators and non-obvious state/lifecycle assumptions. Document API effects and tunable units where useful; avoid comments that merely restate code.
+
+Do not reorganize third-party source or generated folders. Preserve Unity asset .meta files and GUIDs; do not rename serialized fields/types or move shared assets as a cosmetic cleanup. Coordinate one writer per shared scene/prefab/settings file. Keep patches scoped and preserve other work.
+
+Use new Input System and the project's performance constraints. Do not infer co-op, ragdolls, quota or delivery support merely from imported packages or planning documents. For behavior changes run appropriate checks and report evidence/limitations. Update code notes and the code map when behavior or ownership changes.
+
+At meaningful iteration checkpoints, append a brief worked/failed/adjustment entry to [ITERATION_LOG.md](ITERATION_LOG.md). Keep it to three short bullets and roughly a minute or less. Record evidence and practical changes; skip routine call-by-call history and do not duplicate planning documents.
+
+At occasional meaningful visual/playable checkpoints, save an actual game screenshot in `updates/` with a dated filename and a short caption. Inspect it before claiming capture success. Do not substitute concept art or unrelated desktop/browser screenshots. Keep this lightweight.

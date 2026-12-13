@@ -3,6 +3,15 @@
 # Get latest from https://github.com/github/gitignore/blob/main/Unity.gitignore
 #
 .utmp/
+# Local verification binaries and editor command/result handoff files.
+/prototype-validation/
+/.prototype-request
+/prototype-result.txt
+/prototype-play-result.txt
+/prototype-network-result.txt
+/forest-play-result.txt
+__pycache__/
+*.pyc
 /[Ll]ibrary/
 /[Tt]emp/
 /[Oo]bj/

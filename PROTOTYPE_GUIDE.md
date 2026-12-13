@@ -1,0 +1,59 @@
+# Recovery prototype
+
+This is the first isolated implementation slice, not the finished map or production gameplay. Original scenes, species AI, controller prefabs and build-scene settings remain separate.
+
+## Run it
+
+- Windows build: `Builds/RecoveryPrototype/ClawCanopyPrototype.exe`.
+- Unity: open `Assets/Scenes/RecoveryYard.unity` or the generated `Assets/Scenes/LoggingForestBlockout.unity`, enter Play Mode, then choose Host.
+- Host supports solo or up to four connections. For local/LAN joining, launch another instance and enter the host address; `localhost` joins a host on the same PC. No Steam lobby or internet traversal is included.
+
+## Controls and loop
+
+| Input | Action |
+|---|---|
+| WASD / mouse | Walk and look; drive/steer while seated |
+| Shift | Sprint |
+| Hold C | Low crouch; stand only when overhead space is clear |
+| F | Red/white flashlight |
+| Left mouse | Prototype hitscan weapon, during an active expedition |
+| E | Enter/exit aimed truck, or hook an aimed dead target within cable range |
+| Hold R near truck | Reel the hooked body; truck must be stopped |
+| T near truck | Secure a close body |
+| G near truck | Release hook or unload latest cargo |
+| Space while driving | Brake |
+| N at base | Begin expedition, or end early when living crew are back |
+| J at base | Prototype free flashlight/truck charge and nearby truck repair |
+| B at base | Prototype $40 healing purchase; not the final upgrade system |
+| Escape | Release/relock cursor |
+| F5 (development host) | Spawn/cheat menu: targets/corpses, healing, god mode, charge/repair and recovery |
+| Double-tap Space on foot (development host) | Toggle flight; WASD/look, Space up, Ctrl down, Shift faster |
+
+Development controls are implemented in `PrototypePlayer.Development.cs`; the Windows rebuild succeeded, and host flight/spawn checks passed. Standalone menu/keyboard verification remains open. Host authority and development-build gating are checked on the server. Flight has no collision; leave solid geometry before disabling it. World spawns are capped at 24 and use registered placeholder definitions, not unconfigured source GLBs. F5/Escape restores cursor state; menu input does not shoot the weapon.
+
+Start a night, drive up the road, shoot a target, hook its body, reel and secure it, then drive through the green processing area at camp. Delivery pays; killing does not. Truck supports three small cargo bodies OR one large tow. Other crew can operate the winch nearby. Cash purchases leave quota credit intact.
+
+The green grass test volume reduces visibility. Solid rock/tree/low-roof geometry blocks the prototype creature's sight. These tests do not yet convert the existing species AI. Nighttime redwood trunks and vegetation are blockout geometry rather than final environment art. The separate generated forest includes a river and two road bridges. Water is visual only; swimming and vehicle recovery from the channel remain pending.
+
+## Implemented boundaries
+
+- Server-owned player movement, truck physics, cargo claims, damage, night timer and ledger; clients send bounded input requests.
+- Remote truck/cargo physics are kinematic and consume server transform snapshots.
+- Simple provoked targets exercise obstruction-aware sight, contact damage and knockback. Death releases one Rigidbody cargo proxy; this is not a multi-bone ragdoll.
+- Quota is checked after three nights with configurable values. A missed quota fails the run; N at base restarts it.
+- Expiry/wipe discards every unpaid body, including one parked at base outside the delivery bay. Delivered receipts remain credited. This is the prototype's explicit unpaid-haul rule.
+- Crew and truck reset after settlement to keep the test loop recoverable. Production rescue, exposed-seat extraction, teammate body retrieval, self-revive and spectating remain pending and must replace these temporary reset rules.
+
+## Still pending
+
+Supplied GLB importer/visual integration, rig repair and animations, all-character ragdolls, original species perception migration, sound/voice hearing, Compsognathus coordinated carrying, final map/river, road/terrain tuning, truck suspension/wheel art, final shop upgrades/items/charging stations, contracts/bonuses, saves, Steam joining, host loss/reconnect policy, accessibility polish and measured performance targets.
+
+No model is considered gameplay-ready from file metadata alone. See [RIGGING_STATUS.md](RIGGING_STATUS.md).
+
+## Verification tools
+
+Unity menu `Claw & Canopy > Prototype` provides asset/ledger validation, host recovery smoke and a dedicated prototype build. Scene generation refuses to overwrite an existing recovery scene. Build uses an explicit scene list and leaves normal build settings intact.
+
+The host smoke actually starts Mirror, checks spawn/night start and truck movement, kills and secures a target, delivers through the trigger, and checks duplicate receipt rejection. It does not establish multi-client latency behavior, all cargo sizes, or long-route physics stability. Quota NUnit source tests were also executed using Unity's bundled compiler/Mono and cached NUnit; Unity Test Runner discovery is not yet configured.
+
+Validation results and remaining manual checks are recorded in `IMPLEMENTATION_STATUS.md`. Development code is grouped under `Assets/Scripts/Prototype`, `Vehicles`, `Recovery`, and `Economy`, with editor tools under `Assets/Editor/Prototype`.

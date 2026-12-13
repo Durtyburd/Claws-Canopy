@@ -1,0 +1,272 @@
+using System.Collections;
+using System.Collections.Generic;
+using Mirror;
+using UnityEngine;
+
+namespace ClawCanopy.Prototype
+{
+    /// <summary>
+    /// LAN/localhost session and expedition coordinator for the recovery test scene.
+    /// Configure player/target prefabs and transport in the Editor builder. This is not Steam
+    /// matchmaking, persistent progression, host migration or proximity voice integration.
+    /// </summary>
+    public sealed class PrototypeSessionManager : NetworkManager
+    {
+        [Header("Prototype hunt prefabs")]
+        [SerializeField] private GameObject smallTargetPrefab;
+        [SerializeField] private GameObject largeTargetPrefab;
+
+        private PrototypeRun _run;
+        private PrototypeRun _subscribedRun;
+        private readonly List<GameObject> _spawnedTargets = new List<GameObject>();
+        private bool _transitioning;
+        private string _sessionMessage = "Host a solo/co-op session or join a LAN host.";
+
+        /// <summary>Scene run state; inactive lookup supports Mirror's initial scene-object setup.</summary>
+        public PrototypeRun Run
+        {
+            get
+            {
+                if (_run == null) _run = FindAnyObjectByType<PrototypeRun>(FindObjectsInactive.Include);
+                return _run;
+            }
+        }
+
+        public override void Awake()
+        {
+            maxConnections = 4;
+            RegisterTargetDefinitions();
+            base.Awake();
+        }
+
+        /// <summary>Editor-builder setup. Prefabs remain registered for pure clients as well as hosts.</summary>
+        public void ConfigureTargets(GameObject small, GameObject large)
+        {
+            smallTargetPrefab = small;
+            largeTargetPrefab = large;
+            RegisterTargetDefinitions();
+        }
+
+        private void RegisterTargetDefinitions()
+        {
+            if (smallTargetPrefab != null && !spawnPrefabs.Contains(smallTargetPrefab)) spawnPrefabs.Add(smallTargetPrefab);
+            if (largeTargetPrefab != null && !spawnPrefabs.Contains(largeTargetPrefab)) spawnPrefabs.Add(largeTargetPrefab);
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            _transitioning = false;
+            SubscribeToRun();
+            if (Run == null) Debug.LogError("Prototype session needs a scene PrototypeRun.", this);
+        }
+
+        public override void OnStopServer()
+        {
+            if (_subscribedRun != null) _subscribedRun.NightExpired -= OnNightExpired;
+            _subscribedRun = null;
+            _spawnedTargets.Clear();
+            _transitioning = false;
+            base.OnStopServer();
+        }
+
+        public override void OnServerAddPlayer(NetworkConnectionToClient connection)
+        {
+            if (playerPrefab == null)
+            {
+                Debug.LogError("Assign the prototype player prefab before accepting crew.", this);
+                return;
+            }
+            // Distinct crew positions keep the first host and late joiners out of the truck collider.
+            int index = PrototypePlayer.Active.Count;
+            Vector3 spawn = new Vector3(-6f + index * 2f, 0.3f, -8f);
+            GameObject instance = Instantiate(playerPrefab, spawn, Quaternion.identity);
+            instance.name = $"Prototype crew [connId={connection.connectionId}]";
+            NetworkServer.AddPlayerForConnection(connection, instance);
+            if (instance.TryGetComponent<PrototypePlayer>(out var player)) player.PrepareForNight();
+        }
+
+        private void SubscribeToRun()
+        {
+            if (Run == null || _subscribedRun == Run) return;
+            if (_subscribedRun != null) _subscribedRun.NightExpired -= OnNightExpired;
+            _subscribedRun = Run;
+            _subscribedRun.NightExpired += OnNightExpired;
+        }
+
+        /// <summary>
+        /// Called only from a validated player request. Starting resets actors/cargo; ending requires
+        /// every living crew member at base. The run ledger alone advances days and settles quota.
+        /// </summary>
+        public void BeginOrEndNight(PrototypePlayer requester)
+        {
+            if (!NetworkServer.active || requester == null || !requester.IsAtBase || !requester.IsAlive || _transitioning) return;
+            if (requester.connectionToClient == null || requester.connectionToClient.identity != requester.netIdentity) return;
+            SubscribeToRun();
+            if (Run == null) return;
+            _transitioning = true;
+            try
+            {
+                if (Run.IsNightActive)
+                {
+                    foreach (PrototypePlayer player in PrototypePlayer.Active)
+                        if (player != null && player.IsAlive && !player.IsAtBase) return;
+                    ClearExpeditionCargo();
+                    Run.EndNightEarly();
+                    ResetActorsAtBase();
+                    return;
+                }
+                if (smallTargetPrefab == null || largeTargetPrefab == null)
+                {
+                    Debug.LogError("Assign both hunt target prefabs before beginning an expedition.", this);
+                    return;
+                }
+                if (Run.RunFailed) Run.RestartRun();
+                ClearExpeditionCargo();
+                foreach (PrototypePlayer player in PrototypePlayer.Active)
+                    if (player != null) player.PrepareForNight();
+                SpawnHuntTargets();
+                Run.BeginNight();
+            }
+            finally { _transitioning = false; }
+        }
+
+        private void SpawnHuntTargets()
+        {
+            SpawnTarget(smallTargetPrefab, new Vector3(-12f, 1.1f, 35f));
+            SpawnTarget(smallTargetPrefab, new Vector3(0f, 1.1f, 35f));
+            SpawnTarget(smallTargetPrefab, new Vector3(12f, 1.1f, 35f));
+            SpawnTarget(largeTargetPrefab, new Vector3(0f, 1.8f, 55f));
+        }
+
+        private void SpawnTarget(GameObject prefab, Vector3 position)
+        {
+            GameObject instance = Instantiate(prefab, position, Quaternion.identity);
+            NetworkServer.Spawn(instance);
+            _spawnedTargets.Add(instance);
+        }
+
+        /// <summary>Development host spawns only registered definitions, with bounded count and clear ground placement.</summary>
+        public bool DebugSpawnTarget(PrototypePlayer requester, bool large, bool corpse, Vector3 requestedPosition)
+        {
+            if (!PrototypePlayer.DevelopmentCheatsEnabled || !NetworkServer.active || requester == null ||
+                requester.connectionToClient != NetworkServer.localConnection ||
+                !float.IsFinite(requestedPosition.x) || !float.IsFinite(requestedPosition.z)) return false;
+            _spawnedTargets.RemoveAll(item => item == null);
+            if (_spawnedTargets.Count >= 24) return false;
+            var prefab = large ? largeTargetPrefab : smallTargetPrefab;
+            if (prefab == null || Mathf.Abs(requestedPosition.x) > 68 || requestedPosition.z < -35 || requestedPosition.z > 108) return false;
+            if (!Physics.Raycast(new Vector3(requestedPosition.x, 150, requestedPosition.z), Vector3.down,
+                out var ground, 200, ~0, QueryTriggerInteraction.Ignore) || ground.normal.y < 0.7f) return false;
+            Vector3 position = ground.point + Vector3.up * 0.1f;
+            Vector3 halfSize = large ? new Vector3(1.3f, 1.3f, 2.2f) : new Vector3(0.7f, 1.1f, 1.3f);
+            if (Physics.CheckBox(position + Vector3.up * (halfSize.y + 0.05f), halfSize, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore)) return false;
+            var instance = Instantiate(prefab, position, Quaternion.identity);
+            NetworkServer.Spawn(instance); _spawnedTargets.Add(instance);
+            if (corpse) instance.GetComponent<PrototypeHuntTarget>().TakeDamage(10000);
+            return true;
+        }
+
+        private void OnNightExpired()
+        {
+            if (!NetworkServer.active) return;
+            _transitioning = true;
+            // Run has already closed delivery before invoking this event. Never advance the day here.
+            foreach (PrototypePlayer player in PrototypePlayer.Active)
+                if (player != null && !player.IsAtBase) player.ExpireOutsideBase();
+            ClearExpeditionCargo();
+            StartCoroutine(ResetCrewAfterSettlement());
+        }
+
+        private void ClearExpeditionCargo()
+        {
+            // Targets carry cargo identity on the same root; the second query also catches future
+            // separately spawned corpses. Delivered receipts already live in the ledger, not these objects.
+            foreach (GameObject target in _spawnedTargets)
+                if (target != null) NetworkServer.Destroy(target);
+            _spawnedTargets.Clear();
+            foreach (PrototypeCarcass body in FindObjectsByType<PrototypeCarcass>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+                if (body != null && !body.IsDelivered && body.netId != 0) NetworkServer.Destroy(body.gameObject);
+        }
+
+        public override void Update()
+        {
+            base.Update();
+            if (!NetworkServer.active || _transitioning || Run == null || !Run.IsNightActive) return;
+            SubscribeToRun();
+            bool hasCrew = false;
+            foreach (PrototypePlayer player in PrototypePlayer.Active)
+            {
+                if (player == null) continue;
+                hasCrew = true;
+                if (player.IsAlive) return;
+            }
+            if (!hasCrew) return; // A temporarily empty server is not a charged expedition wipe.
+            _transitioning = true;
+            ClearExpeditionCargo();
+            Run.CrewWipe();
+            StartCoroutine(ResetCrewAfterSettlement());
+        }
+
+        private IEnumerator ResetCrewAfterSettlement()
+        {
+            // Deadline handlers run inside ledger settlement. Wait until it has published the next
+            // day before preparing the crew; this initial slice has no down/revive/spectator loop.
+            yield return null;
+            if (NetworkServer.active)
+                ResetActorsAtBase();
+            _transitioning = false;
+        }
+
+        private void ResetActorsAtBase()
+        {
+            // Clear seat references before moving the truck. Already-cleared expedition cargo is
+            // discarded; this is free prototype safety recovery, not the final repair/charging economy.
+            foreach (PrototypePlayer player in PrototypePlayer.Active)
+                if (player != null) player.PrepareForNight();
+            foreach (PrototypeTruck truck in FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None))
+                truck.ResetAtBase(new Vector3(0f, 0.3f, 0f), Quaternion.identity);
+        }
+
+        public override void OnServerDisconnect(NetworkConnectionToClient connection)
+        {
+            // Player.OnStopServer owns seat and interaction cleanup before its object is destroyed.
+            base.OnServerDisconnect(connection);
+        }
+
+        public override void OnClientDisconnect()
+        {
+            _sessionMessage = "Disconnected. Host migration and reconnect recovery are not implemented in this prototype.";
+            base.OnClientDisconnect();
+        }
+
+        private void OnGUI()
+        {
+            // Deliberately limited to the pre-session lobby; gameplay input/HUD belongs to the local player.
+            if (NetworkServer.active || NetworkClient.isConnected) return;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            GUILayout.BeginArea(new Rect(20f, 20f, 430f, 270f), GUI.skin.box);
+            GUILayout.Label("Claw & Canopy — Recovery Prototype");
+            GUILayout.Label(_sessionMessage);
+            if (NetworkClient.active)
+            {
+                GUILayout.Label("Connecting to " + networkAddress + "…");
+                if (GUILayout.Button("Cancel connection")) StopClient();
+            }
+            else
+            {
+                GUILayout.Label("Host address (localhost for two instances on this PC)");
+                networkAddress = GUILayout.TextField(networkAddress, 64);
+                if (GUILayout.Button("Host — solo or up to 4 players")) StartHost();
+                if (GUILayout.Button("Join host"))
+                {
+                    networkAddress = string.IsNullOrWhiteSpace(networkAddress) ? "localhost" : networkAddress.Trim();
+                    StartClient();
+                }
+                GUILayout.Label("LAN/localhost only. No Steam matchmaking, saves, voice, revival or spectating yet.");
+            }
+            GUILayout.EndArea();
+        }
+    }
+}

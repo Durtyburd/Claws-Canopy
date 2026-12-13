@@ -1,0 +1,8 @@
+# Screenshot updates
+
+Dated PNGs will be added at meaningful visual/playable checkpoints, with one short caption here. These are actual game captures; placeholder visuals and unverified features will be identified. Avoid routine screenshots that do not show a useful change.
+
+- `2026-12-13_01-17-58_forest-recovery.png`: inspected actual host game capture after the existing-asset pass. Source tree and fern prefabs replace cylinders/fern wedges; floating test signs removed. Shaped textured terrain, bank rocks and prefab landmark groups added. Road support, unloaded clearance, both bridge crossings and recovery delivery passed. Truck/creatures are still proxies; large-body hauling, water gameplay and final redwood proportions remain pending.
+- `2026-12-13_00-52-46_forest-recovery.png`: inspected initial generated forest blockout, before existing-asset replacement. Shows cylinder trees and oversized floating test signs; retained as iteration evidence.
+
+- `2026-12-12_23-31-13_recovery-prototype.png`: inspected first recovery blockout with a secured placeholder body. This exposed an unintended daylight sky and mirrored signs; both are being corrected. Models, vegetation and truck are test geometry, not finished art. The truck-motion check had not passed at this checkpoint.

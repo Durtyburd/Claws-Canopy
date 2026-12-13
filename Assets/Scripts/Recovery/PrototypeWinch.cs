@@ -1,0 +1,259 @@
+using System.Collections.Generic;
+using Mirror;
+using UnityEngine;
+
+namespace ClawCanopy.Prototype
+{
+    /// <summary>
+    /// Host-owned recovery winch. Hook one nearby carcass, reel while stationary, then secure
+    /// up to three small loads OR one large tow. Configure on the truck; callers validate player ownership.
+    /// Uses bounded pulling forces and constrained small cargo instead of a full rope simulation.
+    /// </summary>
+    [RequireComponent(typeof(PrototypeTruck))]
+    public sealed class PrototypeWinch : NetworkBehaviour
+    {
+        [Header("Recovery")]
+        [SerializeField] private float hookReach = 4f;
+        [SerializeField] private float cableRange = 30f;
+        [SerializeField] private float secureRange = 3.5f;
+        [SerializeField] private float pullAcceleration = 12f;
+        [SerializeField] private float maxPullSpeed = 4f;
+        [SerializeField] private int smallCapacity = 3;
+        [SyncVar] private uint _targetNetId;
+        [SyncVar] private string _status = "Hook ready";
+        [SyncVar] private int _securedCount;
+
+        private PrototypeTruck _truck;
+        private PrototypeCarcass _target;
+        private bool _reeling;
+        private float _lastReelRequest;
+        private LineRenderer _cable;
+        private Material _cableMaterial;
+        private readonly List<PrototypeCarcass> _cargo = new List<PrototypeCarcass>();
+        private readonly RaycastHit[] _hits = new RaycastHit[24];
+
+        public PrototypeCarcass Target
+        {
+            get
+            {
+                if (CanSimulate) return _target;
+                return _targetNetId != 0 && NetworkClient.spawned.TryGetValue(_targetNetId, out NetworkIdentity id)
+                    ? id.GetComponent<PrototypeCarcass>() : null;
+            }
+        }
+        public string Status => _status;
+        public int SecuredCount => _securedCount;
+        private bool CanSimulate => NetworkServer.active || !NetworkClient.active;
+        private uint ClaimId => netId != 0 ? netId : unchecked((uint)GetInstanceID()) | 0x80000000u;
+
+        private void Awake()
+        {
+            _truck = GetComponent<PrototypeTruck>();
+            // One lightweight line per winch. Source art stays independent of hook mechanics.
+            var cableObject = new GameObject("Winch cable");
+            cableObject.transform.SetParent(transform, false);
+            _cable = cableObject.AddComponent<LineRenderer>();
+            _cable.positionCount = 2;
+            _cable.startWidth = _cable.endWidth = 0.035f;
+            _cable.useWorldSpace = true;
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            if (shader != null)
+            {
+                _cableMaterial = new Material(shader);
+                _cableMaterial.color = new Color(0.95f, 0.7f, 0.18f);
+                _cable.sharedMaterial = _cableMaterial;
+            }
+            _cable.enabled = false;
+        }
+
+        /// <summary>Claim a body within player reach, cable range and physical hook visibility.</summary>
+        public bool TryAttach(PrototypeCarcass body, Transform actor)
+        {
+            if (!CanSimulate || body == null || actor == null || _target != null) return false;
+            PruneCargo();
+            if (body.IsDelivered || body.IsAttached || body.IsSecured || body.Body == null) return false;
+            if (_truck.Body.linearVelocity.sqrMagnitude > 1f) { _status = "Stop the truck to hook"; return false; }
+            if (Vector3.Distance(actor.position, body.transform.position) > hookReach) { _status = "Move closer to the body"; return false; }
+            if (Vector3.Distance(_truck.WinchPoint.position, body.Body.worldCenterOfMass) > cableRange) { _status = "Body beyond cable range"; return false; }
+            if (!HasCargoRoom(body)) { _status = "Cargo full: small loads OR one large"; return false; }
+            if (PathBlocked(actor.position + Vector3.up, body.Body.worldCenterOfMass, body, actor)) { _status = "Hook path obstructed"; return false; }
+            if (!body.TryClaim(ClaimId)) return false;
+            _target = body;
+            _targetNetId = body.netId;
+            _reeling = false;
+            _status = "Hooked: reel body toward truck";
+            return true;
+        }
+
+        /// <summary>Refresh each input tick while held. Reeling times out if the requesting player disappears.</summary>
+        public void Reel(bool active)
+        {
+            if (!CanSimulate) return;
+            _reeling = active;
+            _lastReelRequest = Time.time;
+        }
+
+        public bool TrySecure()
+        {
+            if (!CanSimulate || _target == null || _target.IsDelivered) return false;
+            PruneCargo();
+            if (!HasCargoRoom(_target)) return false;
+            if (_truck.Body.linearVelocity.sqrMagnitude > 1f) { _status = "Stop the truck to secure"; return false; }
+            if (Vector3.Distance(_truck.WinchPoint.position, _target.Body.worldCenterOfMass) > secureRange)
+            { _status = "Reel the body closer first"; return false; }
+            PrototypeCarcass body = _target;
+            body.SetSecured(true);
+            // Large cargo remains dynamic and is pulled from behind; small cargo is constrained on the bed.
+            body.Body.isKinematic = !body.IsLarge;
+            if (!body.Body.isKinematic)
+            {
+                body.Body.linearVelocity = Vector3.zero;
+                body.Body.angularVelocity = Vector3.zero;
+            }
+            SetTruckCollisions(body, false);
+            _cargo.Add(body);
+            _securedCount = _cargo.Count;
+            ClearTarget();
+            _status = body.IsLarge ? "Large tow secured" : $"Small cargo secured ({_cargo.Count}/{smallCapacity})";
+            return true;
+        }
+
+        /// <summary>Release an active hook; otherwise unload the most recently secured body beside the truck.</summary>
+        public void Release()
+        {
+            if (!CanSimulate) return;
+            if (_target != null)
+            {
+                if (!_target.IsDelivered) _target.ReleaseClaim();
+                ClearTarget();
+                _status = "Hook released";
+                return;
+            }
+            PruneCargo();
+            if (_cargo.Count == 0) { _status = "Hook ready"; return; }
+            PrototypeCarcass body = _cargo[_cargo.Count - 1];
+            _cargo.RemoveAt(_cargo.Count - 1);
+            body.SetSecured(false);
+            body.ReleaseClaim();
+            body.Body.isKinematic = false;
+            // Small loads must leave the bed before collision is restored, avoiding an overlap impulse.
+            if (!body.IsLarge)
+                body.Body.position = _truck.transform.TransformPoint(new Vector3(3.5f, 0.5f, -1f));
+            SetTruckCollisions(body, true);
+            _securedCount = _cargo.Count;
+            _status = "Cargo released";
+        }
+
+        /// <summary>Delivery may notify immediately; FixedUpdate also removes delivered/destroyed cargo.</summary>
+        public void ForgetDelivered(PrototypeCarcass body)
+        {
+            if (!CanSimulate) return;
+            if (_target == body) ClearTarget();
+            _cargo.Remove(body);
+            _securedCount = _cargo.Count;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!CanSimulate) return;
+            PruneCargo();
+            if (_target != null)
+            {
+                float distance = Vector3.Distance(_truck.WinchPoint.position, _target.Body.worldCenterOfMass);
+                if (_target.IsDelivered) ClearTarget();
+                else if (distance > cableRange * 1.15f) Release();
+                else if (_reeling && Time.time - _lastReelRequest < 0.5f)
+                {
+                    if (_truck.Body.linearVelocity.sqrMagnitude > 1f) _status = "Stop truck before reeling";
+                    else if (PathBlocked(_target.Body.worldCenterOfMass, _truck.WinchPoint.position, _target, null)) _status = "Cable obstructed: reposition";
+                    else { Pull(_target, _truck.WinchPoint.position); _status = distance <= secureRange ? "Ready to secure" : "Reeling"; }
+                }
+            }
+            for (int i = 0; i < _cargo.Count; i++)
+            {
+                PrototypeCarcass body = _cargo[i];
+                if (body.IsLarge)
+                {
+                    Vector3 towPosition = _truck.transform.TransformPoint(new Vector3(0f, 0f, -5f));
+                    Pull(body, towPosition);
+                }
+                else
+                {
+                    Vector3 slot = new Vector3((i - 1) * 0.65f, 1.1f, -1.25f);
+                    body.Body.MovePosition(_truck.transform.TransformPoint(slot));
+                    body.Body.MoveRotation(_truck.transform.rotation);
+                }
+            }
+        }
+
+        private void Pull(PrototypeCarcass body, Vector3 destination)
+        {
+            Vector3 delta = destination - body.Body.worldCenterOfMass;
+            if (delta.magnitude < 0.7f) return;
+            Vector3 wantedVelocity = delta.normalized * Mathf.Min(maxPullSpeed, delta.magnitude);
+            Vector3 force = Vector3.ClampMagnitude((wantedVelocity - body.Body.linearVelocity) * 3f, pullAcceleration);
+            body.Body.AddForce(force, ForceMode.Acceleration);
+        }
+
+        private bool HasCargoRoom(PrototypeCarcass candidate)
+        {
+            if (candidate.IsLarge) return _cargo.Count == 0;
+            return _cargo.Count < smallCapacity && (_cargo.Count == 0 || !_cargo[0].IsLarge);
+        }
+
+        private bool PathBlocked(Vector3 from, Vector3 to, PrototypeCarcass body, Transform actor)
+        {
+            Vector3 delta = to - from;
+            int count = Physics.RaycastNonAlloc(from, delta.normalized, _hits, delta.magnitude, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Transform hit = _hits[i].collider.transform;
+                if (hit.IsChildOf(transform) || hit.IsChildOf(body.transform)) continue;
+                if (actor != null && hit.IsChildOf(actor)) continue;
+                return true;
+            }
+            return count == _hits.Length; // A saturated query is treated as blocked, never free passage.
+        }
+
+        private void SetTruckCollisions(PrototypeCarcass body, bool enabled)
+        {
+            foreach (Collider loadCollider in body.GetComponentsInChildren<Collider>())
+                foreach (Collider truckCollider in _truck.GetComponentsInChildren<Collider>())
+                    Physics.IgnoreCollision(loadCollider, truckCollider, !enabled);
+        }
+
+        private void PruneCargo()
+        {
+            for (int i = _cargo.Count - 1; i >= 0; i--)
+                if (_cargo[i] == null || _cargo[i].IsDelivered) _cargo.RemoveAt(i);
+            _securedCount = _cargo.Count;
+        }
+
+        private void ClearTarget() { _target = null; _targetNetId = 0; _reeling = false; }
+
+        private void LateUpdate()
+        {
+            PrototypeCarcass body = Target;
+            _cable.enabled = body != null && !body.IsDelivered;
+            if (!_cable.enabled) return;
+            _cable.SetPosition(0, _truck.WinchPoint.position);
+            _cable.SetPosition(1, body.Body.worldCenterOfMass);
+        }
+
+        private void OnDestroy()
+        {
+            if (CanSimulate)
+            {
+                if (_target != null && !_target.IsDelivered) _target.ReleaseClaim();
+                foreach (PrototypeCarcass body in _cargo)
+                {
+                    if (body == null || body.IsDelivered) continue;
+                    body.SetSecured(false);
+                    body.ReleaseClaim();
+                    SetTruckCollisions(body, true);
+                }
+            }
+            if (_cableMaterial != null) Destroy(_cableMaterial);
+        }
+    }
+}

@@ -1,0 +1,56 @@
+# Confirmed design decisions
+
+December 13, 2026. These are user decisions, not claims of implemented gameplay. Newer explicit decisions supersede older roadmap alternatives. Working title: Claw & Canopy.
+
+## Forest, water and travel
+
+- One large road loop with shortcuts, dead ends and multiple hunt clearings; use the environment assets already owned/imported.
+- Shuffle some roadblocks and encounters between nights. Small obstacles can be cleared; major blockages require a detour.
+- Players can swim slowly. Deep water disables truck driving. A front winch can anchor to nearby objects for truck self-recovery, sacrificing the attached dinosaur. Shape banks with recovery room and anchor opportunities; this system is pending.
+- Portable emergency batteries can be carried or bought. A damaged/disabled truck is field-repairable with a repair item.
+- Camp barriers provide limited physical protection. Dinosaurs can enter camp at night; the crew becomes safe only after extraction. Provide a dedicated extraction building, inspired by R.E.P.O. At the deadline, camp crew extracts automatically; outside players die. The building's exact extraction boundary still needs an explicit implementation rule.
+- The daytime shop is a different location, safe from dinosaurs.
+
+## Crew and recovery
+
+- Downed rescue window: 30 seconds. Field rescue is reusable, takes time and exposes the rescuer.
+- Dead players spectate surviving teammates. Bodies can be recovered and revived in a powered camp medical station during the same night, requiring time rather than money.
+- Equipment stays recoverable after death; if unrecovered/unrecoverable it returns to camp the next day. This does not imply retaining equipment across a failed quota/run reset.
+- Late joiners spectate until the next night.
+- Any player may start early extraction once living crew returns, using a short cancellable countdown.
+- Host loss ends the session; resume from the last saved camp checkpoint on the next host session. No host migration required.
+
+## Money, hunting and information
+
+- Shared crew wallet; any crew member can purchase equipment. Quota credit remains separate from spending.
+- Heavy damage reduces carcass value; careful kills and recovery preserve it.
+- Limited ammunition bought at camp, with occasional scavenged supplies.
+- HUD: health, stamina, batteries, timer, quota and short interaction prompts.
+- Compy carriers can be hit or shot to break a player carry when fewer than three remain attached. Existing thresholds remain three for players/small corpses and five for giant corpses.
+
+## Delivery workflow
+
+- Continue through roadmap tasks without waiting after each milestone.
+- Refresh the executable periodically at tested milestones. Provide normal and developer shortcuts; developer shortcut passes `-csdev`, ordinary launches have no cheat controls.
+- Push reviewed/tested source milestones periodically to the existing GitHub repository and branch. Preserve unrelated local edits; do not silently include pre-existing deletions/vendor modifications.
+- Keep organized documentation, brief iteration lessons, and occasional inspected game captures in `updates/`.
+
+## Final planning answers (December 13)
+
+- Only the dedicated dinosaur delivery platform credits cargo. Anything not submitted before extraction is lost.
+- Extract to the separate shop between nights; deploy back into the forest afterward.
+- Initial quota cycle: three nights. Meeting quota early leaves the remaining nights available for extra earnings.
+- Save after extraction and shop purchases; reload into the daytime camp/shop checkpoint. Host owns the run; guests bring no separate progression.
+- Changing roadblocks must always preserve at least one drivable truck route home.
+- Navigation uses a rough camp map and readable road signs, with no live dinosaur markers.
+- Optional contracts appear as three flyers on a corkboard. Choose at most one of the three.
+- Starter equipment handles small prey. Large dinosaurs are possible but hard to kill and extremely slow to haul without appropriate upgrades.
+- Minor truck rolls self-correct; severe rolls require winch recovery.
+- Repeated teammate revives are allowed without an added penalty beyond rescue risk.
+- Solo begins each expedition with one equipped self-revive item.
+- Final quota failure resets money, upgrades, equipment and truck improvements. Settings and non-power unlocks may persist.
+- Dead players can speak to living crew; spectator speech does not produce dinosaur hearing events.
+- Concealment is communicated through an explicit visibility meter, in addition to the requested HUD.
+- Gunfire attracts nearby animals with species-specific investigation/reactions.
+- Solo faces the same threats as co-op and is balanced through solo equipment rather than fewer/weaker dinosaurs.
+- Some nights should be quiet; major night events feel uncommon.

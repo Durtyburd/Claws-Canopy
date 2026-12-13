@@ -1,0 +1,4 @@
+{
+    "Code":  "using UnityEditor; using UnityEngine.SceneManagement; internal class CommandScript : IRunCommand { public void Execute(ExecutionResult result) { result.Log(\"building=\" + BuildPipeline.isBuildingPlayer + \"; compiling=\" + EditorApplication.isCompiling + \"; playing=\" + EditorApplication.isPlaying); for (int i=0; i\u003cSceneManager.sceneCount; i++) { var scene=SceneManager.GetSceneAt(i); result.Log(scene.path + \"; dirty=\" + scene.isDirty); } var report=UnityEditor.Build.Reporting.BuildReport.GetLatestReport(); if(report!=null) result.Log(\"latest build=\" + report.summary.result + \"; end=\" + report.summary.buildEndedAt.ToString(\"O\")); } }",
+    "Title":  "Inspect build and scene state"
+}

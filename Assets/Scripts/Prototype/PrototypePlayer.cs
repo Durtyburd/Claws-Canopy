@@ -47,13 +47,13 @@ namespace ClawCanopy.Prototype
 
         private void Awake() { _controller = GetComponent<CharacterController>(); }
         public override void OnStartServer() { Players.Add(this); }
-        public override void OnStopServer() { LeaveTruck(true); Players.Remove(this); }
+        public override void OnStopServer() { CancelDragging("Crew disconnected"); LeaveTruck(true); Players.Remove(this); }
         public override void OnStartClient()
         {
             if (!isServer) _controller.enabled = false;
             var beam = new GameObject("Crew flashlight"); beam.transform.SetParent(transform, false);
             _remoteLight = beam.AddComponent<Light>(); _remoteLight.type = LightType.Spot;
-            _remoteLight.range = 32; _remoteLight.spotAngle = 65;
+            _remoteLight.range = 32; _remoteLight.spotAngle = 58; _remoteLight.innerSpotAngle = 24;
         }
         public override void OnStartLocalPlayer()
         {
@@ -65,10 +65,11 @@ namespace ClawCanopy.Prototype
             view.tag = "MainCamera";
             _camera = view.AddComponent<Camera>(); _camera.nearClipPlane = 0.08f; _camera.farClipPlane = 250;
             // The default procedural sky is daylight even in a dark scene. The test yard is a night expedition.
-            _camera.clearFlags = CameraClearFlags.SolidColor; _camera.backgroundColor = new Color(0.009f, 0.014f, 0.024f);
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = RenderSettings.fog ? RenderSettings.fogColor : new Color(0.009f, 0.014f, 0.024f);
             view.AddComponent<AudioListener>();
             _light = view.AddComponent<Light>(); _light.type = LightType.Spot;
-            _light.range = 32; _light.spotAngle = 65; _light.intensity = 5;
+            _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
             foreach (var renderer in GetComponentsInChildren<Renderer>()) renderer.enabled = false;
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
@@ -101,7 +102,8 @@ namespace ClawCanopy.Prototype
                 Vector2 movement = _cursorLocked ? new Vector2((kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
                     (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0)) : Vector2.zero;
                 CmdInput(movement, _yaw, _pitch, _cursorLocked && kb.leftShiftKey.isPressed,
-                    _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed, kb.spaceKey.isPressed);
+                    _cursorLocked && kb.cKey.isPressed, _cursorLocked && kb.rKey.isPressed,
+                    _cursorLocked && kb.vKey.isPressed, kb.spaceKey.isPressed);
                 if (DevelopmentCheatsEnabled && debugFlight)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }
@@ -124,22 +126,33 @@ namespace ClawCanopy.Prototype
                 _remoteLight.transform.position = transform.position + Vector3.up * EyeHeight;
                 _remoteLight.transform.rotation = Quaternion.Euler(viewPitch, transform.eulerAngles.y, 0);
                 _remoteLight.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
-                _remoteLight.intensity = whiteLight ? 6 : 2;
+                _remoteLight.intensity = whiteLight ? 85 : 12;
             }
             if (!isLocalPlayer || _camera == null) return;
             _camera.transform.position = transform.position + Vector3.up * EyeHeight;
             _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
             _light.color = whiteLight ? Color.white : new Color(1, 0.06f, 0.035f);
-            _light.intensity = whiteLight ? 6 : 2;
+            _light.intensity = whiteLight ? 85 : 12;
             _light.enabled = charge > 0 && IsAlive;
         }
 
         [Command]
-        private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool brake)
+        private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake)
+        {
+#if UNITY_EDITOR
+            // Discard already queued local packets during a scripted physics walk.
+            if (_fixtureOwnsMovement) return;
+#endif
+            ReceiveMovement(movement, yaw, pitch, sprint, crouch, reel, drag, brake);
+        }
+
+        // Called on the server after Mirror dispatch or by the editor physics fixture.
+        private void ReceiveMovement(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake)
         {
             if (!float.IsFinite(movement.x) || !float.IsFinite(movement.y) || !float.IsFinite(yaw) || !float.IsFinite(pitch)) return;
             _move = Vector2.ClampMagnitude(movement, 1); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
             viewPitch = _serverPitch;
+            ReceiveDragInput(drag);
             if (reel && !_reel)
             {
                 var nearby = NearestWinch(5);
@@ -154,10 +167,11 @@ namespace ClawCanopy.Prototype
         {
             if (!isServer) return;
             bool fresh = Time.time - _lastInput < 0.3f;
-            if (!IsAlive) { LeaveTruck(); return; }
+            if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
             charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
             if (_truck != null)
             {
+                CancelDragging("Entered vehicle");
                 _controller.enabled = false;
                 transform.position = _truck.Seat.position;
                 _truck.SetDriverInput(fresh ? _move.y : 0, fresh ? _move.x : 0, _brake || !fresh);
@@ -165,6 +179,7 @@ namespace ClawCanopy.Prototype
             else
             {
                 if (!_controller.enabled) _controller.enabled = true;
+                UpdateDragging(fresh);
                 if (DevelopmentCheatsEnabled && debugFlight)
                 {
                     _controller.detectCollisions = false;
@@ -179,18 +194,20 @@ namespace ClawCanopy.Prototype
                 _controller.detectCollisions = true;
                 _controller.height = low ? 0.8f : 1.8f;
                 _controller.center = Vector3.up * (_controller.height / 2);
-                bool running = fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0;
+                bool running = fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0 && !IsDragging;
                 stamina = Mathf.Clamp(stamina + Time.fixedDeltaTime * (running ? -18 : 12), 0, 100);
                 var move = Quaternion.Euler(0, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
                 if (!fresh) move = Vector3.zero;
                 _vertical = _controller.isGrounded ? -2 : Mathf.Max(-35, _vertical - 20 * Time.fixedDeltaTime);
-                _controller.Move((move * (low ? 2 : running ? 6 : 4) + _impact + Vector3.up * _vertical) * Time.fixedDeltaTime);
+                float moveSpeed = IsDragging ? (IsDraggingLarge ? 0.75f : 1.35f) : low ? 2 : running ? 6 : 4;
+                _controller.Move((move * moveSpeed + _impact + Vector3.up * _vertical) * Time.fixedDeltaTime);
+                ApplyDragForce(fresh);
                 _impact = Vector3.MoveTowards(_impact, Vector3.zero, 12 * Time.fixedDeltaTime);
                 transform.rotation = Quaternion.Euler(0, _serverYaw, 0);
             }
             // Only active operators refresh the request. A previous operator must not cancel
             // a teammate's Reel(true); the winch's existing timeout handles release/disconnect.
-            if (_winch != null && fresh && _reel && _truck == null &&
+            if (_winch != null && fresh && _reel && _truck == null && !IsDragging &&
                 Vector3.Distance(transform.position, _winch.transform.position) < 5) _winch.Reel(true);
             if (transform.position.y < -15) ExpireOutsideBase();
         }
@@ -223,6 +240,7 @@ namespace ClawCanopy.Prototype
             if (action == 0 && _truck != null) { LeaveTruck(); return; }
             if (action == 1 || action == 2)
             {
+                if (action == 2) CancelDragging("Released by crew");
                 var winch = NearestWinch(5);
                 if (winch != null) { if (action == 1) winch.TrySecure(); else winch.Release(); }
                 return;
@@ -265,6 +283,7 @@ namespace ClawCanopy.Prototype
 
         private void LeaveTruck(bool force = false)
         {
+            CancelDragging("Left vehicle");
             if (_truck == null) { truckId = 0; return; }
             Vector3 exit = _truck.ExitPoint.position;
             // Refuse an obstructed exit instead of placing the player inside scenery.
@@ -278,14 +297,16 @@ namespace ClawCanopy.Prototype
         {
             if (!isServer || !IsAlive) return;
             if (!DevelopmentCheatsEnabled || !debugInvulnerable) health = Mathf.Max(0, health - damage);
+            if (!IsAlive) CancelDragging("Player died");
             _impact = Vector3.ClampMagnitude(impulse, 15);
             if (_truck != null) _truck.TakeDamage(damage);
         }
 
-        public void ExpireOutsideBase() { if (isServer && !IsAtBase) { health = 0; LeaveTruck(); } }
+        public void ExpireOutsideBase() { if (isServer && !IsAtBase) { health = 0; CancelDragging("Expedition expired"); LeaveTruck(); } }
         public void PrepareForNight()
         {
             if (!isServer) return;
+            CancelDragging("Expedition reset");
             health = 100; charge = 100; stamina = 100;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
             _controller.enabled = false; transform.position = new Vector3(-6 + Players.IndexOf(this) * 2, 0.3f, -8);
@@ -310,7 +331,7 @@ namespace ClawCanopy.Prototype
 
         private void OnGUI()
         {
-            if (!isLocalPlayer) return;
+            if (!isLocalPlayer || PrototypeEnvironmentBuildCheck.HideInspectionHud) return;
             GUI.color = Color.white;
             GUI.Label(new Rect(Screen.width / 2 - 5, Screen.height / 2 - 12, 20, 24), "+");
             var run = Session != null ? Session.Run : null;
@@ -321,6 +342,8 @@ namespace ClawCanopy.Prototype
             DrawVisibilityMeter();
             GUILayout.Label("WASD move/drive | Shift sprint | Hold C crouch | F light");
             GUILayout.Label("E enter/exit/hook aimed body | Hold R reel | T secure | G release");
+            GUILayout.Label("Hold V, aim close at a downed body, then turn away and walk to drag; release V to let go.");
+            if (IsDragging || _dragHeld) GUILayout.Label("Drag: " + DragStatus);
             GUILayout.Label("Mouse shoot | Space truck brake | Esc cursor");
             GUILayout.Label("At base: N start/end night | J charge/repair | B $40 heal");
             if (DevelopmentCheatsEnabled) GUILayout.Label("F5 cheats | Double Space fly | Flight: Space up, Ctrl down, Shift fast");

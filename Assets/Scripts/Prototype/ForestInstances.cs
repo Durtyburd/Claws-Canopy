@@ -92,7 +92,8 @@ namespace ClawCanopy.Prototype
                 sorted = true;
                 lastEye = eye;
                 foreach (var b in batches) b.count = 0;
-                TreesDrawn = Sort(trees, 0, 48, 115, 430);
+                // Keep the intact root flare until distance haze hides the simplified sections.
+                TreesDrawn = Sort(trees, 0, 86, 155, 265);
                 FernsDrawn = Sort(ferns, 3, 9, 26, 65);
             }
             for (int i = 0; i < batches.Length; i++)

@@ -25,6 +25,8 @@ namespace ClawCanopy.Prototype
         private PrototypePlayer _target;
         private PerceptionMemory _memory;
         private bool _seesTarget;
+        private float _breakCoverUntil;
+        public bool WaitingInCover { get; private set; }
         public bool IsDead => dead;
         public float MaxHealth => maxHealth;
         public float CurrentHealth => health;
@@ -36,6 +38,8 @@ namespace ClawCanopy.Prototype
         public void TakeDamage(float damage)
         {
             if (!CanMutate || dead || damage <= 0 || !float.IsFinite(damage)) return;
+            WaitingInCover = false;
+            _breakCoverUntil = Time.time + 5;
             health = Mathf.Max(0, health - damage); _provoked = true;
             if (health > 0) return;
             Vector3 deathVelocity = _controller.enabled ? _controller.velocity : Vector3.zero;
@@ -68,7 +72,7 @@ namespace ClawCanopy.Prototype
 
         private void Update()
         {
-            if (!CanMutate || dead || !_provoked) return;
+            if (!CanMutate || dead) return;
             _attackTimer -= Time.deltaTime; _thinkTimer -= Time.deltaTime;
             if (_thinkTimer <= 0)
             {
@@ -80,6 +84,16 @@ namespace ClawCanopy.Prototype
                     if (!player.IsAlive || range >= nearest || !HasSight(player)) continue;
                     nearest = range; seen = player;
                 }
+                // Hold still in real foliage. Approach within five metres or direct
+                // damage flushes the animal. Foliage never disables its mesh or hitbox.
+                WaitingInCover = Time.time >= _breakCoverUntil && PrototypeGrass.CanAmbush(_cargo);
+                if (WaitingInCover && seen != null && nearest <= 5f)
+                {
+                    _provoked = true;
+                    WaitingInCover = false;
+                    _breakCoverUntil = Time.time + 5;
+                }
+                if (!_provoked || WaitingInCover) return;
                 if (seen != null)
                 {
                     if (_target != seen) _memory.Clear();
@@ -87,7 +101,7 @@ namespace ClawCanopy.Prototype
                     _memory.SetSight(seen.transform.position, Time.time);
                 }
             }
-            if (_target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds)) return;
+            if (!_provoked || WaitingInCover || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds)) return;
             // Never refresh a pursuit destination from the live hidden target Transform.
             Vector3 delta = _memory.LastKnownPosition - transform.position; delta.y = 0;
             if (delta.sqrMagnitude > 2.5f * 2.5f)

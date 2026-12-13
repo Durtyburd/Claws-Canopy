@@ -1,5 +1,15 @@
 # Confirmed design decisions
 
+## Forest direction · 2026-12-13
+
+- Use one Unity unit per metre throughout the world. Compare new models, collision, doorways, seats and interaction points to the 1.8 m standing player. Giant redwoods should vary from 250 to 300 feet (76.2 to 91.44 m), with thick trunks.
+- Fill grassy ground with foliage. Keep rocks readable by tapering the grass around them. Dense patches should cover crouching players and animals that physically fit. Only Iguanodon can use a small patch despite its size. Keep exposed body parts visible.
+- Use grass on turf and dirt in wheel tracks. Grade puddles into the road with matching collision.
+- The first landmark leaving camp is a giant split redwood beside an overgrown logging trail.
+- Give players a reliable main haul route, tighter branches that reward careful driving, and areas accessible only on foot. A crew must be able to drag a carcass slowly from a walk-in hunting area to a parked truck.
+- With the flashlight off, players can follow the road and distinguish silhouettes. Finding movement in cover should take light.
+- Source only free external game assets that permit commercial use without credit. Keep source and license evidence internally.
+
 ## Latest map and scale direction — December 13
 
 - Use the user-supplied redwood concept in `Docs/ArtReferences/RedwoodForestConcept.jpg`: giant flared trunks, dense fern/groundcover, river valleys/waterfalls, clearings and ridges, adapted to stylized nighttime gameplay.

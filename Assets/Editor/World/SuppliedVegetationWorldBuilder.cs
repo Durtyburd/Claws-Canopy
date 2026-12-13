@@ -25,6 +25,7 @@ namespace ClawCanopy.EditorTools
         private const string GroundMeshFolder = "Assets/Art/Vegetation/SupportMeshes";
         private const string ForestRootName = "Forest environment - existing project assets";
         private const string NewRootName = "Approved redwood and fern forest";
+        private const string SharedStonePalettePath = "Assets/Art/ForestEnvironment/HeroSection/Batches/ForestMaterial_920f6cb0bed257cafb833524.mat";
         private const string LegacyPerimeterRoot = "Generated Forest Perimeter";
         private const string LegacyHeroRoot = "Reference forest hero section";
         private const string TreePrefix = "Ancient forest tree - tree_";
@@ -61,6 +62,7 @@ namespace ClawCanopy.EditorTools
             if (scene.isDirty)
                 throw new InvalidOperationException("Save or discard LoggingForestBlockout edits before replacing vegetation.");
 
+            ForestHeroEnvironmentBuilder.ShapeTrail(scene);
             Directory.CreateDirectory(PrefabFolder);
             Directory.CreateDirectory(MaterialFolder);
             AssetDatabase.Refresh();
@@ -95,20 +97,24 @@ namespace ClawCanopy.EditorTools
             SceneManager.MoveGameObjectToScene(root, scene);
             BuildPerimeterGroundSupport(root.transform, terrain);
             int mainTrees = BuildMainTrees(root.transform, redwoods.prefab, sourceTreeSites, terrain, routes);
+            BuildSplitRedwood(root.transform, redwoods.prefab, terrain);
+            DressTimberHide(scene, root.transform);
+            DressRiverBend(scene, root.transform, terrain, redwoods.prefab, ferns.prefab);
             var distant = new GameObject("Distant redwoods");
             distant.transform.SetParent(root.transform, false);
             int perimeterTrees = BuildPerimeterTrees(distant.transform, redwoods.prefab, terrain);
             int restoredRockCover = BuildRockCover(root.transform, terrain, routes);
+            int trailFrameTrees = BuildTrailFrameTrees(root.transform, redwoods.prefab, sourceTreeSites, terrain, routes);
             int heroFerns = BuildHeroFerns(root.transform, ferns.prefab, terrain, routes);
             int scatterFerns = BuildForestScatter(root.transform, ferns.prefab, terrain, routes);
-            int concealmentPatches = BuildConcealmentPatches(root.transform, terrain, routes);
+
 
             EditorSceneManager.MarkSceneDirty(scene);
             AssetDatabase.SaveAssets();
             Debug.Log("Supplied vegetation authored in LoggingForestBlockout: normalized tree/fern prefabs with LODGroups; " +
                       "main trees=" + mainTrees + ", far redwoods=" + perimeterTrees + ", hero ferns=" + heroFerns +
-                      ", broad forest ferns=" + scatterFerns + ", rock cover props=" + restoredRockCover +
-                      ", concealment patches=" + concealmentPatches +
+                      ", broad forest ferns=" + scatterFerns + ", trail-frame trees=" + trailFrameTrees +
+                      ", rock cover props=" + restoredRockCover +
                       ". Count evidence only; no visual-quality or performance pass is claimed.");
         }
 
@@ -188,6 +194,10 @@ namespace ClawCanopy.EditorTools
             instance.transform.localScale = sourceScale * unitScale;
             bounds = RendererBounds(instance);
             instance.transform.position += new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z);
+            foreach (Collider collider in instance.GetComponentsInChildren<Collider>(true))
+                UnityEngine.Object.DestroyImmediate(collider);
+            foreach (Light light in instance.GetComponentsInChildren<Light>(true))
+                UnityEngine.Object.DestroyImmediate(light);
             return instance;
         }
 
@@ -217,7 +227,22 @@ namespace ClawCanopy.EditorTools
 
                 string path = MaterialFolder + "/" + modelBase + "_" + guid + "_" + localId + ".mat";
                 Material saved = AssetDatabase.LoadAssetAtPath<Material>(path);
-                var copy = new Material(original) { name = modelBase + " " + original.name + " Instanced" };
+                // These opaque GLBs use glTFast's baseColorTexture property. Preserve
+                // its UV transform and use matte bark/foliage with a little sky bounce
+                // on back-facing facets, even when instancing without baked probes.
+                var albedo = original.GetTexture("baseColorTexture");
+                if (albedo == null) throw new InvalidOperationException("Missing albedo for " + modelBase);
+                var copy = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = modelBase + " Instanced" };
+                foreach (string slot in new[] { "_BaseMap", "_EmissionMap" })
+                {
+                    copy.SetTexture(slot, albedo);
+                    copy.SetTextureScale(slot, original.GetTextureScale("baseColorTexture"));
+                    copy.SetTextureOffset(slot, original.GetTextureOffset("baseColorTexture"));
+                }
+                copy.SetFloat("_Smoothness", 0);
+                copy.SetFloat("_Cull", 0);
+                copy.EnableKeyword("_EMISSION");
+                copy.SetColor("_EmissionColor", new Color(0.05f, 0.075f, 0.105f));
                 copy.enableInstancing = true;
                 if (saved == null)
                 {
@@ -243,17 +268,153 @@ namespace ClawCanopy.EditorTools
             int count = 0;
             foreach (Vector2 site in sites)
             {
-                if (InWater(site.y) || NearRoute(routes, site.x, site.y, 2.2f)) continue;
-                if (!TryGround(terrain, site.x, site.y, out Vector3 ground)) continue;
-                float height = Range(random, 40f, 60f);
-                float width = Range(random, 0.9f, 1.12f);
+                float x = site.x + Range(random, -3.25f, 3.25f);
+                float z = site.y + Range(random, -3.25f, 3.25f);
+                if (InWater(z) || NearRoute(routes, x, z, 4.15f) || Vector2.Distance(new Vector2(x,z), SplitSite) < 7f) continue;
+                if (!TryGround(terrain, x, z, out Vector3 ground)) continue;
+                float height = Range(random, 76.2f, 91.44f);
+                float width = Range(random, 17f, 23f) / height;
                 GameObject tree = InstantiateVegetation(parent, prefab, ground,
                     new Vector3(height * width, height, height * width), Range(random, 0f, 360f), true);
                 tree.name = "Approved playable redwood " + (++count).ToString("000");
                 var trunk = tree.AddComponent<CapsuleCollider>();
                 trunk.direction = 1;
-                trunk.radius = 0.045f;
+                // LOD0 section at 1.4 m is 0.34–0.35 of horizontal scale. Use the inner bark for contact.
+                trunk.radius = 0.167f;
                 trunk.height = 1f;
+                trunk.center = new Vector3(0f, 0.5f, 0f);
+            }
+            return count;
+        }
+
+        // Frame the stretch between bridges with offset headlands. Clusters sit on
+        // opposite sides of the channel at different distances, preserving a water gap.
+        private static void DressRiverBend(Scene scene, Transform parent, Collider[] terrain,
+            GameObject tree, GameObject fern)
+        {
+            var group = new GameObject("Fern bend - river grove").transform;
+            group.SetParent(parent, false);
+            var rng = new System.Random(312);
+            var stone = ForestTimber.Matte("MossyBasalt", new Color(0.26f,0.32f,0.25f));
+            var water = FindRoot(scene, "River water visual - no collider");
+            if (water != null)
+            {
+                string path = MaterialFolder + "/RiverBend.mat";
+                var surface = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (surface == null)
+                {
+                    surface = new Material(Shader.Find("ClawCanopy/RiverBend"));
+                    AssetDatabase.CreateAsset(surface, path);
+                }
+                water.GetComponent<Renderer>().sharedMaterial = surface;
+            }
+            foreach (int side in new[] { -1, 1 })
+            {
+                for (int i = 0; i < 13; i++)
+                {
+                    float x = 12 + 3.6f * i + Range(rng,-0.8f,0.8f);
+                    float reach = 2.4f + 2.3f * Mathf.Sin(x * 0.22f) * side;
+                    for (int j = 0; j < 3; j++)
+                    {
+                        float z = 70 + side * (8.7f - reach * j / 2f);
+                        float size = Range(rng,1.2f,2.7f) * (1 - j * 0.19f);
+                        if (side < 0 && x < 26) size *= 0.53f;
+                        ForestAccessBuilder.Place(group, "River outcrop", "RocksPreFabs/rock_" +
+                            rng.Next(1,6) + "a.prefab", new Vector3(x + Range(rng,-1,1), -0.88f, z),
+                            new Vector3(size * 1.7f, size, size * 1.45f), Range(rng,0,180), stone);
+                    }
+                    for (int j = 0; j < 7; j++)
+                    {
+                        float z = 70 + side * Range(rng,9.3f,16);
+                        if (TryGround(terrain, x + Range(rng,-2,2), z, out var soil))
+                            InstantiateVegetation(group, fern, soil, Vector3.one * Range(rng,0.45f,1.25f), Range(rng,0,360), false);
+                    }
+                    if ((side < 0 && i < 3) || i % 3 != 1 || !TryGround(terrain, x, 70 + side * Range(rng,12,17), out var point)) continue;
+                    float height = Range(rng,77f,91.44f);
+                    var trunk = InstantiateVegetation(group, tree, point - Vector3.up * 0.35f,
+                        new Vector3(19,height,19), Range(rng,0,360), true).AddComponent<CapsuleCollider>();
+                    trunk.radius = 0.167f; trunk.height = 1; trunk.center = Vector3.up * 0.5f;
+                }
+            }
+        }
+
+        // A logging stack replaces the old yard slab. Keep the tested overhead
+        // collider and support the logs at either end, leaving a crouched passage.
+        private static void DressTimberHide(Scene scene, Transform parent)
+        {
+            var roof = FindRoot(scene, "Low hiding roof");
+            if (roof == null) return;
+            var box = roof.GetComponent<Collider>().bounds;
+            for (int i = 0; i < 7; i++)
+                ForestTimber.Place(parent, "Stacked redwood", box.center + new Vector3((i % 3 - 1) * 0.17f, 0.12f, (i - 3) * 0.56f),
+                    new Vector3(5.2f + i % 2 * 0.35f, 0.6f, 0.62f), false);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Vector3 center = new Vector3(box.center.x + side * 2, 0.47f, box.center.z);
+                ForestTimber.Place(parent, "Timber support", center, new Vector3(1, 1.05f, 4.3f), false);
+                var support = new GameObject("Timber sleeper").AddComponent<BoxCollider>();
+                support.transform.SetParent(parent, false);
+                support.transform.position = center;
+                support.size = new Vector3(0.9f, 1, 4.1f);
+            }
+            roof.GetComponent<Renderer>().enabled = false;
+        }
+
+        private static readonly Vector2 SplitSite = new Vector2(12.5f, 29);
+
+        // Twin leaders overlap at the root flare and separate above the road.
+        // Preserve the supplied mesh, material and all three instanced distance levels.
+        private static void BuildSplitRedwood(Transform parent, GameObject prefab, Collider[] terrain)
+        {
+            if (!TryGround(terrain, SplitSite.x, SplitSite.y, out var basePoint))
+                throw new InvalidOperationException("Split redwood has no terrain support");
+            var root = new GameObject("Split redwood - logging trail").transform;
+            root.SetParent(parent, false);
+            root.position = basePoint;
+            foreach (int side in new[] { -1, 1 })
+            {
+                float height = side < 0 ? 83 : 91.44f;
+                float span = side < 0 ? 20 : 24;
+                var tree = InstantiateVegetation(root, prefab,
+                    basePoint + new Vector3(side * 0.66f, -0.85f, -side * 0.3f),
+                    new Vector3(span, height, span), side < 0 ? 42 : 205, true);
+                tree.transform.rotation = Quaternion.AngleAxis(side < 0 ? 13 : -8,
+                    new Vector3(0.4f, 0, 1).normalized) * tree.transform.rotation;
+                var trunk = tree.AddComponent<CapsuleCollider>();
+                trunk.radius = 0.167f;
+                trunk.height = 1;
+                trunk.center = Vector3.up * 0.5f;
+            }
+        }
+
+        private static int BuildTrailFrameTrees(Transform parent, GameObject prefab, List<Vector2> existingSites,
+            Collider[] terrain, List<RouteBounds> routes)
+        {
+            Vector2[] anchors = {
+                new Vector2(-12f, 15f), new Vector2(12f, 16f),
+                new Vector2(-17f, 28f), new Vector2(23f, 26f),
+                new Vector2(-34f, 51f), new Vector2(12f, 54f)
+            };
+            var group = new GameObject("Staggered trail redwood groups");
+            group.transform.SetParent(parent, false);
+            var random = new System.Random(Seed + 6);
+            int count = 0;
+            foreach (Vector2 anchor in anchors)
+            {
+                float x = anchor.x + Range(random, -1.25f, 1.25f);
+                float z = anchor.y + Range(random, -1.25f, 1.25f);
+                if (InWater(z) || NearRoute(routes, x, z, 4.15f)) continue;
+                bool crowded = false;
+                foreach (Vector2 site in existingSites)
+                    if ((site - new Vector2(x, z)).sqrMagnitude < 64f) { crowded = true; break; }
+                if (crowded || !TryGround(terrain, x, z, out Vector3 ground)) continue;
+                float height = Range(random, 76.2f, 91.44f);
+                float width = Range(random, 17f, 23f) / height;
+                GameObject tree = InstantiateVegetation(group.transform, prefab, ground,
+                    new Vector3(height * width, height, height * width), Range(random, 0f, 360f), true);
+                tree.name = "Trail-frame redwood " + (++count).ToString("00");
+                var trunk = tree.AddComponent<CapsuleCollider>();
+                trunk.direction = 1; trunk.radius = 0.167f; trunk.height = 1f;
                 trunk.center = new Vector3(0f, 0.5f, 0f);
             }
             return count;
@@ -267,8 +428,8 @@ namespace ClawCanopy.EditorTools
             foreach (Vector2 site in sites)
             {
                 float y = PerimeterGroundHeight(terrain, site.x, site.y);
-                float height = Range(random, 40f, 60f);
-                float width = Range(random, 0.92f, 1.18f);
+                float height = Range(random, 76.2f, 91.44f);
+                float width = Range(random, 17f, 23f) / height;
                 GameObject tree = InstantiateVegetation(parent, prefab, new Vector3(site.x, y, site.y),
                     new Vector3(height * width, height, height * width), Range(random, 0f, 360f), false);
                 tree.name = "Approved distant redwood " + (++count).ToString("000");
@@ -282,15 +443,19 @@ namespace ClawCanopy.EditorTools
             // Irregular staggered bands remain outside playable ground and use no collision at all.
             for (int side = -1; side <= 1; side += 2)
             for (int row = 0; row < 2; row++)
-            for (float z = -42f + row * 5f; z < 181f; z += 12f + Range(random, 0f, 3.5f))
-                sites.Add(new Vector2(side * (156f + row * 14f + Range(random, 0f, 3f)), z + Range(random, -2f, 2f)));
+            for (float z = -47f + row * 7f + Range(random, -2f, 2f); z < 184f; z += 12f + Range(random, 0f, 6f))
+            {
+                if (random.NextDouble() < 0.12) continue;
+                sites.Add(new Vector2(side * (155f + row * 13f + Range(random, 0f, 8f)), z + Range(random, -3.5f, 3.5f)));
+            }
 
             for (int row = 0; row < 2; row++)
-            for (float x = -190f + row * 5f; x < 191f; x += 12f + Range(random, 0f, 3.5f))
+            for (float x = -192f + row * 7f + Range(random, -2f, 2f); x < 193f; x += 12f + Range(random, 0f, 6f))
             {
-                float jitteredX = x + Range(random, -2f, 2f);
-                sites.Add(new Vector2(jitteredX, 178f + row * 14f + Range(random, 0f, 4f)));
-                sites.Add(new Vector2(jitteredX, -65f - row * 14f - Range(random, 0f, 4f)));
+                if (random.NextDouble() < 0.1) continue;
+                float jitteredX = x + Range(random, -4f, 4f);
+                sites.Add(new Vector2(jitteredX, 177f + row * 15f + Range(random, -2f, 7f)));
+                sites.Add(new Vector2(jitteredX, -65f - row * 15f - Range(random, -2f, 7f)));
             }
             return sites;
         }
@@ -335,27 +500,6 @@ namespace ClawCanopy.EditorTools
             return count;
         }
 
-        private static int BuildConcealmentPatches(Transform parent, Collider[] terrain, List<RouteBounds> routes)
-        {
-            Vector2[] patches = { new Vector2(-20f, 20f), new Vector2(20f, 20f), new Vector2(20f, 55f) };
-            int count = 0;
-            foreach (Vector2 point in patches)
-            {
-                if (NearRoute(routes, point.x, point.y, 3f)) continue;
-                if (!TryGround(terrain, point.x, point.y, out Vector3 ground)) continue;
-                var trigger = new GameObject("Approved dense fern concealment ");
-                trigger.name += (++count).ToString("00");
-                trigger.transform.SetParent(parent, false);
-                trigger.transform.position = ground;
-                var volume = trigger.AddComponent<BoxCollider>();
-                volume.isTrigger = true;
-                volume.center = new Vector3(0f, 0.7f, 0f);
-                volume.size = new Vector3(6f, 1.4f, 6f);
-                trigger.AddComponent<PrototypeGrass>();
-            }
-            return count;
-        }
-
         private static int BuildRockCover(Transform parent, Collider[] terrain, List<RouteBounds> routes)
         {
             string[] paths = {
@@ -372,6 +516,12 @@ namespace ClawCanopy.EditorTools
 
             var rockRoot = new GameObject("Restored trail rock cover");
             rockRoot.transform.SetParent(parent, false);
+            Material sharedStone = ForestTimber.Matte("Slate", new Color(0.34f,0.37f,0.39f));
+            if (sharedStone == null || sharedStone.shader == null ||
+                !sharedStone.shader.name.StartsWith("Universal Render Pipeline/", StringComparison.Ordinal))
+                throw new FileNotFoundException("Shared URP forest stone palette material is required.", SharedStonePalettePath);
+            sharedStone.enableInstancing = true;
+            EditorUtility.SetDirty(sharedStone);
             Vector2[] coverCenters = { new Vector2(-11f, 23f), new Vector2(20f, 22f), new Vector2(20f, 55f) };
             var random = new System.Random(Seed + 5);
             int placed = 0;
@@ -395,6 +545,13 @@ namespace ClawCanopy.EditorTools
                     desired.x / Mathf.Max(0.001f, measured.x), desired.y / Mathf.Max(0.001f, measured.y), desired.z / Mathf.Max(0.001f, measured.z)));
                 bounds = RendererBounds(rock);
                 rock.transform.position += Vector3.up * (ground.y - bounds.min.y);
+                foreach (Renderer renderer in rock.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] materials = renderer.sharedMaterials;
+                    if (materials.Length == 0) materials = new[] { sharedStone };
+                    else for (int slot = 0; slot < materials.Length; slot++) materials[slot] = sharedStone;
+                    renderer.sharedMaterials = materials;
+                }
                 foreach (MeshFilter mesh in rock.GetComponentsInChildren<MeshFilter>(true))
                 {
                     if (mesh.sharedMesh == null || mesh.GetComponent<Collider>() != null) continue;

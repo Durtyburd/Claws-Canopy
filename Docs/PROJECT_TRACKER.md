@@ -2,6 +2,15 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Forest checkpoint · December 13, west spur
+
+- The host test drove the revised truck across both bridges and along the west spur to the log barrier. A separate scripted walk dragged an articulated raptor through the gap, then tested release and expired input. The winch test restages the cargo at the truck. Loaded turning, remote co-op and a continuous recovery still need playtesting.
+- Use the 1.8 m player as the scale reference. The playable truck keeps the original proportions at 6.2 m long, 2.61 m wide and 3.34 m to the top of the boom. Wheel contacts follow the imported tire positions. Driver eye height is about 2.36 m above the truck origin. Inspect the cab view, wrecks, seat animation, physical envelope and other props in play.
+- Giant redwoods use 76.2–91.44 m nominal height. LOD0 triangle sections at 1.4 m indicate about 5.8–8.1 m across on upright trees. The split landmark uses two leaning stems. Preserve the existing [forest reference](ArtReferences/RedwoodForestConcept.jpg).
+- The current bake has 50 tall patches and 43,301 clumps across 210 grass cells. Animals already in fitting cover can wait for a close approach. Iguanodon may wait in undersized patches. Protruding anatomy stays visible. Active cover selection and pose changes remain open.
+- The standalone host check verified all seven wet road sections with solid bed below water and dry shoulder above it. The tall grass check exercises centred and edge cases, a large animal, and the Iguanodon exception.
+- Visual acceptance remains pending. Review road texture, inset water, foliage, silhouettes and rock visibility from the actual driver view. Waterfall, ridge work and measured frame times remain open.
+
 ## Scope and evidence rules
 
 One Unity unit is one metre. A model is **imported** when Unity can load its source asset; that alone does not mean it is placed in a scene, set up as a gameplay prefab, animated, physics-ready, tested or packaged. Mark those states separately. Tests apply only to the named asset and scenario. Do not describe a prototype or imported model as full AI/gameplay support. Source GLBs remain authoritative and unchanged unless a deliberate source-edit task is approved.

@@ -86,6 +86,8 @@ namespace ClawCanopy.EditorTools
                 {
                     SuppliedVegetationWorldBuilder.Apply();
                     var forest = GameObject.Find("Approved redwood and fern forest");
+                    ImportedTruckVisuals.FitPlayable(scene);
+                    ForestAccessBuilder.Apply(forest.transform);
                     ForestHeroEnvironmentBuilder.PlantVerge(scene, forest.transform);
                     forest.AddComponent<ClawCanopy.Prototype.ForestInstances>().Bake();
                 }

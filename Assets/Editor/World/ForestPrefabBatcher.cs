@@ -165,12 +165,16 @@ namespace ClawCanopy.EditorTools
         {
             Texture texture = source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : null;
             if (texture == null && source.HasProperty("_MainTex")) texture = source.GetTexture("_MainTex");
-            if (texture == null && Legacy(source) && AssetDatabase.GetAssetPath(source).StartsWith("Assets/lineAcross_ENV.forest/", StringComparison.Ordinal))
+            // Known vendor palette fallback when embedded FBX texture assignment is absent.
+            if (texture == null && Legacy(source) && AssetDatabase.GetAssetPath(source).Replace('\\', '/').StartsWith("Assets/lineAcross_ENV.forest/", StringComparison.Ordinal))
                 texture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/lineAcross_ENV.forest/Textures/1024 palette.png");
             return texture;
         }
         private static Color MainColor(Material source)
         {
+            if (Legacy(source) && AssetDatabase.GetAssetPath(source).Replace('\\', '/').StartsWith("Assets/lineAcross_ENV.forest/", StringComparison.Ordinal)
+                && (source.HasProperty("_BaseMap") ? source.GetTexture("_BaseMap") : null) == null
+                && (source.HasProperty("_MainTex") ? source.GetTexture("_MainTex") : null) == null) return Color.white;
             if (source.HasProperty("_BaseColor")) return source.GetColor("_BaseColor");
             return source.HasProperty("_Color") ? source.GetColor("_Color") : Color.white;
         }

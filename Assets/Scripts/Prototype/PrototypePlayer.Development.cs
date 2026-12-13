@@ -32,6 +32,19 @@ namespace ClawCanopy.Prototype
             return false;
         }
         public bool DebugFlightActive => debugFlight;
+#if UNITY_EDITOR
+        private bool _fixtureOwnsMovement;
+        public void SetFixtureMovement(bool active) => _fixtureOwnsMovement = active;
+
+        /// <summary>Feed each simulated physics step to the server input handler.
+        /// The local Mirror queue only flushes on rendered frames, which can span many physics ticks.</summary>
+        public void StageDragWalk(bool held, float movement)
+        {
+            if (!MayUseDevelopmentTools) throw new InvalidOperationException("Host fixture only");
+            _sendTimer = held ? 0.4f : 0;
+            ReceiveMovement(new Vector2(0, movement), 90, 0, false, false, false, held, false);
+        }
+#endif
         private bool MayUseDevelopmentTools => DevelopmentCheatsEnabled && isServer &&
             connectionToClient != null && connectionToClient == NetworkServer.localConnection;
 
@@ -79,10 +92,10 @@ namespace ClawCanopy.Prototype
         }
 
         /// <summary>Sets the flashlight mode for an explicitly authorized local-host development inspection.</summary>
-        public bool SetDevelopmentFlashlight(bool white)
+        public bool SetDevelopmentFlashlight(bool white, bool powered = true)
         {
             if (!MayUseDevelopmentTools || !IsAlive) return false;
-            whiteLight = white; charge = 100; return true;
+            whiteLight = white; charge = powered ? 100 : 0; return true;
         }
 
         /// <summary>Stages a finite local-host flight inspection view, clearing network interpolation; never available in normal play.</summary>

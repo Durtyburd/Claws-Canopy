@@ -10,10 +10,13 @@ This is the first isolated implementation slice, not the finished map or product
 
 ## Controls and loop
 
+Follow the main road from camp to the split redwood. Turn left at the west logging spur, slow down between the boulders, then park before the fallen timber. The gap leads to a small hunt on foot. To recover a kill, aim at the body nearby and hold V. Turn away and walk toward the truck. Release V before using the winch. If the body catches, reposition and pull lengthwise through the opening.
+
 | Input | Action |
 |---|---|
 | WASD / mouse | Walk and look; drive/steer while seated |
 | Shift | Sprint |
+| Hold V | Grab a nearby carcass, turn away and walk to pull it. Release to drop the grip. |
 | Hold C | Low crouch; stand only when overhead space is clear |
 | F | Red/white flashlight |
 | Left mouse | Prototype hitscan weapon, during an active expedition |

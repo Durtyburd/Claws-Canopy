@@ -1,5 +1,7 @@
 # Recovery prototype setup
 
+On foot, PrototypePlayer.Drag uses the same exclusive PrototypeCarcass claim as the truck. The host checks visibility and reach, limits walking speed and applies bounded force across the active rigidbodies. The grip ends on release, stale input, separation, death, vehicle entry, disconnect or reset. Large cargo is slower. A blockage can stop the body while the player continues, so keep turns shallow. Check the western foot entrance with a small carcass before changing its clearance.
+
 `PrototypeTruck` and `PrototypeWinch` belong on the same truck root, alongside a Rigidbody and NetworkIdentity. Give the truck collision geometry that leaves the intended underbody clearance. Configure seat, safe exit, and rear cable anchors. In multiplayer add server-to-client transform synchronization to the truck and every carcass; remote clients do not simulate the truck.
 
 Only the owning player's validated server requests should call the public APIs. The winch verifies proximity, cable range, occupancy, stopped-truck conditions, and obstructed hook/pull paths as a second layer. A body must expose the shared PrototypeCarcass claim/delivery state. Release claims before reusing a carcass after a reset.

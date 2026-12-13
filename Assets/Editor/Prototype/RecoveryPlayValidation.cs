@@ -172,6 +172,43 @@ namespace ClawCanopy.EditorTools
                 yield return new WaitForSeconds(Mathf.Clamp(deathAnimator.GetCurrentAnimatorStateInfo(0).length, 0.5f, 5));
             }
             var winch = truck.GetComponent<PrototypeWinch>();
+            if (SessionState.GetBool(Key + ".forest", false) && ragdoll != null)
+            {
+                // Stage the settled raptor just inside the hunting pocket. Only the
+                // initial placement is teleported. The pull must move it through the gap.
+                player.SetFixtureMovement(true);
+                var start = new Vector3(-58, 0.72f, 38);
+                var playerController = player.GetComponent<CharacterController>();
+                playerController.enabled = false;
+                player.transform.position = new Vector3(-56.3f, 0.2f, 38);
+                playerController.enabled = true;
+                ragdoll.Relocate(cargo.Body.position + start - cargo.Body.worldCenterOfMass, cargo.Body.rotation);
+                yield return new WaitForSeconds(0.45f);
+                if (!player.ServerTryBeginDrag(cargo))
+                { Finish("Cannot start west pocket drag: " + player.DragStatus); yield break; }
+                if (cargo.TryClaim(99999))
+                { Finish("Concurrent claim succeeded during manual drag"); yield break; }
+                float deadlineDrag = Time.time + 7;
+                while (player.IsDragging && cargo.Body.worldCenterOfMass.x < -53 && Time.time < deadlineDrag)
+                {
+                    player.StageDragWalk(true, 1);
+                    yield return new WaitForFixedUpdate();
+                }
+                if (cargo.Body.worldCenterOfMass.x < -53)
+                { Finish("Raptor stopped in west gap at " + cargo.Body.worldCenterOfMass + " player " + player.transform.position + " " + player.DragStatus); yield break; }
+                player.StageDragWalk(false, 0);
+                yield return new WaitForFixedUpdate();
+                if (cargo.IsAttached || player.IsDragging)
+                { Finish("Grip persisted after release"); yield break; }
+                // Withhold further input on a second claim and verify the production
+                // timeout independently of render-frame timing during the walk.
+                if (!player.ServerTryBeginDrag(cargo))
+                { Finish("Could not reacquire released raptor"); yield break; }
+                yield return new WaitForSeconds(0.36f);
+                player.SetFixtureMovement(false);
+                if (player.IsDragging || cargo.IsAttached)
+                { Finish("Stale input kept a manual cargo claim"); yield break; }
+            }
             // The anatomical hull moves center of mass away from the old capsule's root origin.
             // Stage the actual recovery point behind the truck rather than assuming COM == root.
             Vector3 recoveryPoint = truck.WinchPoint.position - truck.transform.forward * 2.7f;

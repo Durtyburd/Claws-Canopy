@@ -68,10 +68,8 @@ namespace ClawCanopy.EditorTools
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
             var bounds = LocalBounds(visual, parent);
-            // Match the established proxy truck envelope; source proportions can be refined with
-            // the vehicle art pass without silently changing physical cargo or road-clearance rules.
-            visual.transform.localScale = Vector3.Scale(visual.transform.localScale,
-                new Vector3(3.2f / bounds.size.x, 3f / bounds.size.y, 5.8f / bounds.size.z));
+            // One world unit is one metre. Preserve the supplied tire, cab and boom ratios.
+            visual.transform.localScale *= 6.2f / bounds.size.z;
             bounds = LocalBounds(visual, parent);
             visual.transform.localPosition -= new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
             foreach (var collider in visual.GetComponentsInChildren<Collider>()) collider.enabled = false;
@@ -82,6 +80,34 @@ namespace ClawCanopy.EditorTools
                     if (materials[i] != null) materials[i] = TruckPaint(materials[i]);
                 renderer.sharedMaterials = materials;
             }
+        }
+
+        /// <summary>Regrade the existing playable truck without rebuilding its network identity.</summary>
+        internal static void FitPlayable(Scene scene)
+        {
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                if (!root.TryGetComponent<PrototypeTruck>(out var truck)) continue;
+                var artwork = truck.transform.Find(VisualName);
+                if (!artwork) throw new InvalidOperationException("Truck artwork missing.");
+                // Imported model normalized to one metre along Z. Remove the old per-axis stretch.
+                artwork.localScale = Vector3.one;
+                artwork.localScale *= 6.2f / LocalBounds(artwork.gameObject, truck.transform).size.z;
+                var bounds = LocalBounds(artwork.gameObject, truck.transform);
+                artwork.localPosition -= new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+                if (Mathf.Abs(bounds.size.x - 2.61f) > 0.08f || Mathf.Abs(bounds.size.y - 3.34f) > 0.08f)
+                    throw new InvalidOperationException("Review replacement truck proportions " + bounds.size);
+                foreach (Transform part in truck.transform)
+                {
+                    var at = part.localPosition;
+                    if (part.name == "Wheel collider proxy")
+                        part.localPosition = new Vector3(Mathf.Sign(at.x) * 1.01f, 0.5f, at.z > 0 ? 1.98f : -1.74f);
+                    if (part.name == "Driver feet") part.localPosition = new Vector3(-0.48f, 0.71f, 0.83f);
+                    if (part.name == "Rear winch") part.localPosition = new Vector3(0, 1.3f, -3.12f);
+                }
+                return;
+            }
+            throw new InvalidOperationException("Playable truck missing.");
         }
 
         private static Material TruckPaint(Material source)

@@ -19,6 +19,9 @@ namespace ClawCanopy.Prototype
         private string _output;
         private bool _neutral;
 
+        // Only suppress the debug panel during explicit standalone art captures.
+        public static bool HideInspectionHud { get; private set; }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
         {
@@ -67,16 +70,74 @@ namespace ClawCanopy.Prototype
             }
             Require(geometry >= 8, "Hero vegetation batching is unexpectedly empty");
             Require(GameObject.Find("Supplied camp compound") == null, "Rejected camp still present");
-            var positions = new[] { new Vector3(4, 0.35f, 18), new Vector3(-8, 0.35f, 23), new Vector3(3, 0.35f, 48) };
-            var aims = new[] { new Vector3(-2, 2.1f, 55), new Vector3(-15, 1.4f, 29), new Vector3(0, 2.1f, 72) };
+            var meadow = hero.GetComponent<ForestMeadow>();
+            Require(meadow && meadow.VisibleSites > 0, "No meadow cells drawn");
+            var grass = hero.GetComponentsInChildren<PrototypeGrass>();
+            Require(grass.Length >= 2, "No usable cover patches");
+            var testPatch = new Bounds(Vector3.up, new Vector3(6,2,6));
+            Require(PrototypeGrass.Fits(testPatch, Vector3.zero, Vector3.forward, new Vector3(1,1.5f,3), "Raptor") &&
+                !PrototypeGrass.Fits(testPatch, Vector3.right*2.8f, Vector3.forward, new Vector3(1,1.5f,3), "Raptor") &&
+                !PrototypeGrass.Fits(testPatch, Vector3.zero, Vector3.forward, new Vector3(5,5.6f,12), "TRex") &&
+                PrototypeGrass.Fits(new Bounds(Vector3.up,Vector3.one*2), Vector3.zero, Vector3.forward,
+                    new Vector3(3,4.4f,10), "Iguanodon"), "Grass footprint rules failed");
+            // Probe the highest solid contact. A hidden flat support would mask the basin.
+            int pools = 0;
+            foreach (var surface in FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                if (surface.name != "Collected rainwater") continue;
+                var corners = surface.sharedMesh.vertices;
+                for (int k = 0; k < corners.Length; k += 4)
+                {
+                    var water = surface.transform.TransformPoint((corners[k] + corners[k+3]) * 0.5f);
+                    var center = new Vector3(water.x, 2, water.z);
+                    var bank = center + (center.x > -5 ? Vector3.right : Vector3.back) * 1.75f;
+                    Require(Physics.Raycast(center, Vector3.down, out var bed, 3, ~0, QueryTriggerInteraction.Ignore) &&
+                        Physics.Raycast(bank, Vector3.down, out var rim, 3, ~0, QueryTriggerInteraction.Ignore) &&
+                        bed.collider.name.StartsWith("Dirt route") && rim.point.y - bed.point.y > 0.06f &&
+                        rim.point.y - bed.point.y < 0.10f && bed.point.y < water.y && water.y < rim.point.y,
+                        "Road basin collision missing at " + center + " contact " + bed.collider + " " + bed.point);
+                    pools++;
+                }
+            }
+            Require(pools == 7, "Expected seven embedded pools");
+            var positions = new[] { new Vector3(2.55f, 0.22f, 18), new Vector3(-8, 0.35f, 23), new Vector3(3, 0.35f, 48) };
+            var aims = new[] { new Vector3(0, 0.2f, 25), new Vector3(-15, 1.4f, 29), new Vector3(0, 2.1f, 72) };
             var names = new[] { "environment-night-trail.png", "environment-night-ferns.png", "environment-night-river.png" };
             for (int i = 0; i < names.Length; i++)
             {
+                HideInspectionHud = true;
                 Require(player.StageDevelopmentView(positions[i], aims[i]), "Could not stage " + names[i]);
                 yield return new WaitForSeconds(0.65f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(_output, names[i]));
                 yield return new WaitForSeconds(0.4f);
                 Require(File.Exists(Path.Combine(_output, names[i])), "Capture was not written: " + names[i]);
+            }
+            // Capture the new access tiers from the junction and the parked driver's side.
+            foreach (int x in new[] { -12, -44 })
+            {
+                Require(player.StageDevelopmentView(new Vector3(x, 0.22f, 38), new Vector3(-65, 1.4f, 38)), "Cannot face west");
+                yield return new WaitForSeconds(0.6f);
+                string shot = Path.Combine(_output, x == -12 ? "environment-west-road.png" : "environment-west-gate.png");
+                ScreenCapture.CaptureScreenshot(shot);
+                yield return new WaitForSeconds(0.4f);
+                Require(File.Exists(shot), "Missing west access view " + shot);
+            }
+            Require(player.StageDevelopmentView(new Vector3(16, 1.1f, 61), new Vector3(38, 1.0f, 71)), "Cannot stage river bend");
+            yield return new WaitForSeconds(0.6f);
+            ScreenCapture.CaptureScreenshot(Path.Combine(_output, "environment-bend.png"));
+            yield return new WaitForSeconds(0.4f);
+            var landmark = GameObject.Find("Split redwood - logging trail");
+            Require(landmark != null && landmark.transform.childCount == 2, "Split redwood missing");
+            Require(player.StageDevelopmentView(new Vector3(1, 0.15f, 14),
+                landmark.transform.position + Vector3.up * 6), "Cannot frame split tree");
+            foreach (bool powered in new[] { false, true })
+            {
+                Require(player.SetDevelopmentFlashlight(true, powered), "Cannot stage beam comparison");
+                yield return new WaitForSeconds(0.6f);
+                string file = Path.Combine(_output, powered ? "environment-split-lit.png" : "environment-split-dark.png");
+                ScreenCapture.CaptureScreenshot(file);
+                yield return new WaitForSeconds(0.4f);
+                Require(File.Exists(file), "Missing comparison " + file);
             }
             // Neutral inspection is explicitly labelled and is never saved into the playable scene.
             _neutral = true;
@@ -92,6 +153,7 @@ namespace ClawCanopy.Prototype
             ScreenCapture.CaptureScreenshot(Path.Combine(_output, "environment-neutral-inspection.png"));
             yield return new WaitForSeconds(0.4f);
             Require(File.Exists(Path.Combine(_output, "environment-neutral-inspection.png")), "Neutral inspection capture was not written");
+            HideInspectionHud = false;
         }
 
         private void OnGUI()

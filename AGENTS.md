@@ -1,5 +1,7 @@
 # Project working instructions
 
+New third-party art, audio and other game assets must be free for commercial game use with no required attribution. Check the specific asset terms and record the source and license internally. Skip anything ambiguous.
+
 Use the shared forest review in [PROJECT_AGENTS.md](PROJECT_AGENTS.md) for environment milestones. Project Codex roles live in .codex/agents. Use the project tracker for handoffs. These roles operate independently of external assistants and paid generation tools.
 
 “Claw & Canopy” is the working title only. Do not assume final branding or rename project folders, namespaces, assets or external identities without a deliberate migration.

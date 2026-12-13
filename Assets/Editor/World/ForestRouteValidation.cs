@@ -77,6 +77,45 @@ namespace ClawCanopy.EditorTools
                 if (truck.Body.position.z < 85)
                 { complete("Truck failed to cross bridge at x=" + bridgeX); yield break; }
             }
+            // The west branch must still admit a real unloaded truck between the
+            // staggered shoulders. Start aligned, then coast into the pull-off.
+            truck.Body.position = new Vector3(-11, 0.45f, 38);
+            truck.Body.rotation = Quaternion.Euler(0, -90, 0);
+            truck.Body.linearVelocity = Vector3.zero;
+            truck.Body.angularVelocity = Vector3.zero;
+            yield return new WaitForSeconds(0.4f);
+            truck.SetDriven(true);
+            float limit = Time.time + 14;
+            while (truck.Body.position.x > -42 && Time.time < limit)
+            {
+                truck.SetDriverInput(truck.SpeedMetresPerSecond < 4 ? 0.65f : 0, 0, false);
+                yield return new WaitForFixedUpdate();
+            }
+            truck.SetDriven(false);
+            if (truck.Body.position.x > -42 || Mathf.Abs(truck.Body.position.z - 38) > 2)
+            { complete("West spur did not reach parking bay: " + truck.Body.position); yield break; }
+            // Check the same opening with a walking capsule and a truck chassis.
+            Vector3 gate = new Vector3(-55, 0, 38);
+            if (Physics.CapsuleCast(gate + new Vector3(3, 0.65f, 0), gate + new Vector3(3, 1.55f, 0),
+                0.42f, Vector3.left, 6, ~0, QueryTriggerInteraction.Ignore))
+            { complete("West gate blocks the on-foot route"); yield break; }
+            if (!Physics.CheckBox(gate + Vector3.up * 1.15f, new Vector3(1.8f, 0.75f, 1.3f),
+                Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+            { complete("West gate leaves room for a truck chassis"); yield break; }
+            // Approach slowly with the actual truck. A tapered decorative mesh can
+            // overlap a test box and still let the front wheels climb over it.
+            truck.SetDriven(true);
+            float approachEnd = Time.time + 5f;
+            while (Time.time < approachEnd)
+            {
+                truck.SetDriverInput(truck.SpeedMetresPerSecond < 4 ? 0.65f : 0, 0, false);
+                yield return new WaitForFixedUpdate();
+                if (truck.Body.position.x < -55)
+                { truck.SetDriven(false); complete("Truck breached the walk-in gap"); yield break; }
+            }
+            truck.SetDriven(false);
+            if (truck.Body.position.x > -49)
+            { complete("Truck stopped short of the west gate at " + truck.Body.position); yield break; }
             truck.Body.position = new Vector3(0, 0.4f, 0);
             truck.Body.rotation = Quaternion.identity;
             truck.Body.linearVelocity = Vector3.zero; truck.Body.angularVelocity = Vector3.zero;

@@ -17,6 +17,8 @@ Codex definitions live in .codex/agents. Other tools can use these responsibilit
 
 ## Roster
 
+The `blender_specialist` role owns local mesh and UV repair, low-poly variants, export scripts, rigging and pose checks. It coordinates with the creature and world owners and returns measured asset evidence for integration. Use online sources for missing art only after checking provenance and reuse terms. Uploading project assets or spending credits requires explicit authorization.
+
 | Role / reusable task name | Owns and delivers | Activate when |
 |---|---|---|
 | Project Coordinator / `project_coordinator` | Maintains the single authoritative [project tracker](Docs/PROJECT_TRACKER.md); sets priorities, owners and dependencies; records acceptance criteria, evidence and blockers; reconciles roadmap claims with actual source, prefab, scene and build state before marking work complete. Absorbs the former Workflow & Documentation Steward tracking responsibilities. | Invoked at milestone boundaries, new work intake, and cross-system changes |

@@ -30,3 +30,7 @@ Dated PNGs will be added at meaningful visual/playable checkpoints, with one sho
 - 2026-12-13_17-01-*.png: inspected actual Windows player checkpoint. Living/corpse captures show supplied raptor, iguanodon, Parasaurolophus and T. rex, each beside an explicitly visual-only crew fixture. The base capture confirms the retained layout; north/west border captures show the first matte tree/jungle silhouette ring. Rejected camp compound is absent. Current foot/claw/posture deformation remains prototype art work; these are not remote co-op or complete large-hauling evidence. Earlier 16-46 camp captures belong to the rejected iteration and are not the current scene.
 
 2026-12-13 18:53 UTC — Supplied redwoods and ferns, southern trail grass and dirt. Windows host night captures and one neutral inspection view. Art pass in progress.
+
+## December 13 · west spur and redwood scale
+
+The latest nine Windows captures are paired with the art references in [Forest review](../Docs/ForestReview.md). Start with the camp road, then compare the west approach, foot gate, split grove with and without the light, and river bend. The neutral-light shot is for material inspection. These are staged host views with the HUD hidden.

@@ -104,4 +104,8 @@ ForestPerimeterBuilder owns persistent combined meshes and matte material deriva
 
 ## Supplied forest rendering
 
+On-foot recovery lives in PrototypePlayer.Drag. The host applies the V input from PrototypePlayer and shares the existing PrototypeCarcass claim with PrototypeWinch. The forest host test stages a settled small carcass, checks for a conflicting claim and walks through the west log gap before releasing the body. The test uses simulated movement commands. Physical key input and remote players require separate playtests.
+
+ForestHeroEnvironmentBuilder grades from the saved southern baseline before the supplied vegetation pass. SuppliedVegetationWorldBuilder owns the split tree, timber hide and river grove. ForestAccessBuilder fits physical obstructions around the western hunting pocket. ForestRouteValidation drives both bridges and the spur, then compares walking and truck access at the gap. The development environment capture suppresses the HUD only while staging the art review, including matched off/on flashlight shots. Forest review tools archive the resulting frames and flag conspicuous magenta pixels.
+
 Run `python Tools/Build/checkpoint.py environment` with Unity open. SuppliedVegetationWorldBuilder fits the GLBs and preserves gameplay colliders. ForestInstances.Bake records world transforms for three levels per species. Rebuild after moving vegetation. The local camera drives distance grouping every two metres and GPU instancing every frame. Ordinary LOD renderers remain available on hardware without instancing. The packaged check verifies submission and captures images. Measure frame times separately.

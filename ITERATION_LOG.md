@@ -71,3 +71,8 @@ Purpose: learn quickly from actual results. Add at most three short bullets per 
 - Worked - fixed captures matched a second reviewer's location for the pink object.
 - Failed - passing host checks hid serious art problems.
 - Adjustment - review the same trail against the reference sheet before expanding coverage.
+
+## West spur and rainwater, 2026-12-13
+- Worked — a fixed physics walk caught a snagged raptor and confirmed the wider log gap still stops the truck.
+- Failed — a flat support on a separate scene root masked the graded bed.
+- Adjustment — probe the highest solid contact at the rim and centre in the packaged game.

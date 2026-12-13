@@ -38,6 +38,23 @@ def review(paths):
                       "| Windows capture | Style reference |", "|---|---|",
                       f"| ![{title}](../updates/{shot.name}) | ![Reference](ArtReferences/LowPolyForestStyle/{reference}) |",
                       "", f"[Full capture · {shot.name}](../updates/{shot.name})", ""])
+    pair = sorted(ROOT / p for p in paths if "environment-split-" in str(p))
+    if len(pair) == 2:
+        lines.extend(["## Split redwood", "", "| Flashlight off | White beam |", "|---|---|",
+            f"| ![Off](../updates/{pair[0].name}) | ![On](../updates/{pair[1].name}) |", ""])
+        for shot in pair:
+            lines.append(shot.stem + " — " + inspect(shot))
+    west = sorted((ROOT / p for p in paths if "environment-west-" in str(p)), reverse=True)
+    if len(west) == 2:
+        lines.extend(["", "## Western logging spur", "", "| Narrow drive | Walk-in entrance |", "|---|---|",
+            f"| ![Drive](../updates/{west[0].name}) | ![Gate](../updates/{west[1].name}) |", ""])
+        for shot in west:
+            lines.append(shot.stem + " — " + inspect(shot))
+    for path in paths:
+        if str(path).endswith("-environment-bend.png"):
+            lines.extend(["", "## River grove", "", "| Riverbank | Redwood concept |", "|---|---|",
+                          f"| ![Grove](../updates/{Path(path).name}) | ![Concept](ArtReferences/RedwoodForestConcept.jpg) |",
+                          "", inspect(ROOT / path), ""])
     target = ROOT / "Docs/ForestReview.md"
     temp = target.with_suffix(".md.tmp")
     temp.write_text("\n".join(lines), encoding="utf-8")
@@ -45,4 +62,6 @@ def review(paths):
 
 
 if __name__ == "__main__":
-    review(sorted((ROOT / "updates").glob("*_UTC_standalone-environment-*.png"))[-4:])
+    files = sorted((ROOT / "updates").glob("*_UTC_standalone-environment-*.png"))
+    start = max(i for i, path in enumerate(files) if "environment-night-trail" in path.name)
+    review(files[start:])

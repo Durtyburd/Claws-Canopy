@@ -30,6 +30,8 @@ namespace ClawCanopy.Prototype
         public bool IsDelivered => delivered;
         public bool IsAttached => attached;
         public bool IsSecured => secured;
+        /// <summary>Tests the exclusive server cargo claim shared by winch and on-foot drag.</summary>
+        public bool IsClaimedBy(uint claimant) => attached && ownerId == claimant;
         public string CargoId => cargoId;
         public Rigidbody Body => _body != null ? _body : (_body = GetComponent<Rigidbody>());
         private bool CanMutate => isServer || (!NetworkServer.active && !NetworkClient.active);

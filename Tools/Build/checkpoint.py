@@ -19,6 +19,8 @@ PROFILES['supplied-assets-verify']=PROFILES['supplied-assets'][4:]
 PROFILES['visual-refresh']=['supplied-creatures','forest-hunts','remove-camp','forest-border','supplied-roster-check','forest-smoke','forest-audit','forest-build','assets-check']
 PROFILES['border-polish']=['forest-border','forest-audit','forest-build','assets-check']
 PROFILES['environment']=['supplied-vegetation','forest-smoke','forest-audit','forest-build','environment-check']
+# Recheck gameplay changes against the already authored level without rebaking placement.
+PROFILES['forest-recovery']=PROFILES['environment'][1:]
 PROFILES['environment-package']=['forest-build','environment-check']
 PROFILES['environment-check']=['environment-check']
 PLAY={'smoke','forest-smoke','loaded-smoke'}
@@ -124,6 +126,9 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
  captures=[('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]
  if environment:
   captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
+  captures += [(f'environment-split-{mode}.png',f'standalone-environment-split-{mode}') for mode in ('dark','lit')]
+  captures += [(f'environment-west-{view}.png',f'standalone-environment-west-{view}') for view in ('road','gate')]
+  captures.append(('environment-bend.png','standalone-environment-bend'))
  elif all_assets:
   captures += [(f'{species}_{pose}.png',f'standalone-{species}-{pose}') for species in ['Iguanodon','Parasaurolophus','TRex'] for pose in ['living','ragdoll']]
   captures += [('forest-base.png','standalone-forest-base')]

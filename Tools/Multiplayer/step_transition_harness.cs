@@ -45,6 +45,19 @@ namespace ClawCanopy.Prototype
         public void EpochChanged(PrototypeHuntTarget target, uint previous, uint current, int before, int after) { }
     }
 
+    public class GuestCoverPairCheck : UnityEngine.Object
+    {
+        public static GuestCoverPairCheck Observer;
+        public int beforeStop, afterStop, count, starts;
+        public string decision;
+        public void Sent(params object[] fields) { }
+        public void Received(PrototypeHuntTarget target, uint sequence, double stamp, byte contact,
+            double received, string verdict, int plays)
+        { count++; decision = verdict; starts = plays; }
+        public void EpochChanged(PrototypeHuntTarget target, uint previous, uint current, int before, int after)
+        { beforeStop = before; afterStop = after; }
+    }
+
     public class DinosaurSteps
     {
         public static int PlaybackStarts;
@@ -255,6 +268,18 @@ namespace ClawCanopy.Prototype
         public static string Replay()
         {
             ClockAndOrdering();
+            var cover = GuestCoverPairCheck.Observer = new GuestCoverPairCheck();
+            var guest = Active();
+            DinosaurSteps.Stop(guest.netId);
+            guest.Deliver("guest start", 1, true);
+            Expect(cover.count == 1 && cover.starts == 1 && cover.decision == "accepted", "guest playback delta");
+            guest.Sync(2);
+            Expect(cover.beforeStop == 1 && cover.afterStop == 0, "guest stop bracket");
+            guest.Deliver("guest duplicate", 1, false);
+            Expect(cover.count == 2 && cover.starts == 0 && cover.decision == "repeat", "guest duplicate receipt");
+            guest.Deliver("guest quiet", 2, false);
+            Expect(cover.count == 3 && cover.starts == 0 && cover.decision == "blocked", "guest quiet receipt");
+            GuestCoverPairCheck.Observer = null;
             Wrap();
             Transitions();
             LocalVeto();

@@ -25,9 +25,13 @@ namespace ClawCanopy.Prototype
         {
             if (netId == 0) return;
             var observer = PairedStepAudioCheck.Observer;
-            int before = observer ? DinosaurSteps.ActiveCount(netId) : 0;
+            var cover = GuestCoverPairCheck.Observer;
+            int before = (observer || cover) ? DinosaurSteps.ActiveCount(netId) : 0;
             DinosaurSteps.Stop(netId);
-            if (observer) observer.EpochChanged(this, previous, current, before, DinosaurSteps.ActiveCount(netId));
+            if (!observer && !cover) return;
+            int after = DinosaurSteps.ActiveCount(netId);
+            cover?.EpochChanged(this, previous, current, before, after);
+            observer?.EpochChanged(this, previous, current, before, after);
         }
 
         private void SetStepTravel(bool audible)
@@ -69,6 +73,10 @@ namespace ClawCanopy.Prototype
                 _controller.isGrounded, Concealing || TreeGoal.HasValue || WaitingInCover,
                 _raptorAction != RaptorAction.None || Watching, AmbushActive, _strikeVictim != null,
                 _meal != Wildlife.Activity.Rest, Leaping, dead);
+            GuestCoverPairCheck.Observer?.Sent(this, sequence, stamp, contact, ordinary,
+                _controller.isGrounded, Concealing || TreeGoal.HasValue || WaitingInCover,
+                _raptorAction != RaptorAction.None || Watching, AmbushActive, _strikeVictim != null,
+                _meal != Wildlife.Activity.Rest, Leaping, dead);
             RpcTravelStep(sequence, stamp, contact, _stepEpoch);
         }
 
@@ -76,9 +84,11 @@ namespace ClawCanopy.Prototype
         private void RpcTravelStep(uint sequence, double stamp, byte contact, uint epoch)
         {
             var observer = PairedStepAudioCheck.Observer;
+            var cover = GuestCoverPairCheck.Observer;
             if (unchecked((int)(sequence - _lastStepSequence)) <= 0)
             {
                 observer?.Received(this, sequence, stamp, contact, NetworkTime.time, "repeat", 0);
+                cover?.Received(this, sequence, stamp, contact, NetworkTime.time, "repeat", 0);
                 return;
             }
             _lastStepSequence = sequence;
@@ -90,11 +100,15 @@ namespace ClawCanopy.Prototype
             {
                 observer?.Received(this, sequence, stamp, contact, received,
                     age < -.1 ? "future" : age > .25 ? "stale" : "blocked", 0);
+                cover?.Received(this, sequence, stamp, contact, received,
+                    age < -.1 ? "future" : age > .25 ? "stale" : "blocked", 0);
                 return;
             }
-            int before = observer ? DinosaurSteps.PlaybackStarts : 0;
+            int before = (observer || cover) ? DinosaurSteps.PlaybackStarts : 0;
             DinosaurSteps.Play(netId, _cargo.SpeciesKey, transform.position, contact);
             observer?.Received(this, sequence, stamp, contact, received, "accepted",
+                DinosaurSteps.PlaybackStarts - before);
+            cover?.Received(this, sequence, stamp, contact, received, "accepted",
                 DinosaurSteps.PlaybackStarts - before);
         }
     }

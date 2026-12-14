@@ -11,7 +11,7 @@ namespace ClawCanopy.Prototype
 {
     /// <summary>
     /// Windows development check: -csdev -cs-dino-mix-check.
-    /// Stage one grounded T. rex behind the same sight boundary as PairedStepAudioCheck.
+    /// Stage one grounded T. rex, or use -cs-compy-mix for a closer ordinary Compy pass.
     /// Only the game listener is sampled. Verify identities separately with verify_dino_mix.py.
     /// </summary>
     public sealed class DinosaurMixCheck : MonoBehaviour
@@ -19,10 +19,12 @@ namespace ClawCanopy.Prototype
         private const int Window = 8192;
         private readonly float[] _left = new float[Window], _right = new float[Window], _verify = new float[Window];
         private readonly List<string> _events = new List<string>();
+        private readonly List<string> _poses = new List<string>();
+        private int _side; // -1 source on listener left, +1 on right
         private float[] _mix;
         private string _folder, _result;
         private int _frames, _rate;
-        private bool _finished;
+        private bool _finished, _compy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
@@ -48,7 +50,9 @@ namespace ClawCanopy.Prototype
                 catch (Exception e) { Finish(false, e.ToString()); yield break; }
                 yield return work.Current;
             }
-            Finish(true, "Run verify_dino_mix.py for PCM evidence.");
+            Finish(true, _side!=0 ? "Run verify_rex_direction.py with both captures." :
+                _compy ? "Run verify_dino_mix.py --compy for PCM evidence." :
+                "Run verify_dino_mix.py for PCM evidence.");
         }
 
         private static Vector3 Ground(float z)
@@ -59,18 +63,60 @@ namespace ClawCanopy.Prototype
             return hit.point;
         }
 
+        private static string Motion(PrototypeHuntTarget actor, CharacterController motor, Animator animator)
+        {
+            var patch = PrototypeGrass.FindAmbushPatch(actor.GetComponent<PrototypeCarcass>());
+            string animation = animator && animator.isInitialized && animator.layerCount>0
+                ? $"{animator.GetCurrentAnimatorStateInfo(0).fullPathHash}/{animator.GetCurrentAnimatorStateInfo(0).normalizedTime:F3} transition={animator.IsInTransition(0)}"
+                : "unavailable";
+            return $"actor={actor.netId} position={actor.transform.position:F3} grounded={motor.isGrounded} " +
+                $"mode={actor.SampleMovementMode} state={actor.Animal.State} goal={actor.Animal.SampleGoal} " +
+                $"heading={actor.Animal.SampleHeading} patch={(patch ? patch.name : "none")} " +
+                $"waiting={actor.WaitingInCover} concealed={actor.Concealing} epoch={actor.AudioEpoch} " +
+                $"animation={animation} sends={actor.AudioSendCount}";
+        }
+
+        private void CheckHeading(Transform ear)
+        {
+            Require(Vector3.Angle(ear.forward,Vector3.left*_side)<=5f &&
+                Vector3.Angle(ear.right,Vector3.forward*_side)<=5f,
+                $"Unexpected listener axes side={_side} forward={ear.forward:F4} right={ear.right:F4}");
+        }
+
+        private void RecordPose(int sequence, Transform ear, Vector3 source)
+        {
+            Vector3 p=ear.position, f=ear.forward, r=ear.right;
+            float projection=Vector3.Dot(r,(source-p).normalized);
+            Require(_side*projection>=.9f,$"Insufficient lateral separation side={_side} projection={projection}");
+            _poses.Add(FormattableString.Invariant($"{sequence}\t{_side}\t{p.x:R}\t{p.y:R}\t{p.z:R}\t{source.x:R}\t{source.y:R}\t{source.z:R}\t{f.x:R}\t{f.y:R}\t{f.z:R}\t{r.x:R}\t{r.y:R}\t{r.z:R}\t{projection:R}"));
+            Debug.Log($"DinosaurMix sequence={sequence} right={r:F4} projection={projection:F4}");
+        }
+
         private IEnumerator Capture(string[] args)
         {
-            var root = Path.Combine(Directory.GetParent(Application.dataPath).FullName,"DinosaurMixChecks");
+            _compy = Array.IndexOf(args,"-cs-compy-mix") >= 0;
+            bool left=Array.IndexOf(args,"-cs-dino-mix-left")>=0;
+            bool right=Array.IndexOf(args,"-cs-dino-mix-right")>=0;
+            _side=left ? -1 : right ? 1 : 0;
+            string species = _compy ? "Compsognathus" : "TRex";
+            // Tall grass 8 fits a Compy at the Rex start. Stage beyond its north
+            // edge (Z 103.158) without overriding cover decisions or locomotion.
+            float listenerZ = _compy ? 101.5f : 94f;
+            var root = Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                left ? "DinosaurMixLeft" : right ? "DinosaurMixRight" :
+                _compy ? "CompyMixChecks" : "DinosaurMixChecks");
             _folder = Path.Combine(root,DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC");
             Directory.CreateDirectory(_folder);
             _result = Path.Combine(root,"result.txt");
             File.WriteAllText(_result,"RUNNING "+_folder);
+            Require(!(left && right) && !(_compy && _side!=0),"Select only one dinosaur mix variant.");
             Require(!Application.isBatchMode && Array.IndexOf(args,"-noaudio") < 0,
                 "Listener output unavailable in batch or -noaudio mode. Use an audio-enabled player.");
             foreach (var arg in args)
                 Require(!arg.StartsWith("-cs-",StringComparison.OrdinalIgnoreCase) ||
-                    arg=="-cs-dino-steps" || arg=="-cs-dino-mix-check","Run the dinosaur mix check separately.");
+                    arg=="-cs-dino-steps" || arg=="-cs-dino-mix-check" || arg=="-cs-compy-mix" ||
+                    arg=="-cs-dino-mix-left" || arg=="-cs-dino-mix-right",
+                    "Run the dinosaur mix check separately.");
             yield return null;
             var manager = FindAnyObjectByType<PrototypeSessionManager>();
             Require(manager && manager.mode==NetworkManagerMode.Offline,"Expected offline forest session.");
@@ -105,11 +151,13 @@ namespace ClawCanopy.Prototype
                 Require(Time.realtimeSinceStartup<deadline,"Night deployment or isolation timed out.");
                 yield return null;
             }
-            var spawn = Ground(100.5f);
+            var spawn = Ground(_compy ? 104.5f : 100.5f);
             var goal = Ground(110);
-            player.TreeStage(Ground(94)+Vector3.up*.12f,spawn+Vector3.up*1.6f);
+            var feet = Ground(listenerZ)+Vector3.up*.12f;
+            player.TreeStage(feet,_side==0 ? spawn+Vector3.up*(_compy ? .35f : 1.6f) :
+                feet+Vector3.up*player.EyeHeight+Vector3.left*(_side*10f));
             var prefab = manager.spawnPrefabs.Single(p=>p && p.TryGetComponent<PrototypeCarcass>(out var c)
-                && c.SpeciesKey=="TRex");
+                && c.SpeciesKey==species);
             var instance = Instantiate(prefab,spawn+Vector3.up*.15f,Quaternion.identity);
             var actor = instance.GetComponent<PrototypeHuntTarget>();
             actor.enabled = false;
@@ -122,7 +170,16 @@ namespace ClawCanopy.Prototype
             Require(steps!=null && actor.isServer && actor.netId!=0 && motor.enabled && motor.isGrounded &&
                 !actor.Animal.NeedsAttention && actor.AudioSendCount==0 &&
                 FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None).Length==1,
-                "Missing local steps or isolated grounded T. rex.");
+                "Missing local steps or isolated grounded "+species);
+            var gaitAnimator = _compy ? actor.GetComponentInChildren<Animator>() : null;
+            if (_compy)
+            {
+                Require(!PrototypeGrass.CanAmbush(actor.GetComponent<PrototypeCarcass>()),
+                    "Compy spawn inside hiding patch. "+Motion(actor,motor,gaitAnimator));
+                bool clear = ForestHabitat.CanStep(actor.transform.position,goal,motor);
+                Debug.Log($"CompyMix direct path clear={clear} listenerZ={listenerZ} goal={goal:F3} "+
+                    Motion(actor,motor,gaitAnimator));
+            }
             var bed = Array.Find(listener.GetComponents<AudioSource>(),
                 s=>s.clip && s.clip.name=="ancient_canopy_loop" && s.loop);
             Require(bed,"Canopy loop not attached to local view.");
@@ -133,6 +190,7 @@ namespace ClawCanopy.Prototype
             int baseline = DinosaurSteps.PlaybackStarts;
             float lastZ = actor.transform.position.z;
             bool moving = false;
+            float nextObservation = 0;
             var rendered = new WaitForEndOfFrame();
             while (_frames < _mix.Length/2)
             {
@@ -154,8 +212,10 @@ namespace ClawCanopy.Prototype
                     continue;
                 }
                 Require(actor && !actor.IsDead && player.StepAudio.Played==seen &&
-                    Mathf.Abs(player.transform.position.z-94)<.2f, "Lost actor or stationary listener.");
+                    Mathf.Abs(player.transform.position.z-listenerZ)<.2f &&
+                    (!_compy || Mathf.Abs(listener.transform.position.x+109)<.2f), "Lost actor or stationary listener.");
                 Require(bed && bed.isPlaying && !bed.mute,"Night loop missing, muted or stopped.");
+                if (_side!=0) CheckHeading(listener.transform);
                 if (_frames==0 && (!HasSignal(_left) || !HasSignal(_right)))
                 {
                     Require(elapsed<3,"No stereo listener samples. Output muted or unavailable.");
@@ -182,28 +242,46 @@ namespace ClawCanopy.Prototype
                 if (!moving && seconds>=1.25f)
                 {
                     Require(!PrototypeSight.CanSee(actor.transform,actor.transform.position+Vector3.up*actor.SightHeight,
-                        player,22,80),"Rex unexpectedly sees the listener.");
+                        player,22,80),species+" unexpectedly sees the listener.");
                     actor.Animal.StageRoam(goal,1,true);
                     Require(actor.Animal.State==Wildlife.Activity.Roam,"StageRoam rejected.");
                     actor.enabled = true;
                     moving = true;
                 }
                 int starts = DinosaurSteps.PlaybackStarts-baseline;
+                if (_compy && moving && seconds>=nextObservation && actor.enabled)
+                {
+                    Debug.Log($"CompyMix observed={seconds:F3}s starts={starts} "+Motion(actor,motor,gaitAnimator));
+                    nextObservation=seconds+.5f;
+                }
                 if (starts!=_events.Count)
                 {
                     float z = actor.transform.position.z;
                     float distance = Vector3.Distance(listener.transform.position,actor.transform.position);
                     string clip = DinosaurSteps.LastClip;
+                    string gait = "walk";
+                    if (_compy)
+                    {
+                        Require(gaitAnimator && gaitAnimator.isInitialized && !gaitAnimator.IsInTransition(0),
+                            "No stable Compy animation at contact.");
+                        int state = gaitAnimator.GetCurrentAnimatorStateInfo(0).fullPathHash;
+                        if (state==Animator.StringToHash("Base Layer.Velociraptor_Run")) gait="run";
+                        else Require(state==Animator.StringToHash("Base Layer.Velociraptor_Walk"),
+                            "Compy contact outside walk or run.");
+                    }
+                    string prefix = species+"_"+gait+"_";
                     Require(moving && starts==_events.Count+1 && actor.AudioSendCount==starts &&
                         motor.isGrounded && actor.SampleMovementMode=="Ecology" &&
                         actor.Animal.State==Wildlife.Activity.Roam && !actor.Concealing && !actor.Leaping &&
                         z>lastZ && distance>0 && distance<30 && seconds<7.4f &&
-                        (clip=="TRex_walk_1" || clip=="TRex_walk_2"),
+                        (clip==prefix+"1" || clip==prefix+"2"),
                         $"Unattributed contact {starts} sends={actor.AudioSendCount} clip={clip} mode={actor.SampleMovementMode} z={z}");
-                    // Contact code follows the production walk mapping. The frame is
+                    // Contact code follows the production gait mapping. The frame is
                     // the observation cursor. The verifier measures the actual PCM onset.
-                    int contact = clip=="TRex_walk_1" ? 1 : 2;
-                    _events.Add(FormattableString.Invariant($"{_frames}\t{clip}\t{actor.netId}\t{actor.AudioSendCount}\t{z:R}\t{distance:R}\t{contact}"));
+                    int contact = (gait=="run" ? 2 : 0) + (clip==prefix+"1" ? 1 : 2);
+                    if (_side!=0) RecordPose(starts,listener.transform,actor.transform.position);
+                    _events.Add(FormattableString.Invariant($"{_frames}\t{clip}\t{actor.netId}\t{actor.AudioSendCount}\t{z:R}\t{distance:R}\t{contact}") +
+                        (_compy ? "\t"+gait : ""));
                     Debug.Log($"DinosaurMix actor={actor.netId} sequence={starts} contact={contact} clip={clip} distance={distance:F3}m observed={seconds:F5}s");
                     lastZ = z;
                     // Preserve the playing spatial source and full decay after the final step.
@@ -212,8 +290,12 @@ namespace ClawCanopy.Prototype
             }
             WriteWave();
             File.WriteAllLines(Path.Combine(_folder,"steps.tsv"),_events);
-            Require(_events.Count==3 && actor.AudioSendCount==3 && lastZ>spawn.z+1f,
-                $"Insufficient gait: expected three ordinary starts. sends={actor.AudioSendCount} starts={_events.Count} z={lastZ}");
+            if (_side!=0) File.WriteAllLines(Path.Combine(_folder,"poses.tsv"),_poses);
+            if (_events.Count!=3 || actor.AudioSendCount!=3 || lastZ<=spawn.z+1f)
+                throw new InvalidOperationException(
+                    $"Insufficient gait: expected three ordinary starts. sends={actor.AudioSendCount} starts={_events.Count} " +
+                    $"lastContactOrSpawnZ={lastZ} actualZ={actor.transform.position.z:R} " +
+                    (_compy ? Motion(actor,motor,gaitAnimator) : ""));
         }
 
         private static bool HasSignal(float[] samples)

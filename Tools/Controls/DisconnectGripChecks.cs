@@ -99,7 +99,12 @@ partial class PrototypeTruck
     public Transform ExitPoint => Body;
     // This suite exercises forced disconnect cleanup. Placement is covered
     // by test_reverse_exit using the extracted truck method.
-    internal bool TryDriverExit(out Vector3 exit) { exit=default; return false; }
+    public bool exitClear;
+    internal bool TryDriverExit(out Vector3 exit)
+    {
+        exit=transform.position+new Vector3(-3.4f,.1f,1);
+        return exitClear;
+    }
     bool CanSimulate => true;
     bool _brake,_headlights,_isDriven;
     public bool _reverse;
@@ -569,6 +574,7 @@ partial class PrototypePlayer : NetworkBehaviour
         if (scenario.StartsWith("cargo-")) { Capacity(scenario); return; }
         var guest=new PrototypePlayer(8);
         var host=new PrototypePlayer(9);
+        if (scenario.StartsWith("release-")) { guest.ReleaseCooldown(scenario); return; }
         if (scenario.StartsWith("revision-")) { guest.RevisionCase(scenario); return; }
         if (scenario.StartsWith("range-")) { ReelRange(scenario,guest,host); return; }
         body.IsLarge=scenario=="driver-tow";

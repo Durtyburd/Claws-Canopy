@@ -626,7 +626,8 @@ class ControlsTests(unittest.TestCase):
 
     def test_recovery_routing(self):
         for case in ("remap", "hook", "unload", "no-winch", "secure-release",
-                     "drag-reel", "field-menu", "debug-menu", "driver", "release-edge"):
+                     "drag-reel", "field-menu", "debug-menu", "driver", "release-edge",
+                     "exit-held", "release-repeat"):
             with self.subTest(case=case):
                 self.run_case("recovery/" + case)
 

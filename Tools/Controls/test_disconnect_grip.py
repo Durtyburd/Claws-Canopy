@@ -31,7 +31,8 @@ def recovery_source():
     axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
     fixed = block(player, "private void FixedUpdate(")
     action = block(player, "private void CmdAction(")
-    # Extract only the secure/release commands and the server reel dispatch.
+    # For action 0 in a truck, crew pickup and pod seating do not apply.
+    # Keep the shared timer and exit branch alongside the winch dispatch.
     # OnStopServer and ClearTarget are single-line methods.
     return "\n".join([
         "using Rigidbody = Body;",
@@ -59,7 +60,9 @@ def recovery_source():
         "void RecoveryTick() {", line(fixed, "bool fresh ="), line(fixed, "if (Seated) { TickChair("),
         line(fixed, "UpdateDragging(fresh)"),
         fixed[fixed.index("if (_winch != null && fresh"):fixed.index("if (transform.position.y <")], "}",
-        action[:action.index("if (!IsAlive)")],
+        action[:action.index("if (Seated)")],
+        action[action.index("if (action == 8 || Time.time"):action.index("if (action == 4)")],
+        line(action, "if (action == 0 && _truck != null)"),
         'throw new System.Exception("legacy action reached gameplay"); }',
         line(hud, "private const float HudCableRange"), block(hud, "private PrototypeWinch NearestHudWinch("),
         block(player, "private void RequestWinchAction(").replace("CmdWinchAction(", "QueueWinch("),
@@ -112,13 +115,16 @@ class DisconnectGripTests(unittest.TestCase):
             subprocess.run([dotnet, roslyn / "csc.dll", "/nologo", "/out:Recovery.dll",
                             *(f"/r:{libs / (name + '.dll')}" for name in
                               ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Collections")),
-                            "Recovery.cs", HERE / "DisconnectGripChecks.cs", HERE / "DeploymentChecks.cs"],
+                            "Recovery.cs", HERE / "DisconnectGripChecks.cs", HERE / "DeploymentChecks.cs",
+                            HERE / "ReleaseCooldownChecks.cs"],
                            cwd=cwd, check=True)
             for case in ("held", "latched", "failed-hook", "transfer", "reel", "driver-hook",
                          "hatch-use", "hatch-reel", "hatch-both", "hatch-far",
                          "hatch-base", "hatch-empty", "hatch-moving", "hatch-blocked",
                          "phase-wait", "phase-occupied", "phase-revived", "phase-return",
                          "phase-deploy", "phase-delayed", "phase-expired", "model-clear", "model-advance",
+                         "release-exit", "release-blocked", "release-before-exit", "release-switch",
+                         "release-stale", "release-replay", "release-repeat",
                          "driver-tow", "driver-bed", "other-claim", "shared-reel",
                          "silent-reel", "silent-held", "silent-latched", "waiting-hand",
                          "range-enter", "range-release", "range-out", "range-stale",

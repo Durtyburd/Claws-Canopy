@@ -185,6 +185,32 @@ namespace ClawCanopy.Prototype
 
             switch (mode)
             {
+                case "exit-held":
+                    truckId=1;
+                    host._truck=new JumpTruck();
+                    Step(new Keyboard(Key.E,Key.G,Key.W),"forward","action0","release");
+                    Check(!cargo.Released,"same-frame exit and Release unloaded");
+                    // Model receipt of the successful exit. The separate
+                    // disconnect harness exercises LeaveTruck and its refusal.
+                    truckId=0;
+                    host._truck=null;
+                    for (int i=0;i<5;i++) Step(Hold(Key.W,Key.E,Key.G),"forward");
+                    Check(!cargo.Released,"held Release replayed after exit");
+                    Step(idle,"input");
+                    Step(new Keyboard(Key.G),"input","release");
+                    Check(cargo.Released,"fresh Release after exit ignored");
+                    break;
+                case "release-repeat":
+                    body.Secured=true;
+                    winch._cargo.Add(body);
+                    Step(new Keyboard(Key.G),"input","release");
+                    Check(body.Released && !cargo.Released,"first Release must unload newest only");
+                    for (int i=0;i<5;i++) Step(Hold(Key.G),"input");
+                    Check(!cargo.Released,"held Release unloaded twice");
+                    Step(idle,"input");
+                    Step(new Keyboard(Key.G),"input","release");
+                    Check(cargo.Released,"fresh Release failed to unload older cargo");
+                    break;
                 case "remap":
                     Check(FieldKeys.Assign(FieldAction.Drag,Key.R) &&
                           FieldKeys.Assign(FieldAction.Release,Key.T),"recovery swaps");

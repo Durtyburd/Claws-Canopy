@@ -238,10 +238,18 @@ if __name__=="__main__":
     source.add_argument("--verify",type=Path)
     parser.add_argument("--base",action="store_true",help="no contract selection")
     parser.add_argument("--legacy",action="store_true",help="verify historical plural notices only")
+    parser.add_argument("--contention",action="store_true",help="one ungated two-guest contract attempt")
     args=parser.parse_args()
+    if args.contention and (args.base or args.legacy):
+        parser.error("--contention requires a current contract trial")
     if args.legacy and not args.verify:
         parser.error("--legacy is for --verify only")
     try:
+        if args.contention:
+            import delivery_pair_contention as race
+            same,message=race.verify(args.verify) if args.verify else race.launch(args.build)
+            print(message)
+            sys.exit(0 if same else 2)
         arm="base" if args.base else "contract"
         print(verify(args.verify,arm,legacy=args.legacy) if args.verify else launch(args.build,arm))
     except Exception as e:

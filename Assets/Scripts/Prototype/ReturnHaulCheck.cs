@@ -157,8 +157,10 @@ namespace ClawCanopy.Prototype
         {
             var args=Environment.GetCommandLineArgs();
             bool rex=args.Contains("-cs-rex-return-check");
-            bool player=args.Contains("-cs-player-return-check");
-            string flag=player ? "-cs-player-return-check" : rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
+            bool dock=args.Contains("-cs-player-dock-check");
+            bool player=dock || args.Contains("-cs-player-return-check");
+            string flag=dock ? "-cs-player-dock-check" : player ? "-cs-player-return-check" :
+                rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
             int rexBind=args.Count(x=>x=="-cs-rex-bind");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
@@ -168,6 +170,7 @@ namespace ClawCanopy.Prototype
                     && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
             check._playerRoute=player;
+            check._playerDock=dock;
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
@@ -192,7 +195,8 @@ namespace ClawCanopy.Prototype
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
             _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,
-                _playerRoute ? "PlayerReturnChecks" : Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
+                _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
+                Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
             while (!_done)
             {
@@ -483,6 +487,25 @@ namespace ClawCanopy.Prototype
         }
 
         // Advance a lookahead point along the polyline, without changing truck pose.
+        private static Vector3 RouteAim(Vector3[] path,int end,Vector3 p,ref int s,out float distance)
+        {
+            while (s<end && (Vector3.Dot(p-path[s],path[s]-path[s-1])>=0 ||
+                Vector3.Distance(p,path[s])<.35f)) s++;
+            var direction=(path[s]-path[s-1]).normalized;
+            var closest=path[s-1]+direction*Mathf.Clamp(Vector3.Dot(p-path[s-1],direction),0,
+                Vector3.Distance(path[s-1],path[s]));
+            distance=Vector3.Distance(p,closest);
+            var aim=closest;
+            float look=3.3f;
+            for (int i=s;i<=end && look>0;i++)
+            {
+                float d=Vector3.Distance(aim,path[i]);
+                aim=Vector3.MoveTowards(aim,path[i],look);
+                look-=d;
+            }
+            return aim;
+        }
+
         private IEnumerator Drive(bool clearing)
         {
             var path=Rex ? TowRoute : Route;
@@ -496,21 +519,9 @@ namespace ClawCanopy.Prototype
             for (int tick=0;tick<(Rex ? 3750 : clearing ? 750 : 3000);tick++)
             {
                 var p=Flat(_truck.Body.position);
-                while (s<end && (Vector3.Dot(p-path[s],path[s]-path[s-1])>=0 ||
-                    Vector3.Distance(p,path[s])<.35f)) s++;
-                var direction=(path[s]-path[s-1]).normalized;
-                var closest=path[s-1]+direction*Mathf.Clamp(Vector3.Dot(p-path[s-1],direction),0,
-                    Vector3.Distance(path[s-1],path[s]));
-                if (Vector3.Distance(p,closest)>3)
+                var aim=RouteAim(path,end,p,ref s,out var distance);
+                if (distance>3)
                 { Outcome("route-departure","Segment "+s); yield break; }
-                var aim=closest;
-                float look=3.3f;
-                for (int i=s;i<=end && look>0;i++)
-                {
-                    float d=Vector3.Distance(aim,path[i]);
-                    aim=Vector3.MoveTowards(aim,path[i],look);
-                    look-=d;
-                }
                 float left=Vector3.Dot(path[end]-p,(path[end]-path[end-1]).normalized);
                 float speed=Flat(_truck.Body.linearVelocity).magnitude;
                 bool stop=s==end && left<=.30f;

@@ -29,13 +29,40 @@ The driver exit query returned (13.536, 0.216, 36.600). The last player position
 
 The Windows development fixture used `-csdev -cs-player-return-check` in a focused, slotless, listener-disabled local night. Wildlife decisions were paused, the truck and animal were staged and the grounded operator was placed before pickup. Virtual keyboard and mouse events exercised the mapped player path. The operator stayed in normal movement mode. Command counters record receipts, with outcomes checked through ownership, motion, driver and support fields. This is one solo observation. It does not cover a remote player, physical keyboard timing, clipping, unloading or launch.
 
-## Proposed separate turn, dock and unload gate
+## Verified turn, dock and unload
 
-**Plan only.** Reserve a separate opt-in mode and run folder. Keep the straight check as a control. Reuse the mapped sequence through cab entry and continue west through the first turn without the short stop.
+**The 14 December 2026 capture 140041-781 passed through mapped unload.** The loose Raptor root stayed within the pad for all 100 post-release samples. The truck remained parked at the dock. No launch or payment was attempted.
 
-1. Follow the existing ReturnHaulCheck small-load polyline from (20,40) through (10,40), (2.93,37.07), (0,30), (0,12), (2.34,5.84) and (8,3.5) toward (12,3.5), facing east. Share the lookahead calculation. Apply only mapped Forward, Left, Right, neutral and Brake inputs. Use measured yaw and speed with feedback at the observed command cadence. Log requested keys, server axes, closest segment, cross-track error, actual yaw, speed and first missed waypoint. Keep the same cargo and driver identities, claim, one bed load and frozen parts. No corrections to poses or direct truck controls.
-2. Propose a 60 simulated second driving cap, 3 m/s target on straights, slower bends and final approach, 5 m/s abort and 3 m maximum path departure. Start braking from measured speed with allowance for input latency. The 0.427 m coast and stop above is one observation. Score the actual dock separately within 1 m and 15° of target. Retain 15 driven brake ticks with zero throttle and speed below 0.15 m/s, fresh Use while holding Brake through exit, neutral on foot and ten supported samples.
-3. At the earlier direct-drive stop (11.740, 3.448) and yaw 85.29°, the yaw-only driver anchor projects to XZ (12.458, 6.919). The horizontal pivot distance is 3.544 m. The authored small unload projects near (11.030, −0.122). This places the operator north of the pad and the root on it in that example. Measure the real exit and full 3D distance on the new route. Keep a blocked exit or operator outside 5 m as a distinct outcome.
-4. After the ordinary action cooldown, require a fresh mapped Release while on foot, the same winch ID and current operation revision. Verify one additional winch command, a revision advance, empty bed, no hook or claim and all parts dynamic. Observe the same loose root for 100 fixed ticks. Record X, Y and Z margins against the existing pad bounds and when the root leaves or returns. Separate unload refusal, lost identity, placement miss and capture failure. Keep cash and quota unchanged. End with the truck parked. Truck clearance, switch operation, credit and duplicate checks belong to a later gate.
+Recheck this capture from the project root.
 
-The existing direct-drive runs establish the geometry of one approach. They do not establish controllability with discrete steering, driver exit support at the mapped stop or successful player unloading.
+```powershell
+python -B Tools/Ecosystem/player_dock.py Builds/CrewPreview/PlayerDockChecks/20261214-140041-781-UTC
+```
+
+The verifier returned 0 for `docked-unloaded`. An independent join of input.csv and motion.csv matched all 1,674 ticks with no gaps. Operator 3, truck and winch 1, Raptor 4 and cargo ID `143421e70b5544e9ba9c764dd3bba3db` persisted throughout. The focused Windows development mode used `-csdev -cs-player-dock-check` and the same staged solo setup as the straight check. ReturnHaulCheck.cs supplies the route and motion logging. The dock logic now resides in PlayerReturnCheck.cs.
+
+| Ticks | Recorded sequence |
+|---|---|
+| 1–204 | At pickup, the operator was 2.847 m from the torso and 8.304 m from the truck pivot. Use (E) pinned body 4. One body command at 115 established the winch claim and revision 2. Forward (W) brought the operator within 3.297 m of the pivot. |
+| 205–261 | Reel (R) took the cable from 3.556 to 3.485 m across ticks 247–248. Secure (T) at 249 advanced the revision to 4. The eye ray hit truck 1 at 259–260. Use at 260 preceded driver entry at 261. |
+| 262–1539 | The driver followed all 11 segments through the west-to-south Return road bend and the south-to-east pad approach. Both mapped steering keys (A and D) and both signed server axes were recorded. Yaw was 185.10° at the end of segment 5 and 99.28° at the end of segment 10. |
+| 1540–1559 | The final Brake (Space) request began at 1540. Server brake was true from 1541 through exit. Ticks 1545–1559 retained the driver, zero throttle and speed below 0.15 m/s. |
+| 1560–1571 | Use with Brake held at 1560 preceded driver exit at 1561. Neutral input followed at 1562. Ten standing samples confirmed static support and grounding. The operator stood at (12.611, 0.147, 6.955), 0.020 m below the predicted foot position, north of the pad and 3.544 m from the truck pivot. |
+| 1572–1574 | One mapped Release (G) at 1572 produced the second winch command at 1574. Revision advanced from 4 to 5. The bed emptied, hook and claim were absent and all 15 parts became dynamic. |
+| 1575–1674 | The operator stayed on foot with neutral input. The same body remained loose for 100 fixed ticks, or two simulated seconds. Cash stayed at $100 and quota credit at 0 throughout the trial. |
+
+The truck covered 59.70 m in XZ across the trace. The 1,278 drive samples span 25.56 simulated seconds of input. Peak speed was 3.526 m/s at tick 1026, above the 3 m/s steering target and below the 5 m/s abort. Peak distance from the active route segment was 0.416 m at tick 1356. Truck ground support stayed true throughout. The stop at XZ (11.800, 3.505), yaw 86.85°, was 0.200 m and 3.15° from the intended pose. All 15 parts were kinematic from tick 249 through 1573. Peak driving bed-slot gap was 0.083 m and maximum recorded joint gap was 0.00901 m or less.
+
+### Release timing and pad evidence
+
+The report's `released` field and motion.csv root columns read the cargo transform. The production ragdoll relocation writes the rigidbody pose. At tick 1574 the transform still showed the bed pose (10.246, 1.554, 3.200), while the torso center of mass moved 3.450 m. Its displacement agreed within 0.00002 m with the shift from the prior root to the projected target (10.994, 0.650, −0.045). The trace lacks a separate rigidbody position sample at the command, so it cannot establish the exact instant of transform synchronization.
+
+The first loose-window root at tick 1575 was (11.012, 0.698, −0.057), 0.053 m from the projected target. It finished at (10.799, 0.683, −0.031), 0.216 m from that first loose sample. These are the two endpoints to use for settling displacement. The position changed by 0.0025 m over the last half-second.
+
+| Root coordinate | Pad bounds in world metres | Minimum margin over 100 loose ticks |
+|---|---|---:|
+| X | 6 to 16 inclusive | 4.750 m |
+| Y | −0.34 inclusive to 5.16 exclusive | 0.968 m |
+| Z | −5 to 5 inclusive | 4.943 m |
+
+This verifies one local mapped return and placement. It does not establish skin clearance, remote replication, truck departure, switch interaction or launch credit. The parked truck must still clear the pad before a delivery attempt.

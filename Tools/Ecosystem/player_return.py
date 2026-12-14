@@ -23,12 +23,12 @@ def read_csv(path):
                        "owned", "secured", "frozen"):
                 require(value in ("True", "False"), key)
                 row[key] = value == "True"
-            elif key not in ("phase", "request", "key", "id", "status", "truckOther", "loadOther"):
+            elif key not in ("phase", "request", "key", "turnKey", "id", "status", "truckOther", "loadOther"):
                 row[key] = int(value) if key == "revision" else finite(value)
     return rows
 
 
-def audit(r, motion, inputs):
+def audit(r, motion, inputs, *, dock=False):
     require(len(inputs) == len(motion) == r["ticks"] > 0 and r["cargoId"] and r["netId"] > 0, "counts or ID")
     player, truck = inputs[0]["operator"], inputs[0]["truck"]
     require(player > 0 and truck > 0 and len({player, truck, r["netId"]}) == 3, "invalid identities")
@@ -41,22 +41,23 @@ def audit(r, motion, inputs):
             for counter in ("bodyUses", "winchActions", "actions", "inputs", "revision"):
                 require(b[counter] >= inputs[i-2][counter], "counter reset")
     phases = [(p, list(seq)) for p, seq in groupby(inputs, lambda b: b["phase"])]
-    require([p for p, _ in phases] == PHASES[:len(phases)], "unexpected phase sequence")
+    expected = PHASES + ["unload", "loose"] if dock else PHASES
+    require([p for p, _ in phases] == expected[:len(phases)], "unexpected phase sequence")
     print(r["outcome"], r["detail"], r["scope"])
     for name, seq in phases:
         b = seq[-1]
         a = motion[int(b["tick"])-1]
         print(name, len(seq), "truck X", a["x"], "speed", a["speed"], "range", b["range"],
               "driver", b["driver"], "status", a["status"])
-    if r["outcome"] != "supported-exit":
+    if r["outcome"] not in (("docked-unloaded", "placement-miss") if dock else ("supported-exit",)):
         return 1
     groups = dict(phases)
-    require(len(groups) == len(PHASES) and all(r[k] for k in
+    require(len(groups) == len(expected) and all(r[k] for k in
             ("setup", "hookClear", "cableClear", "hooked", "secured")), "missing milestone")
-    require(r["parts"] == r["joints"]+1 > 1 and not r["unloaded"] and not r["credited"], "unexpected scope")
+    require(r["parts"] == r["joints"]+1 > 1 and r["unloaded"] is dock and not r["credited"], "unexpected scope")
     for a in motion:
         require(a["cash"] == r["cash"] and a["quota"] == r["quota"] and a["speed"] <= 5 and
-                abs(a["z"]-40) <= 1 and a["x"] >= 12, "route or balance changed")
+                (dock or (abs(a["z"]-40) <= 1 and a["x"] >= 12)), "route or balance changed")
         if a["phase"] in ("face", "walk", "arrive", "reel"):
             require(a["attached"] and a["owned"] and not a["secured"] and
                     inputs[int(a["tick"])-1]["target"] == r["netId"], "hook lost")
@@ -102,7 +103,7 @@ def audit(r, motion, inputs):
             for b in brake[-15:]), "brake stop")
     require(groups["exit"][0]["request"] == "Use" and all(b["request"] == "Brake" for b in groups["exit"][1:])
             and groups["land"][0]["request"] == "Neutral", "brake hold and release")
-    end = inputs[-1]
+    end = groups["land"][-1]
     require(end["actions"] == 2 and end["bodyUses"] == end["winchActions"] == 1 and
             end["inputs"] > inputs[0]["inputs"] and len(groups["land"]) >= 10, "command receipts")
     for b in groups["land"][-10:]:

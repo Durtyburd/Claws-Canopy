@@ -2,6 +2,12 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:03 AM Eastern
+
+Windows preview 140041-781 passed mapped Raptor pickup, 1,278 drive samples through both bends, braking, supported voluntary exit and unload. Peak path error .4165 m. Loose root stayed eligible 100/100 ticks. Parked truck, no switch or launch. Dock code lives in PlayerReturnCheck after Unity omitted a separate new source. Next gate is re-entry, drive clear and walk to the console.
+
+Delivery contention 4bc62836 passed on normal loopback. B4 then A5 reached host frame 2588 at 13.132277997. One $112 receipt, second busy, all three cleared and exited cleanly. Only B-first validated live in a complete same-frame run. c6151b59 split, bcba303d failed prior teardown synchronization. After adding acknowledgements, 9a1e66fa had a native Unity allocator crash report in guest B during startup and an eventual early exit. Cause unresolved. Six offline verifier tests include rejection of both native failure markers even on zero exit. No new main gameplay changes.
+
 ## December 14, 8:50 AM Eastern
 
 PlayerReturnChecks 134757-842 and 134859-336 passed with mapped input from staged pickup through braking and supported voluntary exit. Paused wildlife, local host, 5.46 m straight drive, cargo retained and no delivery. Controls 65/65. RexReturnChecks 134715-442 paid $240 once through direct server controls. Two independent reconstructions matched all 4,322 vertices within 0.005 mm. The same 1,964 vertices sit more than 1 m outside the nearest hull in the authored and death poses. No production rig change. Lead removed the registration reader's untracked jaw experiment dependency and reran both full-rest checks.

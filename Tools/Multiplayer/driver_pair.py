@@ -1,5 +1,6 @@
 """Two Windows development players, one parked truck on IPv4 loopback on UDP 17985.
 Use --build <preview folder> or --verify <closed driver-pair-UUID folder>.
+--cargo small|large adds one secured load and host takeover after guest departure.
 No user slot selection, host replacement or physical key injection.
 """
 import argparse
@@ -18,6 +19,9 @@ ROLES = ("host", "guest")
 PHASES = ("park", "cab1", "denied1", "foot", "walk", "cab2", "denied2", "steering")
 BARRIERS = ("aboard", "deployed", *PHASES, "block1", "clear", "block2", "clean", "done")
 SIGNALS = ("run.txt", "listening", "notice1", "notice2", "neutral", "steering", "leave")
+LOAD_PHASES = ("loaded", "cab2", "denied2", "steering")
+HOST_PHASES = ("departed", "takeover", "hostFoot", "released", "stable")
+CARGO_FLAG = "-cs-driver-cargo"
 ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
 
 
@@ -95,14 +99,64 @@ def validate(peer, token, role, pid):
     return ids, peer["day"]
 
 
-def verify(root):
+def cargo_evidence(peer, arm):
+    check(peer.get("arm", "") == arm, "wrong cargo arm")
+    if not arm:
+        check(not peer.get("loads") and not peer.get("releaseRequests"), "unexpected cargo")
+        return None
+    host = peer["role"] == "host"
+    large = arm == "large"
+    rows = peer["loads"]
+    check(peer["cargoStage"] == ("released" if host else "offline") and
+          type(peer["releaseRequests"]) is int and peer["releaseRequests"] == int(host), "release requests")
+    check(tuple(r["phase"] for r in rows) == LOAD_PHASES + (HOST_PHASES if host else ()), "cargo phases")
+    samples = {r["phase"]: r for r in peer["samples"]}
+    old = rows[0]
+    check(re.fullmatch("[0-9a-f]{32}", old["receipt"]) and type(old["body"]) is int and
+          0 < old["body"] <= 0xffffffff and old["body"] not in (peer["host"], peer["guest"], peer["truck"]),
+          "cargo identity")
+    check(re.fullmatch("[1-9][0-9]*", old["revision"]) and int(old["revision"]) < 2**64-1, "revision")
+    frame = samples["walk"]["frame"]
+    for r in rows:
+        phase = r["phase"]
+        released = phase in ("released", "stable")
+        driver = peer["guest"] if phase in LOAD_PHASES[1:] else peer["host"] if phase == "takeover" else 0
+        check(all(type(r[k]) is int for k in ("truck", "winch", "body", "frame", "driver", "count", "cash",
+              "credit", "parts", "pairs", "ignored")), "cargo integer fields")
+        check(r["frame"] > frame and (phase not in samples or r["frame"] == samples[phase]["frame"]),
+              "cargo timing " + phase)
+        frame = r["frame"]
+        check(r["driver"] == driver and r["driven"] is bool(driver) and
+              r["winch"] == r["truck"] == peer["truck"], "takeover " + phase)
+        check(r["receipt"] == old["receipt"] and r["body"] == old["body"] and
+              r["species"] == ("TRex" if large else "Raptor") and r["large"] is large, "load changed " + phase)
+        check(r["cash"] == old["cash"] and r["credit"] == old["credit"] and
+              r["delivered"] is False, "credit or delivery " + phase)
+        check(r["revision"] == str(int(old["revision"]) + int(released)) and
+              all(r[k] is (not released) for k in ("claimed", "attached", "secured")) and
+              r["count"] == int(not released) and r["hook"] is False and
+              r["smallFits"] is (released or not large) and r["largeFits"] is released, "operation " + phase)
+        point(r["center"])
+        check(r["parts"] == old["parts"] > 1 and r["frozen"] is (not host or (not released and not large)),
+              "rig " + phase)
+        if host:
+            check(r["pairs"] == old["pairs"] > 0 and r["ignored"] == (0 if released else r["pairs"]) and
+                  number(r["bedGap"]) and 0 <= r["bedGap"] < .01, "cargo physics " + phase)
+    return tuple(old[k] for k in ("body", "receipt", "revision", "cash", "credit", "parts"))
+
+
+def verify(root, required_arm=None):
     meta = json.loads((root / "report.json").read_bytes())
+    arm = meta.get("arm", "")
+    check(arm in ("", "small", "large") and required_arm in (None, arm), "cargo arm mismatch")
+    signals = SIGNALS + (("loaded",) if arm else ())
+    barriers = BARRIERS + (("empty", "loaded", "departed") if arm else ())
     token = meta["run"]
     check(uuid.UUID(token).hex == token and uuid.UUID(token).version == 4 and
           root.name == "driver-pair-" + token, "wrong folder")
-    expected = set(SIGNALS)
+    expected = set(signals)
     for role in ROLES:
-        expected.update(role + "." + key for key in (*BARRIERS, "log", "json"))
+        expected.update(role + "." + key for key in (*barriers, "log", "json"))
     check(set(meta["files"]) == expected and meta["files"] == hashes(root), "changed or incomplete evidence")
     check(meta["pids"]["host"] != meta["pids"]["guest"], "duplicate pid")
     refs, scopes = [], set()
@@ -111,20 +165,25 @@ def verify(root):
         check(log.strip() and not ERROR.search(log) and meta["exit"][role] == 0 and
               meta["pids"][role] > 0, "unclean " + role)
         peer = json.loads((root / (role + ".json")).read_bytes())
-        refs.append(validate(peer, token, role, meta["pids"][role]))
+        refs.append((*validate(peer, token, role, meta["pids"][role]), cargo_evidence(peer, arm)))
         scopes.add(peer["scope"])
-        check(all((root / (role + "." + key)).read_text() == token for key in BARRIERS), "stale barrier")
-    check(all((root / key).read_text() == token for key in SIGNALS), "stale marker")
+        check(all((root / (role + "." + key)).read_text() == token for key in barriers), "stale barrier")
+    check(all((root / key).read_text() == token for key in signals), "stale marker")
     check(refs[0] == refs[1] and len(scopes) == 2, "peer mismatch")
-    return f"PASS driver pair, host/guest/truck {refs[0][0]}, two guest-only denials, walk and seated disconnect"
+    extra = f", {arm} body {refs[0][2][0]}, host takeover and one release" if arm else ""
+    return f"PASS driver pair, host/guest/truck {refs[0][0]}, two guest-only denials, walk and seated disconnect{extra}"
 
 
-def launch(build):
+def launch(build, arm=None):
     check(sys.platform == "win32", "Windows development player required")
     build = build.resolve()
     exe = build / "ClawCanopyPrototype.exe"
     dll = build / "ClawCanopyPrototype_Data/Managed/Assembly-CSharp.dll"
-    check(exe.is_file() and "-cs-driver-pair".encode("utf-16le") in dll.read_bytes(), "missing fixture")
+    binary = dll.read_bytes()
+    check(exe.is_file() and "-cs-driver-pair".encode("utf-16le") in binary, "missing fixture")
+    check(arm in (None, "small", "large") and (not arm or CARGO_FLAG.encode("utf-16le") in binary),
+          "missing driver cargo fixture")
+    flags = [CARGO_FLAG, arm] if arm else []
     token = uuid.uuid4().hex
     root = Path(tempfile.gettempdir()) / ("driver-pair-" + token)
     root.mkdir()
@@ -146,16 +205,16 @@ def launch(build):
     try:
         for role in ROLES:
             players[role] = subprocess.Popen([str(exe), "-csdev", "-cs-driver-pair", "-cs-driver-role",
-                                             role, "-cs-driver-run", token, "-logFile",
+                                             role, "-cs-driver-run", token, *flags, "-logFile",
                                              str(root / (role + ".log"))], cwd=build)
             if role == "host":
                 wait(lambda: (root / "listening").exists(), 60)
                 check((root / "listening").read_text() == token and players[role].poll() is None, "host lost")
         wait(lambda: all(p.poll() is not None for p in players.values()), 165)
         with (root / "report.json").open("x", encoding="ascii") as report:
-            json.dump(dict(run=token, files=hashes(root), pids={r: p.pid for r, p in players.items()},
+            json.dump(dict(run=token, arm=arm or "", files=hashes(root), pids={r: p.pid for r, p in players.items()},
                            exit={r: p.returncode for r, p in players.items()}), report)
-        return verify(root)
+        return verify(root, arm)
     finally:
         if any(p.poll() is None for p in players.values()):
             (root / "abort").write_text(token, encoding="ascii")
@@ -166,8 +225,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--build", type=Path)
     mode.add_argument("--verify", type=Path)
+    parser.add_argument("--cargo", choices=("small", "large"))
     args = parser.parse_args()
     try:
-        print(verify(args.verify) if args.verify else launch(args.build))
+        print(verify(args.verify, args.cargo) if args.verify else launch(args.build, args.cargo))
     except Exception as error:
         sys.exit("FAIL " + str(error))

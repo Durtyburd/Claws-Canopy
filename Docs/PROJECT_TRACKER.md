@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:00 AM Eastern
+
+Crew preview a3b9e757 (small bed) and 35e40f68 (large tow) passed in separate host and guest runs. Both retained the same secured claim through the seated guest disconnect, then allowed the host to take over, exit and release once without credit. The earlier 2e3e461a test mixed up driver and vehicle IDs. Both corrected runs reverified offline. Truck stationary throughout, no moving disconnect evidence.
+
+BankEgressChecks 115853-268 verified both pre-hunt walks reached dry ground in 113 and 134 fixed ticks. The camera submerged only when crouched on the slope, remained submerged while standing at the deeper bed and returned dry on both walks. The staged truck recorded penetration ticks. The deep arm did not test walking out. Delivery accounting replay passed 12 attempts and confirmed launch counts alone cannot determine the contract bonus.
+
+## December 14, 6:53 AM Eastern
+
+Follow-up ownership after d99873e. Online tests loaded guest departures and host takeover with separate small and large cases. Ecosystem stages two pre-hunt walks from the riverbank plus a deep-water comparison. HUD checks authoritative launch earnings against counts, mixed rescues and duplicate IDs. Controls found four support samples reject the measured rail in offline analysis. No rail change yet. The guest driver walk was too short to prove footstep resumption. Animator found the proposed tail supports still miss settled geometry. No collider changes.
+
+## December 14, 6:51 AM Eastern
+
+Driver changes published in d99873e. Next independent checks use existing evidence. Controls compares standing support on narrow rails, Ecosystem checks walking out of the riverbank, Online adds separate bed and tow tests for host takeover after a seated guest disconnects, HUD reviews delivery receipts, Sound checks guest step suppression on the test deck and Animator assesses physical tail coverage. Lead retains the build queue. No changes to water, unloading or recovery sound policy.
+
 ## December 14, 6:49 AM Eastern
 
 Playable 2987B924 includes the owner-only blocked exit prompt and higher driver support ray with the original ±1.25 m limit. Both peers need matching builds. The 11:43:38 terrain capture found a driver 2.042 m below the riverbank. At 11:47:00 the bank blocked the attempt and the driver stayed seated through 50 ticks. The other six outcomes held, including accepted rail-top and submerged downhill exits. Forced exit and unloading remain unchanged.

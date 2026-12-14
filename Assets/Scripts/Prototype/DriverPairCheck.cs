@@ -23,6 +23,16 @@ namespace ClawCanopy.Prototype
             public Vector3 feet, truck;
         }
 
+        [Serializable] private sealed class CargoSample
+        {
+            public string phase, receipt, species, revision;
+            public uint truck, winch, body, driver;
+            public int frame, count, cash, credit, parts, pairs, ignored;
+            public bool large, claimed, attached, secured, delivered, hook, smallFits, largeFits, driven, frozen;
+            public float bedGap;
+            public Vector3 center;
+        }
+
         [Serializable] private sealed class Report
         {
             public string run, role, scope, phase, endpoint, error = "";
@@ -34,6 +44,9 @@ namespace ClawCanopy.Prototype
             public int finalListeners;
             public float finalSteer, finalThrottle, finalWheel;
             public List<DriverSample> samples = new List<DriverSample>();
+            public string arm = "", cargoStage = "";
+            public int releaseRequests;
+            public List<CargoSample> loads = new List<CargoSample>();
         }
 
         private readonly Report report = new Report();
@@ -42,6 +55,12 @@ namespace ClawCanopy.Prototype
         private CampaignLoopback loop;
         private PrototypePlayer host, guest;
         private PrototypeTruck truck;
+        private PrototypeWinch winch;
+        private PrototypeCarcass cargo;
+        private ulong loadedRevision;
+        private bool Loaded => report.arm != "";
+        private bool Large => report.arm == "large";
+        private string Species => Large ? "TRex" : "Raptor";
         private Camera view;
         private AudioListener ear;
         private GameObject blocker;
@@ -68,6 +87,14 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags = { "-csdev", "-cs-driver-pair", "-cs-driver-role", "-cs-driver-run" };
+                const string cargoFlag = "-cs-driver-cargo";
+                string arm = "";
+                if (args.Contains(cargoFlag))
+                {
+                    flags = flags.Concat(new[] { cargoFlag }).ToArray();
+                    arm = args[Array.IndexOf(args, cargoFlag) + 1];
+                    Check(arm == "small" || arm == "large", "Invalid driver cargo arm");
+                }
                 Check(!Application.isBatchMode && flags.All(f => args.Count(a => a == f) == 1) &&
                     args.All(a => !a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) || flags.Contains(a)),
                     "Dedicated driver launcher required");
@@ -84,6 +111,8 @@ namespace ClawCanopy.Prototype
                 test.folder = path;
                 test.report.run = token;
                 test.report.role = role;
+                test.report.arm = arm;
+                if (arm != "") test.report.cargoStage = "setup";
                 test.report.pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline = Now + 150;
                 test.StartCoroutine(test.Guard());
@@ -141,7 +170,7 @@ namespace ClawCanopy.Prototype
                 }
                 catch (Exception e)
                 {
-                    report.error = report.phase + " " + e;
+                    report.error = (Loaded ? report.cargoStage + " " : "") + report.phase + " " + e;
                     Debug.LogError(report.error);
                     break;
                 }
@@ -330,6 +359,8 @@ namespace ClawCanopy.Prototype
                 throttle=Hosting ? Control<float>("_throttle") : 0, steer=Hosting ? Control<float>("_steer") : 0,
                 wheel=Hosting ? Control<float>("_wheel") : 0, brake=Hosting && Control<bool>("_brake")
             });
+            if (Loaded && (phase == "cab2" || phase == "denied2" || phase == "steering"))
+                LoadSample(phase,report.guest);
             yield return Barrier(phase);
         }
 
@@ -393,6 +424,162 @@ namespace ClawCanopy.Prototype
             yield return Sample("walk",false,1);
         }
 
+        // Isolate the lifecycle transition. The server stages pickup, never the claim.
+        private IEnumerator SecureCargo()
+        {
+            report.phase = "cargo setup";
+            winch = truck.GetComponent<PrototypeWinch>();
+            Check(winch && winch.netId == truck.netId && !winch.HasHookTargetId && !winch.Target &&
+                winch.SecuredCount == 0 && winch.CanFit(false) && winch.CanFit(true), "Expected empty truck");
+            int cash = Run.Cash, credit = Run.QuotaCredit;
+            yield return Barrier("empty");
+            if (Hosting)
+            {
+                var prefab = manager.spawnPrefabs.Single(p => p &&
+                    p.TryGetComponent<PrototypeCarcass>(out var body) && body.SpeciesKey == Species);
+                // Lateral orientation keeps the full-length tow on the flat deck.
+                var obj = Instantiate(prefab,new Vector3(0,Deck+.1f,-9),
+                    Large ? Quaternion.Euler(0,90,0) : Quaternion.identity);
+                NetworkServer.Spawn(obj);
+                cargo = obj.GetComponent<PrototypeCarcass>();
+                var target = obj.GetComponent<PrototypeHuntTarget>();
+                var rig = obj.GetComponent<PrototypeCreatureRagdoll>();
+                Physics.SyncTransforms();
+                target.TakeDamage(10000);
+                Check(target.IsDead && rig && rig.IsActive && cargo.IsLarge == Large, "Cargo death handoff");
+                yield return new WaitForSeconds(2);
+                var original = host.transform.position;
+                var pickup = truck.WinchPoint.position + Vector3.back*2.4f;
+                // Preserve the fallen tow's ground height when translating it into cable range.
+                if (Large) pickup.y = cargo.Body.worldCenterOfMass.y;
+                rig.Relocate(cargo.Body.position + (pickup-cargo.Body.worldCenterOfMass),cargo.Body.rotation);
+                host.RescuePlace(pickup + Vector3.back*2);
+                Physics.SyncTransforms();
+                Check(winch.TryAttach(cargo,host.transform) && winch.Target == cargo &&
+                    cargo.IsClaimedBy(winch.netId),"Setup attach " + winch.Status);
+                bool secured = winch.TrySecure();
+                Check(secured, "Setup secure " + winch.Status);
+                host.RescuePlace(original);
+                Physics.SyncTransforms();
+                report.cargoStage = "retention";
+                for (int i=0;i<25;i++) yield return new WaitForFixedUpdate();
+                Mark("loaded");
+            }
+            else
+            {
+                yield return Until("server setup", () => Seen("loaded"));
+                report.cargoStage = "replication";
+                yield return Until("replicated truck claim", () =>
+                {
+                    cargo = NetworkClient.spawned.Values.Select(id => id.GetComponent<PrototypeCarcass>())
+                        .SingleOrDefault(c => c && c.IsClaimedBy(winch.netId) && c.IsSecured);
+                    return cargo && cargo.GetComponent<PrototypeCreatureRagdoll>().IsActive &&
+                        winch.SecuredCount == 1 && !winch.HasHookTargetId;
+                });
+            }
+            Check(Run.Cash == cash && Run.QuotaCredit == credit, "Payment during setup");
+            loadedRevision = winch.OperationRevision;
+            LoadSample("loaded",0);
+            yield return Barrier("loaded");
+            report.cargoStage = "retention";
+        }
+
+        private void LoadSample(string phase, uint driver, bool released = false)
+        {
+            report.phase = phase;
+            Check(cargo && winch && truck && truck.netId == report.truck && winch.netId == report.truck &&
+                cargo.netId != 0 && NetworkClient.spawned.TryGetValue(cargo.netId,out var id) &&
+                id == cargo.netIdentity && cargo.GetComponent<PrototypeHuntTarget>().IsDead &&
+                cargo.isServer == Hosting && !cargo.isOwned && !truck.isOwned &&
+                (Hosting ? NetworkServer.spawned[cargo.netId] == id &&
+                    NetworkServer.spawned[truck.netId] == truck.netIdentity &&
+                    cargo.connectionToClient == null && truck.connectionToClient == null : true),
+                "Missing or client-owned load/truck " + phase);
+            var parts = cargo.GetComponentsInChildren<Rigidbody>();
+            var s = new CargoSample {
+                phase=phase, frame=Time.frameCount, driver=driver, driven=truck.IsDriven,
+                truck=truck.netId, winch=winch.netId, body=cargo.netId, receipt=cargo.CargoId,
+                species=cargo.SpeciesKey, large=cargo.IsLarge, revision=winch.OperationRevision.ToString(),
+                claimed=cargo.IsClaimedBy(winch.netId), attached=cargo.IsAttached, secured=cargo.IsSecured,
+                delivered=cargo.IsDelivered, count=winch.SecuredCount, hook=winch.HasHookTargetId || winch.Target,
+                smallFits=winch.CanFit(false), largeFits=winch.CanFit(true), cash=Run.Cash, credit=Run.QuotaCredit,
+                parts=parts.Length, frozen=cargo.Body.isKinematic, center=cargo.Body.worldCenterOfMass
+            };
+            if (Hosting)
+            {
+                var truckShapes = truck.GetComponentsInChildren<Collider>().Where(c => c.enabled && !c.isTrigger).ToArray();
+                foreach (var a in cargo.GetComponentsInChildren<Collider>().Where(c => c.enabled && !c.isTrigger))
+                    foreach (var b in truckShapes)
+                    {
+                        s.pairs++;
+                        if (Physics.GetIgnoreCollision(a,b)) s.ignored++;
+                    }
+                if (!Large && !released)
+                    s.bedGap = Vector3.Distance(s.center,truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f)));
+            }
+            report.loads.Add(s);
+            var first = report.loads[0];
+            // The report names the player driving. Each player's DriverId names the occupied truck.
+            Check(s.body == first.body && s.receipt == first.receipt && !string.IsNullOrEmpty(s.receipt) &&
+                s.large == Large && s.species == Species && !s.delivered && s.cash == first.cash &&
+                s.credit == first.credit && s.driven == (driver != 0) &&
+                host.DriverId == (driver == report.host ? report.truck : 0u) &&
+                (!guest || guest.DriverId == (driver == report.guest ? report.truck : 0u)), "Load identity or crew changed");
+            Check(loadedRevision > 0 && winch.OperationRevision == loadedRevision + (released ? 1UL : 0UL) &&
+                s.count == (released ? 0 : 1) && !s.hook && s.smallFits == (released || !Large) &&
+                s.largeFits == released && s.claimed == !released && s.attached == !released &&
+                s.secured == !released, "Unexpected cargo operation " + winch.Status);
+            Check(s.parts > 1 && parts.All(b => b.isKinematic == (!Hosting || (!released && !Large))) &&
+                (!Hosting || (s.pairs > 0 && s.ignored == (released ? 0 : s.pairs) && s.bedGap < .01f)),
+                "Rig mode, bed slot or truck ignores changed");
+        }
+
+        private IEnumerator Takeover()
+        {
+            report.cargoStage = "takeover";
+            Check(truck.TryDriverExit(out var point),"Driver side no longer clear");
+            host.RescuePlace(point);
+            yield return new WaitForFixedUpdate();
+            yield return Until("entry cooldown", () => host.DriverActionReady);
+            var aim = Quaternion.LookRotation(truck.transform.position + Vector3.up*.55f - host.ViewPosition).eulerAngles;
+            host.PodInput(Vector2.zero,aim.y,Mathf.DeltaAngle(0,aim.x),false);
+            host.PodAction(0);
+            var controller = host.GetComponent<CharacterController>();
+            yield return Until("host driver", () => truck.IsDriven && host.DriverId == report.truck &&
+                host.DriverHasAuthorityTruck && !controller.enabled &&
+                Vector3.Distance(host.transform.position,truck.Seat.position)<.15f);
+            yield return rendered;
+            View(true);
+            LoadSample("takeover",report.host);
+            yield return Until("exit cooldown", () => host.DriverActionReady);
+            Check(truck.TryDriverExit(out point),"Host exit obstructed");
+            host.PodAction(0);
+            yield return Until("host exit", () => !truck.IsDriven && host.DriverId == 0 &&
+                !host.DriverHasAuthorityTruck && controller.enabled && controller.isGrounded &&
+                Vector3.Distance(host.transform.position,point)<.3f);
+            yield return rendered;
+            View(false);
+            Released();
+            LoadSample("hostFoot",0);
+            yield return Until("release cooldown", () => host.DriverActionReady);
+            Check(Vector3.Distance(host.transform.position,truck.transform.position)<5 &&
+                winch.ObservedIntent(false)==PrototypeWinch.Intent.Unload, "Host cannot request unload");
+            report.cargoStage = "unload";
+            report.releaseRequests++;
+            host.DriverUnload();
+            yield return Until("host unload", () => !cargo.IsSecured && winch.SecuredCount == 0, 3);
+            Check(!host.DriverActionReady, "Unload did not consume action cooldown");
+            LoadSample("released",0,true);
+            for (int i=0;i<10;i++) yield return new WaitForFixedUpdate();
+            yield return rendered;
+            View(false);
+            Released();
+            Check(host.PodRoster.Count == 1 && loop.VerifyEndpoint(true) == report.endpoint &&
+                NetworkServer.connections.Count == 1 && host.DriverId == 0 && controller.isGrounded,
+                "Host changed after release");
+            LoadSample("stable",0,true);
+        }
+
         private IEnumerator Disconnect()
         {
             if (Hosting)
@@ -433,6 +620,7 @@ namespace ClawCanopy.Prototype
                 report.finalThrottle = Control<float>("_throttle");
                 report.finalWheel = Control<float>("_wheel");
                 report.finalBrake = Control<bool>("_brake");
+                if (Loaded) LoadSample("departed",0);
                 Block(false);
             }
             else
@@ -452,6 +640,12 @@ namespace ClawCanopy.Prototype
             report.oldViewGone = !view && !ear;
             report.finalListeners = Listeners();
             report.cleaned = true;
+            if (Loaded)
+            {
+                yield return Barrier("departed");
+                if (Hosting) yield return Takeover();
+                report.cargoStage = Hosting ? "released" : "offline";
+            }
             yield return Barrier("clean");
         }
 
@@ -507,6 +701,7 @@ namespace ClawCanopy.Prototype
             yield return Sample("park",false,0);
             yield return Enter(1);
             yield return Walk();
+            if (Loaded) yield return SecureCargo();
             yield return Enter(2);
             yield return Disconnect();
         }
@@ -521,6 +716,8 @@ namespace ClawCanopy.Prototype
         internal bool DriverHasViewTruck => ViewedTruck != null;
         internal bool DriverHasAuthorityTruck => _truck != null;
         internal int DriverSteps => _steps?.Played ?? -1;
+        internal bool DriverActionReady => Time.time >= _actionTime;
+        internal void DriverUnload() => RequestWinchAction(false);
         internal void DriverSteer(float pitch)
         {
             _sendTimer = .15f;

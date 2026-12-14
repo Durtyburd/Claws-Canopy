@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 import driver_pair as pair
@@ -44,15 +45,123 @@ class DriverEvidence(unittest.TestCase):
                                     neutral=int(host), steering=int(host), denials=0 if host else 2, samples=rows)
         self.seal()
 
-    def seal(self):
+    def seal(self, arm=None):
         for role, peer in self.peers.items():
             (self.root / (role + ".json")).write_text(json.dumps(peer))
         meta = dict(run=self.token, pids=dict(host=10, guest=11), exit=dict(host=0, guest=0),
                     files=pair.hashes(self.root))
+        if arm:
+            meta["arm"] = arm
         (self.root / "report.json").write_text(json.dumps(meta))
 
     def test_ok(self):
         self.assertIn("PASS", pair.verify(self.root))
+        with self.assertRaisesRegex(ValueError, "cargo arm mismatch"):
+            pair.verify(self.root, "small")
+
+    def load(self, arm):
+        (self.root / "loaded").write_text(self.token)
+        large = arm == "large"
+        for role, peer in self.peers.items():
+            host = role == "host"
+            for marker in ("empty", "loaded", "departed"):
+                (self.root / (role + "." + marker)).write_text(self.token)
+            for i, row in enumerate(peer["samples"]):
+                row["frame"] = (i+1)*10
+            peer.update(arm=arm, cargoStage="released" if host else "offline",
+                        releaseRequests=int(host), loads=[])
+            for i, phase in enumerate(pair.LOAD_PHASES + (pair.HOST_PHASES if host else ())):
+                driver = 4 if i in (1,2,3) else 3 if phase == "takeover" else 0
+                released = phase in ("released", "stable")
+                peer["loads"].append(dict(
+                    phase=phase, frame=55 if not i else 50+10*i, truck=5, winch=5, body=61, driver=driver,
+                    receipt="a"*32, species="TRex" if large else "Raptor", large=large,
+                    driven=bool(driver), revision="17" if released else "16", count=int(not released),
+                    claimed=not released, attached=not released, secured=not released, delivered=False,
+                    smallFits=released or not large, largeFits=released, hook=False, cash=100, credit=0,
+                    parts=15, frozen=not host or (not released and not large), bedGap=0,
+                    center=dict(x=0,y=151,z=-2), pairs=90 if host else 0, ignored=90 if host and not released else 0))
+        self.seal(arm)
+
+    def test_both_loads(self):
+        for arm in ("small", "large"):
+            self.load(arm)
+            self.assertIn("one release", pair.verify(self.root, arm))
+            self.assertIn(arm, pair.verify(self.root))
+
+    def test_player_and_vehicle_id_domains(self):
+        # Guard the actual fixture predicate too. Valid JSON alone cannot catch
+        # the fixture rejecting truck 1 when driven by guest 4 or host 3.
+        source = (Path(__file__).resolve().parents[2] /
+                  "Assets/Scripts/Prototype/DriverPairCheck.cs").read_text(encoding="utf-8-sig")
+        block = source.split("private void LoadSample(", 1)[1].split("private IEnumerator Takeover(", 1)[0]
+        for role in pair.ROLES:
+            self.assertIn(f"{role}.DriverId == (driver == report.{role} ? report.truck : 0u)",
+                          " ".join(block.split()))
+        self.load("small")
+        for peer in self.peers.values():
+            peer["truck"] = 1
+            for row in peer["samples"]:
+                row["vehicle"] = 1 if row["driven"] else 0
+            for row in peer["loads"]:
+                row.update(truck=1, winch=1, body=20)
+        self.seal("small")
+        self.assertIn("(3, 4, 1)", pair.verify(self.root, "small"))
+        for role, table, phase, field, bad in [
+            ("guest", "samples", "cab2", "vehicle", 4),
+            ("host", "loads", "cab2", "driver", 1),
+            ("guest", "loads", "denied2", "winch", 4),
+            ("host", "loads", "takeover", "driver", 1),
+            ("host", "loads", "takeover", "truck", 3),
+        ]:
+            with self.subTest(role=role, phase=phase, field=field):
+                row = next(r for r in self.peers[role][table] if r["phase"] == phase)
+                original = row[field]
+                row[field] = bad
+                self.seal("small")
+                with self.assertRaisesRegex(ValueError, "seat|takeover"):
+                    pair.verify(self.root, "small")
+                row[field] = original
+
+    def test_loaded_negatives(self):
+        self.load("small")
+        for role, phase, bad in [
+            ("host", None, dict(releaseRequests=2)), ("host", None, dict(cargoStage="setup")),
+            ("guest", None, dict(arm="large")), ("guest", "loaded", dict(winch=9)),
+            ("guest", "cab2", dict(secured=False)), ("guest", "steering", dict(revision="18")),
+            ("host", "departed", dict(claimed=False)), ("host", "departed", dict(body=62)),
+            ("host", "takeover", dict(driver=4)), ("host", "hostFoot", dict(driven=True)),
+            ("host", "released", dict(secured=True)), ("host", "released", dict(largeFits=False)),
+            ("host", "stable", dict(delivered=True)), ("host", "stable", dict(cash=180)),
+            ("host", "stable", dict(credit=80)), ("host", "stable", dict(ignored=2)),
+            ("host", "stable", dict(frozen=True)), ("host", "stable", dict(revision="18")),
+        ]:
+            with self.subTest(role=role, phase=phase, bad=bad):
+                saved = copy.deepcopy(self.peers[role])
+                p = self.peers[role]
+                target = next(r for r in p["loads"] if r["phase"] == phase) if phase else p
+                target.update(bad)
+                self.seal("small")
+                with self.assertRaises(ValueError):
+                    pair.verify(self.root)
+                self.peers[role] = saved
+        self.load("large")
+        for row in self.peers["guest"]["loads"]:
+            row["receipt"] = "b"*32
+        self.seal("large")
+        with self.assertRaisesRegex(ValueError, "peer mismatch"):
+            pair.verify(self.root)
+
+    def test_old_build_rejected_before_start(self):
+        build = self.root
+        (build / "ClawCanopyPrototype.exe").touch()
+        managed = build / "ClawCanopyPrototype_Data" / "Managed"
+        managed.mkdir(parents=True)
+        (managed / "Assembly-CSharp.dll").write_bytes("-cs-driver-pair".encode("utf-16le"))
+        with patch.object(pair.sys, "platform", "win32"), patch.object(pair.subprocess, "Popen") as popen:
+            with self.assertRaisesRegex(ValueError, "missing driver cargo fixture"):
+                pair.launch(build, "large")
+            popen.assert_not_called()
 
     def test_false_success(self):
         for role, phase, changes in [

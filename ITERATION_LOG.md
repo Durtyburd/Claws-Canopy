@@ -160,3 +160,5 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 2026-12-14 UTC | Flat ground can still return steep hits. InspectWildlifeGround.json found 360/360 high-origin rays hitting the gate rock at 26 and pocket log at 27 before the terrain in seed -1539486963. Recheck body clearance independently.
 
 2026-12-14 UTC | A complete replay reached walkable ground after 0.700 and 0.150 m. Check actual displacement since a valid steering ray alone did not guarantee escape.
+
+2026-12-14 UTC | A 360-bearing probe found rock exits that nine steering directions missed. Replay actual starts, goal changes and both avoidance preferences before accepting geometry.

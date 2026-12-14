@@ -585,6 +585,98 @@ namespace ClawCanopy.Prototype
             }
         }
 
+        static void FailedMeals()
+        {
+            var shore=new Vector3(-59.613f,-.528f,65.008f);
+            var remains=new Vector3(-59.352f,-2.291f,68.958f);
+            PrototypeHuntTarget Raptor(uint id=19)
+            {
+                var animal=new PrototypeHuntTarget(false,shore.x,.95f,"Raptor",id,3,.42f);
+                animal.transform.position=shore;
+                animal.transform.rotation=Quaternion.LookRotation(Vector3.forward);
+                return animal;
+            }
+            PrototypeHuntTarget Body(uint id,Vector3 position)
+            {
+                var food=new PrototypeHuntTarget(false,position.x,.1f,"Compsognathus",id);
+                food.transform.position=position;
+                food.WildBite(60);
+                return food;
+            }
+            Reset();
+            var actor=Raptor();
+            var meat=Body(23,remains);
+            Advance(actor,4.8f);
+            Expect(actor.animal.SampleTargetId==23,"early failed meal");
+            Advance(actor,.5f);
+            Expect(actor.animal.SampleTargetId!=23 && meat.cargo.meals==0,"#19 never deferred #23");
+            var other=Raptor(17);
+            Advance(other,.3f);
+            Expect(other.animal.SampleTargetId==23,"shared meal cooldown");
+            var alternative=Body(24,remains);
+            Advance(actor,1);
+            Expect(actor.animal.SampleTargetId==24,"adjacent alternative excluded");
+            Advance(actor,5.5f);
+            Expect(actor.animal.SampleTargetId==null,"second failure forgot first");
+            Advance(actor,6.5f);
+            Expect(actor.animal.SampleTargetId==23 && alternative.cargo.meals==0,"first retry did not expire");
+
+            // Same XZ but out of reach vertically. Each retry used to discard effort.
+            Reset();
+            actor=Raptor();
+            meat=Body(23,shore+Vector3.down*3);
+            Advance(actor,5.3f);
+            alternative=Body(24,shore+Vector3.forward*4);
+            Advance(actor,1);
+            Expect(actor.animal.SampleTargetId==24 && meat.cargo.meals==0,"3D retry kept winning");
+            meat.transform.position=shore+Vector3.forward*.5f;
+            Advance(actor,1);
+            Expect(actor.animal.Meal==Feed,"moved meal still deferred");
+            Advance(actor,2.5f);
+            Expect(meat.cargo.meals==1 && actor.animal.Hunger<.2f,"nearshore meal failed");
+
+            // A blocked steering probe retries every 1.2 seconds.
+            Reset();
+            actor=Raptor();
+            meat=Body(23,remains);
+            Physics.noGround=true;
+            Advance(actor,5.4f);
+            Expect(actor.animal.SampleTargetId!=23,"steering resets lost effort");
+            Physics.noGround=false;
+
+            Reset();
+            actor=Raptor();
+            meat=Body(23,remains);
+            Advance(actor,4);
+            meat.cargo.Edible=false;
+            Advance(actor,.2f);
+            Expect(actor.animal.SampleTargetId==null,"carried remains selected");
+            meat.cargo.Edible=true;
+            Advance(actor,3);
+            Expect(actor.animal.SampleTargetId==23,"carry retained stale effort");
+            actor.animal.Interrupt();
+            Advance(actor,3);
+            Expect(actor.animal.SampleTargetId==23,"external interruption retained effort");
+            meat.transform.position=shore+Vector3.forward*.5f;
+            Advance(actor,1.2f);
+            Expect(actor.animal.Meal==Feed && meat.cargo.meals==0,"meal timing changed");
+            actor.animal.Interrupt();
+            Advance(actor,2);
+            Expect(meat.cargo.meals==0,"interrupted meal time carried over");
+            Advance(actor,.6f);
+            Expect(meat.cargo.meals==1,"fresh uninterrupted feed failed");
+
+            Reset();
+            actor=Raptor();
+            actor.transform.position=new Vector3(0,0,30);
+            meat=Body(23,actor.transform.position+Vector3.forward*14);
+            CharacterController.pinned=false;
+            Advance(actor,7);
+            Expect(actor.animal.SampleTargetId==23,"normal travel deferred");
+            Advance(actor,8);
+            Expect(meat.cargo.meals==1,"long approach never fed");
+        }
+
         static void RunAll()
         {
             foreach (int fps in new[]
@@ -607,6 +699,7 @@ namespace ClawCanopy.Prototype
                 Descent();
                 Overhang(true);
                 Overhang(false);
+                FailedMeals();
                 Hunt(false);
                 Hunt(true);
             }

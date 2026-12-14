@@ -89,11 +89,25 @@ namespace ClawCanopy.Prototype
 
         private float _lightHintUntil;
 
+        // Mirror PrototypeDeliveryBay.OnPad for the local root only. The server
+        // determines casualties at activation, including anyone who presses the switch.
+        private bool OnCargoPad()
+        {
+            var bay=PrototypeDeliveryBay.Current;
+            if (!bay) return false;
+            var center=bay.transform.position;
+            center.y=.16f;
+            var delta=transform.position-center;
+            return Mathf.Abs(delta.x)<=5 && Mathf.Abs(delta.z)<=5 && delta.y>=-.5f && delta.y<5;
+        }
+
         private void DrawFieldPrompts(PrototypeRun run)
         {
+            bool inField=run && run.IsNightActive && !InShip;
             if (Seated)
             {
                 bool leaving=run && run.DepartureTime>0;
+                if (inField) Prompt(585,"Pod departure forfeits all unpaid cargo",true);
                 Prompt(624,leaving ? "Departure pending   /   Stay seated" : $"Look up + hold {KeyName(FieldAction.Use)} to launch  /  {KeyName(FieldAction.Brake)} to stand");
                 if (!leaving)
                 {
@@ -102,6 +116,17 @@ namespace ClawCanopy.Prototype
                     Block(new Rect(338,657,604*Mathf.Clamp01(_boarding),6),Amber);
                 }
                 return;
+            }
+            // Check aim even when a drag or flight hint takes priority over the Use hint.
+            Collider aimed=null;
+            if (truckId==0 && !InShip && _camera && Physics.Raycast(_camera.transform.position,
+                _camera.transform.forward,out var hit,4,~0,QueryTriggerInteraction.Ignore))
+                aimed=hit.collider;
+            if (inField)
+            {
+                if (OnCargoPad()) Prompt(503,"Leave the cargo pad now. Launch kills everyone on it.",true);
+                else if (aimed && aimed.name=="OrbitalButton" && aimed.GetComponentInParent<PrototypeDeliveryBay>())
+                    Prompt(503,"Cargo launch kills everyone on the pad. Check it first.",true);
             }
             // The shared delivery notice originates on the host. Show the local release key.
             if (!string.IsNullOrEmpty(_launchNotice))
@@ -123,7 +148,7 @@ namespace ClawCanopy.Prototype
             else if (debugFlight) Prompt(620,$"Space  Rise    Left Ctrl  Descend    {KeyName(FieldAction.Sprint)}  Fast");
             else
             {
-                string hint=AimedPrompt();
+                string hint=AimedPrompt(aimed);
                 if (hint!=null) Prompt(620,hint);
                 else if (Mathf.Abs(transform.position.x-PrototypeDeliveryBay.Pod.x)<3.3f &&
                     Mathf.Abs(transform.position.z-PrototypeDeliveryBay.Pod.z)<3.1f)
@@ -142,11 +167,9 @@ namespace ClawCanopy.Prototype
         }
 
         // Reflect the server interaction ray. The server still resolves range and ownership.
-        private string AimedPrompt()
+        private string AimedPrompt(Collider part)
         {
-            if (!_camera || !Physics.Raycast(_camera.transform.position,_camera.transform.forward,
-                out var hit,4,~0,QueryTriggerInteraction.Ignore)) return null;
-            var part=hit.collider;
+            if (!part) return null;
             if (part.name.StartsWith("OrbitalSeat",System.StringComparison.Ordinal)) return $"{KeyName(FieldAction.Use)}  Sit in pod";
             if (part.name=="OrbitalButton") return $"{KeyName(FieldAction.Use)}  Launch cargo";
             var vehicle=part.GetComponentInParent<PrototypeTruck>();

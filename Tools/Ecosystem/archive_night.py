@@ -10,7 +10,7 @@ from analyze_night import analyze
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def archive(build, seed, contacts=False):
+def archive(build, seed, contacts=False, moves=False):
     source = build / "WildlifeChecks"
     result = source / "result.txt"
     if not result.read_text(encoding="utf-8-sig").startswith("PASS "):
@@ -20,8 +20,11 @@ def archive(build, seed, contacts=False):
         report = analyze(stream, 1200)
     if report["issues"] or str(report["seed"]) != str(seed):
         raise ValueError("Incomplete night or unexpected seed")
-    if contacts:
-        for name in ("night-contacts.csv", "night-contacts-summary.csv"):
+    if contacts or moves:
+        names = ["night-contacts.csv", "night-contacts-summary.csv"]
+        if moves:
+            names.append("night-moves.csv")
+        for name in names:
             path = source / name
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 if {row["seed"] for row in csv.DictReader(stream)} != {str(seed)}:
@@ -41,5 +44,6 @@ if __name__ == "__main__":
     parser.add_argument("build", choices=["WildlifePreview", "CrewPreview"])
     parser.add_argument("seed", type=int)
     parser.add_argument("--contacts", action="store_true")
+    parser.add_argument("--moves", action="store_true", help="Require both contact and movement traces")
     args = parser.parse_args()
-    print(archive(ROOT / "Builds" / args.build, args.seed, args.contacts))
+    print(archive(ROOT / "Builds" / args.build, args.seed, args.contacts, args.moves))

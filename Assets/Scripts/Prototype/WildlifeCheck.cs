@@ -226,6 +226,206 @@ namespace ClawCanopy.Prototype
             throw new InvalidOperationException($"Overhang #{id} stalled at {actor.transform.position:F4} heading={actor.Animal.SampleHeading:F3}");
         }
 
+        // Repeated north-bank stall. Test the live shaped bank and outcrops,
+        // which are not all present in the editor's serialized scene.
+        private static void InspectOutcrop(PrototypeHuntTarget actor,Vector3 feet)
+        {
+            var motor=actor.GetComponent<CharacterController>();
+            int clear=0;
+            var counts=new Dictionary<string,int>();
+            for(int angle=0;angle<360;angle++)
+            {
+                var dir=Quaternion.Euler(0,angle,0)*Vector3.forward;
+                if(ForestHabitat.CanStep(feet,feet+dir*.82f,motor)) clear++;
+                string reason="clear";
+                float y=feet.y;
+                for(int step=1;step<=2;step++)
+                {
+                    var p=feet+dir*(.41f*step);
+                    p.y=y+1.5f;
+                    if(!Physics.Raycast(p,Vector3.down,out var hit,3,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                    { reason="no support"; break; }
+                    if(hit.normal.y<.788f) { reason="steep "+hit.collider.name; break; }
+                    if(hit.point.y<-.92f || Mathf.Abs(hit.point.y-y)>.35f+.79f*.41f)
+                    { reason="height "+hit.collider.name; break; }
+                    y=hit.point.y;
+                    var low=hit.point+Vector3.up*(motor.radius*1.28f+motor.skinWidth);
+                    var high=hit.point+Vector3.up*(motor.height-motor.radius+motor.skinWidth);
+                    var overlaps=Physics.OverlapCapsule(low,high,motor.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                    if(overlaps.Length>0) { reason="overlap "+overlaps[0].name; break; }
+                }
+                counts.TryGetValue(reason,out var n);
+                counts[reason]=n+1;
+            }
+            Debug.Log($"North outcrop {actor.name} at {feet:F3} accepted={clear}/360 probes={string.Join(", ",counts)}");
+        }
+
+        // Replay the recorded approach and subsequent sampled goal changes.
+        // Heading at entry is estimated from consecutive positions. Exercise
+        // both avoidance preferences because the old recording lacked that bit.
+        private static void ReplayOutcrop(PrototypeHuntTarget actor,bool large,Vector3 shift,bool verify=false)
+        {
+            var motor=actor.GetComponent<CharacterController>();
+            var root=actor.transform;
+            var previous=root.position;
+            var facing=root.rotation;
+            var a=large ? new Vector3(12.480f,.573f,77.922f) : new Vector3(12.489f,.574f,77.249f);
+            var b=large ? new Vector3(12.544f,.544f,76.772f) : new Vector3(12.561f,.309f,76.157f);
+            var trapped=large ? new Vector3(12.316f,.121f,75.665f) : new Vector3(12.314f,.121f,75.693f);
+            var goals=large ? new[]{new Vector2(13.187f,73.736f),new Vector2(13.615f,63.147f),
+                new Vector2(11.940f,60.514f),new Vector2(11.529f,62.858f),new Vector2(24.026f,62.524f),
+                new Vector2(23.863f,63.646f),new Vector2(17.344f,61.459f),new Vector2(10.904f,68.544f),
+                new Vector2(-3.253f,77.360f)} :
+                new[]{new Vector2(21.289f,63.130f),new Vector2(-4.759f,72.638f),new Vector2(-2.327f,89.999f),
+                new Vector2(1.141f,72.614f),new Vector2(15.218f,60.831f),new Vector2(19.428f,61.690f),
+                new Vector2(-.051f,62.052f),new Vector2(11.862f,81.916f)};
+            int[] seconds=large ? new[]{0,4,5,6,7,8,10,11,12} : new[]{0,3,5,6,7,8,9,11};
+            try
+            {
+                foreach(int side in new[]{-1,1})
+                for(int entry=0;entry<3;entry++)
+                {
+                    Vector3 start=entry==0 ? a : entry==1 ? b : trapped;
+                    var direction=entry==0 ? b-a : trapped-b;
+                    direction.y=0;
+                    if(shift!=Vector3.zero)
+                    {
+                        Check(Physics.Raycast(start+Vector3.up*1.5f,Vector3.down,out var floor,3,
+                            Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),"Missing replay support");
+                        start.y=floor.point.y+motor.skinWidth;
+                    }
+                    root.SetPositionAndRotation(start,Quaternion.LookRotation(direction));
+                    motor.enabled=true;
+                    Physics.SyncTransforms();
+                    int goal=0;
+                    float nearest=float.PositiveInfinity,exit=0;
+                    for(int frame=entry*50;frame<15*50;frame++)
+                    {
+                        if(goal<goals.Length && (goal==0 || frame==seconds[goal]*50))
+                        {
+                            var g=goals[goal];
+                            actor.Animal.StageRoam(new Vector3(g.x,0,g.y),side,goal==0);
+                            goal++;
+                        }
+                        if(actor.Animal.State==Wildlife.Activity.Roam) actor.Animal.Move(.02f);
+                        var delta=root.position-trapped;
+                        delta.y=0;
+                        nearest=Mathf.Min(nearest,delta.magnitude);
+                        if(frame>=150) exit=Mathf.Max(exit,delta.magnitude);
+                    }
+                    if(verify)
+                    {
+                        var final=root.position-trapped;
+                        final.y=0;
+                        Check(final.magnitude>1f,$"Outcrop regression {actor.name} entry={entry} side={side} final={root.position:F3}");
+                    }
+                    Debug.Log($"Rock steering {actor.name} shift={shift:F3} entry={entry} side={side} nearest={nearest:F3} maxAfter3s={exit:F3} final={root.position:F3}");
+                    motor.enabled=false;
+                }
+            }
+            finally
+            {
+                motor.enabled=false;
+                root.SetPositionAndRotation(previous,facing);
+                Physics.SyncTransforms();
+            }
+        }
+
+        // Compare local rock offsets only in the disposable host. Re-sample
+        // support under each shifted pose and restore the original transform.
+        private static void CompareOutcrop(PrototypeHuntTarget para,PrototypeHuntTarget raptor)
+        {
+            var center=new Vector3(12.187619f,-.45485753f,75.49556f);
+            var rocks=Physics.OverlapSphere(center,1f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            var rock=Array.Find(rocks,c=>c.name=="River outcrop" && (c.transform.position-center).sqrMagnitude<.03f);
+            Check(rock,"Missing original north outcrop");
+            var initial=rock.transform.position;
+            // Exercise the real motor along the accepted stride nearest north.
+            // This measures physical clearance only, not an AI decision.
+            void WalkOut(PrototypeHuntTarget actor,float x,float z)
+            {
+                var motor=actor.GetComponent<CharacterController>();
+                var previous=actor.transform.position;
+                Check(!motor.enabled,"Expected isolated outcrop controller");
+                Check(Physics.Raycast(new Vector3(x,2,z),Vector3.down,out var support,5,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),"Missing north support");
+                var feet=support.point+Vector3.up*motor.skinWidth;
+                Vector3 direction=Vector3.zero;
+                int open=0;
+                for(int a=0;a<360;a++)
+                {
+                    var trial=Quaternion.Euler(0,a,0)*Vector3.forward;
+                    if(!ForestHabitat.CanStep(feet,feet+trial*.82f,motor)) continue;
+                    if(open++==0 || trial.z>direction.z) direction=trial;
+                }
+                try
+                {
+                    actor.transform.position=feet;
+                    motor.enabled=true;
+                    Physics.SyncTransforms();
+                    if(open>0)
+                        for(int n=0;n<34;n++) motor.Move((direction*1.2f+Vector3.down*7)*.02f);
+                    var travel=actor.transform.position-feet;
+                    Debug.Log($"Rock motor {actor.name} start={feet:F3} open={open} direction={direction:F3} travel={travel:F3} progress={Vector3.Dot(travel,direction):F3}");
+                }
+                finally
+                {
+                    motor.enabled=false;
+                    actor.transform.position=previous;
+                    Physics.SyncTransforms();
+                }
+            }
+            void Measure(PrototypeHuntTarget actor,Vector3 pose,Vector3 offset)
+            {
+                var motor=actor.GetComponent<CharacterController>();
+                var feet=pose+offset;
+                Check(Physics.Raycast(feet+Vector3.up*1.5f,Vector3.down,out var hit,3,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),"Missing candidate support");
+                feet.y=hit.point.y+motor.skinWidth;
+                var low=feet+Vector3.up*motor.radius;
+                var high=feet+Vector3.up*(motor.height-motor.radius);
+                var overlaps=Physics.OverlapCapsule(low,high,motor.radius,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+                int accepted=0;
+                for(int a=0;a<360;a++)
+                {
+                    var dir=Quaternion.Euler(0,a,0)*Vector3.forward;
+                    if(ForestHabitat.CanStep(feet,feet+dir*.82f,motor)) accepted++;
+                }
+                Debug.Log($"Rock trial {actor.name} offset={offset:F3} feet={feet:F3} sameSupport={hit.collider==rock} overlap={overlaps.Length} open={accepted}");
+            }
+            try
+            {
+                var offsets=new List<Vector3>{Vector3.zero};
+                for(int x=-4;x<=4;x++)
+                    foreach(float z in new[]{.14f,.15f,.155f,.16f})
+                        offsets.Add(new Vector3(x*.01f,0,z));
+                foreach(var offset in offsets)
+                {
+                    rock.transform.position=center+offset;
+                    Physics.SyncTransforms();
+                    Measure(para,new Vector3(12.316f,.121f,75.665f),offset);
+                    Measure(raptor,new Vector3(12.314f,.121f,75.693f),offset);
+                    if(offset==Vector3.zero || (offset.z>=.12f && offset.z<=.22f))
+                    {
+                        ReplayOutcrop(para,true,offset);
+                        ReplayOutcrop(raptor,false,offset);
+                    }
+                    if(offset.z>=.12f && offset.z<=.22f)
+                    {
+                        WalkOut(para,12.316f,75.665f);
+                        WalkOut(para,12.316f+offset.x,75.665f+offset.z);
+                        WalkOut(raptor,12.314f,75.693f);
+                        WalkOut(raptor,12.314f+offset.x,75.693f+offset.z);
+                    }
+                }
+            }
+            finally
+            {
+                rock.transform.position=initial;
+                Physics.SyncTransforms();
+            }
+        }
+
         internal static IEnumerator Run(string folder)
         {
             var launchArgs=Environment.GetCommandLineArgs();
@@ -313,6 +513,19 @@ namespace ClawCanopy.Prototype
                     if (other==strideActor) continue;
                     other.Animal.Remove();
                     other.GetComponent<CharacterController>().enabled=false;
+                }
+                if(Array.IndexOf(launchArgs,"-cs-outcrop-check")>=0)
+                {
+                    InspectOutcrop(roster["Parasaurolophus"],new Vector3(12.316f,.121f,75.665f));
+                    InspectOutcrop(roster["Raptor"],new Vector3(12.314f,.121f,75.693f));
+                    if(Array.IndexOf(launchArgs,"-cs-rock-verify")>=0)
+                    {
+                        var correction=new Vector3(.04f,0,.14f);
+                        ReplayOutcrop(roster["Parasaurolophus"],true,correction,true);
+                        ReplayOutcrop(roster["Raptor"],false,correction,true);
+                    }
+                    if(Array.IndexOf(launchArgs,"-cs-rock-trials")>=0)
+                        CompareOutcrop(roster["Parasaurolophus"],roster["Raptor"]);
                 }
                 var bankCheck=CheckAiEscape(strideActor,23,new Vector3(-16.436f,-.956f,65.193f),true);
                 while(bankCheck.MoveNext()) yield return bankCheck.Current;
@@ -569,7 +782,8 @@ namespace ClawCanopy.Prototype
             if (observeNight)
             {
                 // Forward each wait so the outer packaged check catches exceptions.
-                var observation=ObserveNight(manager,viewer,folder,captureContacts);
+                bool captureMoves=captureContacts && Array.IndexOf(launchArgs,"-cs-wildlife-moves")>=0;
+                var observation=ObserveNight(manager,viewer,folder,captureContacts,captureMoves);
                 while (observation.MoveNext()) yield return observation.Current;
             }
         }
@@ -589,7 +803,7 @@ namespace ClawCanopy.Prototype
 
         // Run only after the normal development host fixtures. Start a fresh night
         // so no staged needs, disabled brains, walls or test kills enter the sample.
-        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder,bool captureContacts)
+        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder,bool captureContacts,bool captureMoves)
         {
             Check(NetworkServer.active && Debug.isDebugBuild && PrototypePlayer.DevelopmentCheatsEnabled,"Host probe only");
             manager.BeginOrEndNight(viewer);
@@ -605,7 +819,7 @@ namespace ClawCanopy.Prototype
             var keys=new string[animals.Length];
             var survivors=new Dictionary<string,int>();
             float start=Time.time;
-            using var contacts=captureContacts ? WildlifeContactRecorder.Attach(animals,folder,start) : null;
+            using var contacts=captureContacts ? WildlifeContactRecorder.Attach(animals,folder,start,traceMoves:captureMoves) : null;
             for(int i=0;i<animals.Length;i++)
             {
                 keys[i]=animals[i].GetComponent<PrototypeCarcass>().SpeciesKey;

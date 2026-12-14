@@ -35,8 +35,12 @@ namespace UnityEngine
         public Vector2 ReadValue() => this;
         public static Vector2 operator *(Vector2 v, float f) => new(v.x*f, v.y*f);
     }
-    static class Time { public const float deltaTime = .06f, unscaledTime = 1; }
-    static class Mathf
+    static class Time
+    {
+        public static float deltaTime = .06f, unscaledTime = 1;
+        public static float time => unscaledTime;
+    }
+    static partial class Mathf
     {
         public static float Min(float a,float b) => Math.Min(a,b);
         public static float Max(float a,float b) => Math.Max(a,b);
@@ -122,14 +126,19 @@ namespace ClawCanopy.Prototype
         void SetFieldCursor() => _cursorLocked = !_menu.Open;
 
         readonly List<string> events = new();
-        void CmdAction(int n) => events.Add("action" + n);
-        void CmdLamp(bool lens) => events.Add("lamp");
+        void CmdAction(int n)
+        {
+            events.Add("action" + n);
+            recovery?.Deliver(n);
+        }
+        void CmdLamp(bool lens) { events.Add("lamp"); lamp.Toggle(lens); }
         void CmdDebugLift(float lift) => events.Add(lift == 0 ? "zero-lift" : "lift");
-        void RequestFocus(float amount) => events.Add("focus");
+        void CmdFocus(byte setting) { events.Add("focus"); lamp.Focus(setting); }
         void CycleCrew(int step) => events.Add("cycle" + step);
         void CmdInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
                       bool reel, bool drag, bool brake, bool interact)
         {
+            recovery?.Receive(reel,drag);
             if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
                 events.Add("neutral");
             else events.Add(move.y > 0 ? "forward" : "input");
@@ -183,6 +192,21 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("recovery/"))
+            {
+                CheckRecovery(test.Substring(9));
+                return;
+            }
+            if (test.StartsWith("light/"))
+            {
+                CheckLight(test.Substring(6));
+                return;
+            }
+            if (test.StartsWith("seat/"))
+            {
+                CheckRapidStand(test.Substring(5));
+                return;
+            }
             var click = new Button(Key.None,true,true);
             var busy = new Mouse { leftButton=click, middleButton=click,
                                    delta=new(3,4), scroll=new(0,120) };

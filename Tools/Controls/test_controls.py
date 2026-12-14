@@ -50,6 +50,61 @@ def label_code():
             "\n".join(calls) + "\n}\n" + block(art, "private void RefreshLabel()") + "\n}")
 
 
+def seat_gates(development):
+    """Keep the real early returns. Simulate a valid chair and a clear flight path."""
+    action = block(read("PrototypePlayer.cs"), "private void CmdAction(")
+    flight = block(development, "public bool ApplyDevelopmentAction(")
+    return ("\npartial class SeatServer {\n" +
+            action[:action.index("if (action == 4)")] +
+            'if (action == 0) Seated = true;\n}\n' +
+            flight[:flight.index("if (debugFlight)")] +
+            'return true; } throw new System.Exception("Unexpected development action"); }\n}')
+
+
+def recovery_code(player):
+    """Exercise routing and cargo order. Leave rigidbodies and eligibility to Unity."""
+    drag = read("PrototypePlayer.Drag.cs")
+    winch = read("../Recovery/PrototypeWinch.cs")
+    action = block(player, "private void CmdAction(")
+    movement = block(player, "private void ReceiveMovement(")
+    fixed = block(player, "private void FixedUpdate()")
+    release = block(winch, "public void Release()")
+    secure = block(winch, "public bool TrySecure()")
+    timeout, = re.findall(r"else if \((_reeling && Time\.time [^)]+)\)", winch)
+    clear, = re.findall(r"private void ClearTarget\(\) [^\n]+", winch)
+    return ("\npartial class RecoveryHost {\n" +
+            action[:action.index("if (action == 4)")] +
+            action[action.index("if (action == 1 || action == 2)"):action.index("Vector3 origin")] +
+            "}\n" + block(drag, "private void ReceiveDragInput(") +
+            "\n" + block(drag, "private void CancelDragging(") +
+            "\npublic void Receive(bool reel, bool drag) {\n" +
+            movement[movement.index("ReceiveDragInput(drag)"):movement.index("_sprint = sprint")] +
+            "_reel = reel;\n}\npublic void Tick(bool fresh) {\n" +
+            fixed[fixed.index("if (_winch != null && fresh"):fixed.index("if (transform.position.y < -15)")] +
+            "}\n}\npartial class TestWinch {\n" + block(winch, "public void Reel(") +
+            "\npublic bool Requested => " + timeout + ";\n" + clear + "\n" +
+            secure[:secure.index("if (_truck.Body")] +
+            secure[secure.index("PrototypeCarcass body"):secure.index("// Large cargo")] +
+            secure[secure.index("_cargo.Add(body)"):secure.index("_cargoRotations[")] +
+            "ClearTarget(); return true;\n}\n" +
+            release[:release.index("_cargoRotations.Remove")] +
+            release[release.index("body.SetSecured(false)"):release.index("body.Body.isKinematic")] +
+            "}\n}\n")
+
+
+def light_code(player):
+    """Use the actual focus request, smoothing call, beam math and command bodies."""
+    late = block(player, "private void LateUpdate()")
+    smoothing = late[late.index("float target = isLocalPlayer"):late.index("if (_remoteLight != null)")]
+    return ("\npartial class PrototypePlayer {\n" +
+            block(player, "private void RequestFocus(") +
+            "\nvoid SampleFocus() {\n" + smoothing + "\n}\n}\n" +
+            "partial class LightHost {\n" +
+            block(player, "private void CmdLamp(") + "\n" +
+            block(player, "private void CmdFocus(") + "\n" +
+            block(player, "private void ApplyBeam(") + "\n}")
+
+
 def production():
     development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
@@ -66,7 +121,8 @@ def production():
             block(development, "private bool UpdateDevelopmentControls()") + "\n" +
             block(development, "private void SetDebugMenu(") + "\n" +
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
-            "\n}" + label_code() + "\n}")
+            "\n}" + label_code() + seat_gates(development) +
+            light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) + "\n}")
 
 
 class ControlsTests(unittest.TestCase):
@@ -87,12 +143,13 @@ class ControlsTests(unittest.TestCase):
                 "System.Linq", "System.Collections", "System.IO.FileSystem", "netstandard")
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
-                        "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs"],
+                        "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
+                        HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
-        directory = self.cwd / self._testMethodName
-        directory.mkdir(exist_ok=True)
+        # Only steps in the same run_case share fake preferences. Subtests are isolated.
+        directory = Path(tempfile.mkdtemp(dir=self.cwd, prefix=self._testMethodName))
         for step in steps:
             subprocess.run([self.dotnet, self.cwd / "Controls.dll", step],
                            cwd=directory, check=True)
@@ -124,8 +181,25 @@ class ControlsTests(unittest.TestCase):
     def test_world_hud_and_commands(self):
         self.run_case("labels")
 
+    def test_rapid_stand(self):
+        for case in ("held", "tap", "remap", "remap-held", "ack-first", "retry", "F5", "Escape",
+                     "dev-double", "dev-ack-between", "normal-double"):
+            with self.subTest(case=case):
+                self.run_case("seat/" + case)
+
     def test_long_names_and_reset(self):
         self.run_case("long-labels")
+
+    def test_light_controls(self):
+        for case in ("foot", "driver", "seat", "spectator", "field-menu", "debug-menu", "focus"):
+            with self.subTest(case=case):
+                self.run_case("light/" + case)
+
+    def test_recovery_routing(self):
+        for case in ("remap", "hook", "unload", "no-winch", "secure-release",
+                     "drag-reel", "field-menu", "debug-menu", "driver", "release-edge"):
+            with self.subTest(case=case):
+                self.run_case("recovery/" + case)
 
 
 if __name__ == "__main__":

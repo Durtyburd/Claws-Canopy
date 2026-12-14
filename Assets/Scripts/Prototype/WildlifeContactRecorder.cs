@@ -47,6 +47,94 @@ namespace ClawCanopy.Prototype
             public readonly Sample[] groups = new Sample[MaxGroups];
             public int used, bytes;
             public long observed, written, groupDrops, byteDrops;
+            public MoveTrace moves;
+        }
+
+        private static int tracingActors;
+        private struct Motion
+        {
+            public Vector3? heading;
+            public Vector3 request, before, after, normal;
+            public float seconds, horizontal, dot;
+            public int frame, collider, hits;
+            public uint other;
+            public CollisionFlags flags;
+            public bool lateral;
+        }
+
+        // One representative complete call per actor per Drain, including multiple
+        // descent steps in one frame. A nested call gets its own callback scope.
+        private sealed class MoveTrace
+        {
+            public CharacterController motor;
+            public Motion current, best;
+            public int rows;
+            public long calls, horizontal, hits, lateralCalls, opposingCalls, errors;
+            public float since;
+
+            public void Hit(ControllerColliderHit hit)
+            {
+                if (motor == null || hit.controller != motor) return;
+                current.hits++;
+                var n = hit.normal;
+                float length = Mathf.Sqrt(n.x*n.x + n.z*n.z);
+                if (current.horizontal <= 0 || n.y >= .7f || length <= .01f) return;
+                var r = current.request;
+                float dot = (r.x*n.x + r.z*n.z) / (current.horizontal * length);
+                if (current.lateral && dot >= current.dot) return;
+                current.lateral = true;
+                current.dot = dot;
+                current.normal = n;
+                current.collider = hit.collider.GetInstanceID();
+                var other = hit.collider.GetComponentInParent<PrototypeHuntTarget>();
+                current.other = other ? other.netId : 0;
+            }
+
+            public void Complete()
+            {
+                calls++;
+                hits += current.hits;
+                if (current.horizontal > 0) horizontal++;
+                if (current.lateral)
+                {
+                    lateralCalls++;
+                    if (current.dot < -.5f) opposingCalls++;
+                }
+                // Lowest normalized XZ dot wins. Without a lateral hit use the
+                // largest requested XZ distance. Equal scores keep the first.
+                if (calls == 1 || (current.lateral
+                    ? !best.lateral || current.dot < best.dot
+                    : !best.lateral && current.horizontal > best.horizontal))
+                    best = current;
+            }
+        }
+
+        internal static CollisionFlags Move(CharacterController motor, Vector3 requested, Vector3? heading)
+        {
+            if (tracingActors == 0) return motor.Move(requested);
+            var probe = motor.GetComponent<WildlifeContactRecorder>();
+            var a = probe ? probe.actor : null;
+            var trace = a?.moves;
+            if (trace == null || !NetworkServer.active || !probe.owner || !probe.owner.isServer ||
+                probe.owner.IsDead) return motor.Move(requested);
+            var outer = trace.current;
+            var outerMotor = trace.motor;
+            trace.current = new Motion {
+                heading = heading, request = requested, before = motor.transform.position,
+                horizontal = Mathf.Sqrt(requested.x*requested.x + requested.z*requested.z),
+                seconds = Time.time - a.start, frame = Time.frameCount
+            };
+            trace.motor = motor;
+            try
+            {
+                var flags = motor.Move(requested);
+                trace.current.flags = flags;
+                trace.current.after = motor.transform.position;
+                trace.Complete();
+                return flags;
+            }
+            catch { trace.errors++; throw; }
+            finally { trace.motor = outerMotor; trace.current = outer; }
         }
 
         private static string Hierarchy(Transform node)
@@ -66,6 +154,7 @@ namespace ClawCanopy.Prototype
             if (a == null || !NetworkServer.active || !owner || !owner.isServer || owner.IsDead ||
                 !hit.collider || hit.controller.gameObject != gameObject) return;
             a.observed++;
+            a.moves?.Hit(hit);
             if (a.bytes >= BytesPerActor) { a.byteDrops++; return; }
             int id = hit.collider.GetInstanceID();
             // Split contacts on a single mesh by normal to retain side hits alongside
@@ -93,7 +182,8 @@ namespace ClawCanopy.Prototype
             sample.length = hit.moveLength;
         }
 
-        internal static Session Attach(PrototypeHuntTarget[] animals, string folder, float start)
+        // Caller requires both -cs-wildlife-contacts and -cs-wildlife-moves for traceMoves.
+        internal static Session Attach(PrototypeHuntTarget[] animals, string folder, float start, bool traceMoves = false)
         {
             if (!Debug.isDebugBuild || !PrototypePlayer.DevelopmentCheatsEnabled || !NetworkServer.active) return null;
             if (animals.Length == 0 || animals.Length > MaxActors)
@@ -101,6 +191,7 @@ namespace ClawCanopy.Prototype
             var session = new Session(folder, start);
             try
             {
+                if (traceMoves) session.EnableMoves(folder);
                 foreach (var animal in animals) session.Add(animal);
                 return session;
             }
@@ -111,6 +202,7 @@ namespace ClawCanopy.Prototype
         {
             private readonly Actor[] actors = new Actor[MaxActors];
             private readonly StreamWriter output;
+            private StreamWriter moves;
             private readonly string summary;
             private readonly float start;
             private readonly int seed;
@@ -129,6 +221,45 @@ namespace ClawCanopy.Prototype
                 output.WriteLine("seed,id,firstSeconds,lastSeconds,lastFrame,hits,colliderId,otherId,layer,path,pointX,pointY,pointZ,normalX,normalY,normalZ,moveX,moveY,moveZ,moveLength");
             }
 
+            internal void EnableMoves(string folder)
+            {
+                moves = new StreamWriter(Path.Combine(folder, "night-moves.csv"), false, new UTF8Encoding(false));
+                moves.WriteLine("seed,id,fromSeconds,toSeconds,overflow,calls,horizontalCalls,hits,lateralCalls,opposingCalls,errors,selection,seconds,frame,headingX,headingY,headingZ,requestX,requestY,requestZ,beforeX,beforeY,beforeZ,afterX,afterY,afterZ,deltaX,deltaY,deltaZ,flags,selectedHits,colliderId,otherId,normalX,normalY,normalZ,dotXZ");
+            }
+
+            private void WriteMoves(Actor a)
+            {
+                var m = a.moves;
+                if (m == null) return;
+                // Keep a single combined tail until disposal beyond 1,500 windows.
+                bool overflow = m.rows >= 1500;
+                if (overflow && !disposed) return;
+                float end = Time.time - start;
+                if (end <= m.since && m.calls == 0 && m.errors == 0) return;
+                var b = m.best;
+                var r = b.request;
+                var p = b.before;
+                var q = b.after;
+                var n = b.normal;
+                string selection = m.calls == 0 ? "none" : b.lateral ? "minDotXZ" : "maxRequestXZ";
+                moves.Write(FormattableString.Invariant($"{seed},{a.id},{m.since:F6},{end:F6},{overflow},{m.calls},{m.horizontal},{m.hits},{m.lateralCalls},{m.opposingCalls},{m.errors},{selection}"));
+                if (m.calls == 0) moves.WriteLine(new string(',', 25));
+                else
+                {
+                    moves.Write(FormattableString.Invariant($",{b.seconds:F6},{b.frame},{b.heading?.x:F6},{b.heading?.y:F6},{b.heading?.z:F6},{r.x:F8},{r.y:F8},{r.z:F8},{p.x:F8},{p.y:F8},{p.z:F8},{q.x:F8},{q.y:F8},{q.z:F8},{q.x-p.x:F8},{q.y-p.y:F8},{q.z-p.z:F8},{(int)b.flags},{b.hits}"));
+                    if (!b.lateral) moves.WriteLine(",,,,,,");
+                    else
+                    {
+                        uint? other = b.other == 0 ? (uint?)null : b.other;
+                        moves.WriteLine(FormattableString.Invariant($",{b.collider},{other},{n.x:F6},{n.y:F6},{n.z:F6},{b.dot:F6}"));
+                    }
+                }
+                m.rows++;
+                m.since = end;
+                m.calls = m.horizontal = m.hits = m.lateralCalls = m.opposingCalls = m.errors = 0;
+                m.best = default;
+            }
+
             internal void Add(PrototypeHuntTarget animal)
             {
                 if (!animal || !animal.isServer || animal.netId == 0 ||
@@ -139,6 +270,11 @@ namespace ClawCanopy.Prototype
                 actors[count++] = entry;
                 entry.probe.owner = animal;
                 entry.probe.actor = entry;
+                if (moves != null)
+                {
+                    entry.moves = new MoveTrace();
+                    tracingActors++;
+                }
             }
 
             // Called alongside night.csv writes. Bound work even if called every frame.
@@ -154,6 +290,7 @@ namespace ClawCanopy.Prototype
                 for (int i = 0; i < count; i++)
                 {
                     var a = actors[i];
+                    WriteMoves(a);
                     for (int j = 0; j < a.used; j++)
                     {
                         ref Sample s = ref a.groups[j];
@@ -168,6 +305,7 @@ namespace ClawCanopy.Prototype
                     a.used = 0;
                 }
                 output.Flush();
+                moves?.Flush();
             }
 
             public void Dispose()
@@ -177,13 +315,18 @@ namespace ClawCanopy.Prototype
                 for (int i = 0; i < count; i++)
                 {
                     var probe = actors[i].probe;
+                    if (actors[i].moves != null) tracingActors--;
                     if (!probe) continue;
                     probe.actor = null;
                     probe.enabled = false;
                     UnityEngine.Object.Destroy(probe);
                 }
                 try { Drain(); }
-                finally { output.Dispose(); }
+                finally
+                {
+                    try { moves?.Dispose(); }
+                    finally { output.Dispose(); }
+                }
                 using var status = new StreamWriter(summary, false);
                 status.WriteLine("seed,id,observedHits,writtenHits,groupDrops,byteDrops,bytes");
                 for (int i = 0; i < count; i++)
@@ -198,7 +341,7 @@ namespace ClawCanopy.Prototype
     // Keeps the two integration lines valid outside development players.
     internal static class WildlifeContactRecorder
     {
-        internal static Session Attach(PrototypeHuntTarget[] animals, string folder, float start) => null;
+        internal static Session Attach(PrototypeHuntTarget[] animals, string folder, float start, bool traceMoves = false) => null;
         internal sealed class Session : IDisposable
         {
             internal void Flush() { }

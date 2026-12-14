@@ -2,6 +2,35 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 00:36 UTC coordination
+
+- Both night logs advancing. The queued comparison also emits 24 Rock steering rows from two species, three starts, two avoidance preferences and two placements. These replay recorded goal changes with estimated entry facing. Check all three sets of logs before any placement work.
+- HUD audits delivery pad prompts and Controls tests hauling command routing. Online reconciles movement callbacks. Ecosystem reviews recovery and predation. Animation status requested for frame 24. No parallel Unity launches assigned.
+
+## December 14, 00:47 UTC outcrop correction
+
+- Archived seed 180158199. Ten survivors, seven hungry and eight thirsty. Raptor 19 logged 595 Feed flags targeting submerged 23. The new failed-meal cooldown has offline coverage. CrewPreview 1843264534 is recording step vectors on the prior build and has an archive job queued with --moves.
+- A pure 0.15 m north shift left both original raptor starts trapped. The saved scene and generator move only the inner north stone by +0.04 m X and +0.14 m Z. RockSaved.log in WildlifePreview passed 12 recorded-goal replays, including both original trapped starts, and the earlier Compy checks. Use -csdev -cs-wildlife-check -cs-stride-check -cs-outcrop-check -cs-rock-verify -cs-overhang-check -cs-slope-check. Entry facing is estimated. This does not validate all possible approaches.
+- Keep placement comparisons separate from acceptance. The optional -cs-rock-trials diagnostic restores the saved transform after its sweep. The -cs-rock-verify check evaluates the saved scene with normal steering and no temporary rock movement.
+
+## December 14, 00:34 UTC queued comparison
+
+- After 180158199 finishes, Lead has queued archive_night.py and a WildlifePreview rebuild with -cs-outcrop-check -cs-rock-trials. Avoid duplicate builds. Review RockTrials.log for 14 Rock trial rows and four Rock motor rows. The fixture restores the original position. No map edit authorized by this diagnostic.
+- Offline comparison favors +0.15 m Z. Check actual displacement at both original and shifted positions and then AI approach before selecting a correction. Lowering the rock creates more nearby traps for at least one species.
+- CrewPreview 1843264534 needs archive_night.py CrewPreview 1843264534 --moves after expiry to include both contact and movement data.
+
+## December 14, 00:30 UTC river outcrop
+
+- Archived CrewPreview 726492957 with 2,236,971 callbacks, zero drops. New CrewPreview 1843264534 records matched moves. WildlifePreview 180158199 is still collecting movement mode data.
+- At x 12.3, z 75.7 both Parasaurolophus 21 and archived Raptor 18 had 0/360 legal strides on the generated north bank. Both arrived from the north. Candidate outcrop is scene object 1648557647 in the north group, i=0 j=2. Compare placement in isolation before changing the builder or scene.
+- All prior short slope and overhang checks passed again in CrewPreview 00:29:15.
+
+## December 14, 00:21 UTC active work
+
+- Lead published 8d061bf. RecoveryPrototype built 00:19:17 UTC and passed environment-package. Both shortcuts resolve and only the development shortcut supplies -csdev.
+- WildlifePreview seed 180158199 is recording movement mode and interruption counts. Ecosystem monitors to expiry. CrewPreview seed 726492957 has a pending archive job on completion. Online reconciles the contact summaries. Do not overwrite either active player.
+- Controls covers flashlight inputs. HUD checks visibility calculations. Animation investigates crew fall occlusion. Keep unresolved input, cover and water preferences pending.
+
 ## December 14, 00:19 UTC packaged recovery
 
 - Archived seed -1539486963 before reuse. 8 of 13 survived with 103 walking stall episodes. Raptor 17 spent 819.66 s in fixed Rest. Fresh observation files now add movementMode and interrupts to help diagnose this case.

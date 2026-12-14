@@ -64,6 +64,8 @@ namespace ClawCanopy.Prototype
         private float _descentLeft, _descentCredit, _retryDescent;
         private bool _hungry, _thirsty;
         private Approach _bank, _plants;
+        private MealAttempt _mealAttempt;
+        private FailedMeal _latestMealFailure, _previousMealFailure;
         private readonly Dictionary<uint,float> _passiveUntil=new();
 
         // Count only attempted walking seconds, even across short steering retries.
@@ -89,6 +91,38 @@ namespace ClawCanopy.Prototype
                 return true;
             }
         }
+        // A nearby second carcass is independent. A towed carcass can become
+        // reachable at its new position before the old site cooldown expires.
+        private struct FailedMeal
+        {
+            internal uint Id;
+            internal Vector3 Site;
+            internal float Until;
+            internal bool Matches(Wildlife candidate) => Time.time<Until &&
+                candidate._owner.netId==Id && (candidate.Feet-Site).sqrMagnitude<=1;
+        }
+
+        private struct MealAttempt
+        {
+            internal uint Id;
+            internal Vector3 Site;
+            internal float Best, Effort;
+        }
+
+        private bool MealStalled(float distance,float dt)
+        {
+            uint id=_food._owner.netId;
+            var site=_food.Feet;
+            if (_mealAttempt.Effort==0 || id!=_mealAttempt.Id ||
+                (site-_mealAttempt.Site).sqrMagnitude>1 || distance<=_mealAttempt.Best-.5f)
+                _mealAttempt=new MealAttempt { Id=id, Site=site, Best=distance };
+            _mealAttempt.Effort+=dt;
+            if (_mealAttempt.Effort<5) return false;
+            _previousMealFailure=_latestMealFailure;
+            _latestMealFailure=new FailedMeal { Id=id, Site=site, Until=Time.time+12 };
+            return true;
+        }
+
         internal float Hunger { get; private set; }
         internal float Thirst { get; private set; }
         internal Activity State { get; private set; }
@@ -146,6 +180,24 @@ namespace ClawCanopy.Prototype
             ClearIndex();
         }
 
+        // Replay sampled destinations without choosing a new random goal. Keep
+        // the normal steering, avoidance and CharacterController integration.
+        internal void StageRoam(Vector3 goal,int side,bool reset)
+        {
+            if(!Debug.isDebugBuild || !PrototypePlayer.DevelopmentCheatsEnabled) return;
+            if(reset)
+            {
+                Interrupt();
+                _avoid=side;
+                _blocked=0;
+                _heading=Vector3.zero;
+                _underOverhang=false;
+                _retryDescent=0;
+            }
+            Choose(Activity.Roam,goal,15);
+            _think=15;
+        }
+
         // Thresholds latch until the animal has actually eaten or drunk. A starving
         // animal cannot replenish itself just by selecting a destination.
         internal void ProbeNeeds(float hunger,float thirst)
@@ -154,6 +206,7 @@ namespace ClawCanopy.Prototype
             Interrupt();
             _indexedFrame=-1;
             _bank=_plants=default;
+            _latestMealFailure=_previousMealFailure=default;
             _passiveUntil.Clear();
             Hunger=hunger; Thirst=thirst;
             _hungry=_thirsty=false;
@@ -171,11 +224,14 @@ namespace ClawCanopy.Prototype
         // Cumulative calls distinguish repeated interruption from one long rest.
         internal int SampleInterrupts { get; private set; }
 
-        internal void Interrupt()
+        internal void Interrupt() => ResetActivity(false);
+
+        private void ResetActivity(bool retryMeal)
         {
 #if DEVELOPMENT_BUILD
             SampleInterrupts++;
 #endif
+            if (!retryMeal) _mealAttempt=default;
             _descentLeft=0;
             Walking=false;
             _think=0; _steer=0; _speed=0; _mealTime=0; _until=0; _food=null;
@@ -200,6 +256,7 @@ namespace ClawCanopy.Prototype
 
         private void Choose(Activity action,Vector3 destination,float seconds,Wildlife food=null)
         {
+            if (action!=Activity.Feed) _mealAttempt=default;
             if (State!=action || food!=_food) _mealTime=0;
             State=action; _goal=destination; _food=food; _until=Time.time+seconds;
             _steer=0;
@@ -236,7 +293,9 @@ namespace ClawCanopy.Prototype
                     if (distance>48 || (Feet.z-70)*(other.Feet.z-70)<0) continue;
                     if (!other.Alive)
                     {
-                        if (_hungry && _diet!=Diet.Herbivore && other._body.Edible && distance<feed && Detect(other,distance))
+                        if (_hungry && _diet!=Diet.Herbivore && other._body.Edible && distance<feed &&
+                            !_latestMealFailure.Matches(other) && !_previousMealFailure.Matches(other) &&
+                            Detect(other,distance))
                         { meat=other; feed=distance; }
                         continue;
                     }
@@ -301,7 +360,7 @@ namespace ClawCanopy.Prototype
                 Decide();
                 _think=State==Activity.Hunt || State==Activity.Flee ? .26f : Roll(.52f,.95f);
             }
-            if (State==Activity.Rest) { _motor.Move(Vector3.down*(dt*6)); return; }
+            if (State==Activity.Rest) { MoveController(Vector3.down*(dt*6)); return; }
             if ((State==Activity.Hunt || State==Activity.Feed) &&
                 (_food==null || !_food._owner || (State==Activity.Hunt ? !_food.Alive : !_food._body.Edible)))
             { Interrupt(); return; }
@@ -311,6 +370,15 @@ namespace ClawCanopy.Prototype
             // A running animal can outrun a sight sample between decisions.
             // Keep momentum towards the sample until contact or the next decision.
             bool atGoal=delta.sqrMagnitude<=stop*stop;
+            if (State==Activity.Feed && _hungry)
+            {
+                float distance=Vector3.Distance(Feet,_food.Feet);
+                if (atGoal && distance<=stop+.15f) _mealAttempt=default;
+                else if (MealStalled(distance,dt)) { Interrupt(); return; }
+                // Re-select as before when XZ arrival still leaves a vertical gap.
+                // Retain effort only if the next decision retries this same meal.
+                else if (atGoal) { ResetActivity(true); return; }
+            }
             if (atGoal && State==Activity.Hunt && (Feet-_food.Feet).sqrMagnitude>stop*stop)
             {
                 if (delta.sqrMagnitude<.04f) { _think=0; return; }
@@ -416,7 +484,7 @@ namespace ClawCanopy.Prototype
             }
             if (_heading==Vector3.zero)
             {
-                if ((_blocked+=dt)>1.2f) { _avoid=-_avoid; _blocked=0; Interrupt(); }
+                if ((_blocked+=dt)>1.2f) { _avoid=-_avoid; _blocked=0; ResetActivity(State==Activity.Feed); }
                 return;
             }
             _blocked=0;
@@ -437,10 +505,21 @@ namespace ClawCanopy.Prototype
                 if (Vector3.Dot(_root.forward,_heading)<.98f) { _speed=0; return; }
                 float step=Mathf.Min(_bankStrideLeft,_speed*dt);
                 _bankStrideLeft-=step;
-                _motor.Move(_heading*step+Vector3.down*(7*dt));
+                MoveController(_heading*step+Vector3.down*(7*dt));
                 return;
             }
-            _motor.Move((_root.forward*_speed+Vector3.down*7)*dt);
+            MoveController((_root.forward*_speed+Vector3.down*7)*dt);
+        }
+
+        // Associate collision callbacks with this exact request. Rest uses only
+        // gravity, so a heading from the previous action would be misleading.
+        private void MoveController(Vector3 requested)
+        {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            WildlifeContactRecorder.Move(_motor,requested,State==Activity.Rest ? (Vector3?)null : _heading);
+#else
+            _motor.Move(requested);
+#endif
         }
 
         private void Descend(float dt)
@@ -458,7 +537,7 @@ namespace ClawCanopy.Prototype
                     EndDescent();
                     return;
                 }
-                _motor.Move(_heading*step+Vector3.down*(drop+_motor.skinWidth));
+                MoveController(_heading*step+Vector3.down*(drop+_motor.skinWidth));
                 _descentCredit-=step;
                 _descentLeft-=step;
                 if (Vector3.Dot(Feet-from,_heading)<=0)

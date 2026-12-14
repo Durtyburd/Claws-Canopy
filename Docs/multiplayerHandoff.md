@@ -1,5 +1,26 @@
 # Multiplayer handoff to Lead and Controls
 
+## CrewPreview host night · seed 726492957 · 2026-12-14 UTC
+
+`NightContacts.log` recorded expiry at 1,200.0 s and three predation deaths (#25, #28 and #24 in the final sample). `WildlifeChecks/result.txt` reported PASS at 00:24:35.1787944Z. This local host run measured controller contacts. It did not test observer replication.
+
+For each of the 13 IDs, the sum of `night-contacts.csv` hits matched both observedHits and writtenHits in `night-contacts-summary.csv`. Both drop counters were zero for every actor. The 11,108 groups contain 2,236,971 callbacks. Per-actor row bytes also matched, totaling 2,166,866 bytes plus 153 header bytes including CRLF. The file was 2,167,019 bytes.
+
+`night.csv` has 1,197 complete samples of 13 distinct IDs (15,561 rows, 0.00–1,199.31 s). Match each actor's groups by lastSeconds to the first sample at or after it, allowing 0.0051 s for timestamp rounding. First times fit the preceding sample boundary within that tolerance. All nine groups wholly within the rounding margin shared a lastFrame with another group in the assigned interval. Actor order was consistent, with no duplicate actor/collider/normal-band keys and at most five groups per actor per interval. The final flush contributed seven groups and 725 callbacks through 1,199.992 s, included in totals and excluded from movement comparisons.
+
+Of 3,233 walking stall rows (at least five seconds within 0.5 m of the anchor), 1,373 had nonzero intended XZ. Of those, 1,321 had recorded contacts, 50 had a normal with Y below 0.7 and 17 also had measurable horizontal movement and normal (XZ lengths above 0.01). Fourteen had a normalized XZ dot product below −0.5 between the last callback's normal and move direction. None of those 14 also met that threshold against the sampled heading.
+
+| Actor | All groups | Callbacks | Stall rows | Nonzero heading | Low-Y intervals | Opposing movement |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| #18 Raptor | 1,280 | 241,931 | 67 | 66 | 8 | 3 |
+| #22 TRex | 1,569 | 669,285 | 68 | 68 | 33 | 11 |
+
+- #18 had opposing movement at redwood 060 (54990) at 320.84 s and rock_3a (53220) at 330.87 and 333.87 s. A different rock_3a (53088) appeared in 47 nonzero-heading stall intervals, all with upward-facing retained normals.
+- #22 had all 11 opposing samples at Pocket north log west (53140), including 992.59–995.60 and 1,192.29–1,195.30 s. Foot gate lower cross-log (53030) had 12,700 callbacks across 74.19–79.20 s with downward final moves in all six groups. No low-Y group coincided with the 1,016.66–1,026.69 s Drink stall reaching 15 s.
+- The only nonzero-heading stall rows with another animal recorded were #21 contacting #18 at 374.98 s and #19 contacting #28 at 789.02 s. Neither met the opposing movement threshold.
+
+The dot test is descriptive. Each group retains only its last direction and normal. A sampled steering heading can differ from that move, and the packaged CSV lacks movement mode and interruption fields. A stall flag allows movement inside the anchor radius. These data cannot establish the cause of a stall or prove a path clear when contacts are absent.
+
 ## Packaged results on 2026-12-13
 
 ### Guarded WildlifePreview disconnect at 23:44:55–23:45:12 UTC

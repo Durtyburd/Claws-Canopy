@@ -369,8 +369,11 @@ namespace ClawCanopy.EditorTools
                         float z = 70 + side * (8.7f - reach * j / 2f);
                         float size = Range(rng,1.2f,2.7f) * (1 - j * 0.19f);
                         if (side < 0 && x < 26) size *= 0.53f;
+                        // The inner north stone trapped both controller sizes. Preserve
+                        // the RNG sequence and the tested exit toward the middle stone.
+                        var offset=side==1 && i==0 && j==2 ? new Vector3(.04f,0,.14f) : Vector3.zero;
                         ForestAccessBuilder.Place(group, "River outcrop", "RocksPreFabs/rock_" +
-                            rng.Next(1,6) + "a.prefab", new Vector3(x + Range(rng,-1,1), -0.88f, z),
+                            rng.Next(1,6) + "a.prefab", new Vector3(x + Range(rng,-1,1), -0.88f, z)+offset,
                             new Vector3(size * 1.7f, size, size * 1.45f), Range(rng,0,180), stone);
                     }
                     for (int j = 0; j < 7; j++)

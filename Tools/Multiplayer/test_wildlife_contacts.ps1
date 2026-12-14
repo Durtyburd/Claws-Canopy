@@ -33,8 +33,25 @@ namespace UnityEngine
         public T GetComponent<T>() where T:Component => gameObject.Get<T>();
     }
     public class MonoBehaviour : Component { public bool enabled=true; }
-    public class Transform : Object { public string name; public Transform parent; }
-    public class CharacterController : Component { }
+    public class Transform : Object { public string name; public Transform parent; public Vector3 position; }
+    public enum CollisionFlags { None=0, Sides=1, Below=4 }
+    public static class Mathf { public static float Sqrt(float f) => (float)Math.Sqrt(f); }
+    public class CharacterController : Component
+    {
+        public Transform transform = new Transform();
+        public Action during;
+        public int calls, lookups;
+        public Vector3 request;
+        public new T GetComponent<T>() where T:Component { lookups++; return base.GetComponent<T>(); }
+        public CollisionFlags Move(Vector3 v)
+        {
+            calls++;
+            request=v;
+            during?.Invoke();
+            transform.position.x+=.125f;
+            return CollisionFlags.Sides | CollisionFlags.Below;
+        }
+    }
     public class Collider : Component
     {
         public Transform transform;
@@ -66,6 +83,54 @@ namespace ClawCanopy.Prototype
             var target = obj.AddComponent<PrototypeHuntTarget>();
             target.netId = id;
             return target;
+        }
+
+        private static void Moves(string path)
+        {
+            var a=Animal(18);
+            var b=Animal(22);
+            var motor=a.GetComponent<CharacterController>();
+            var request=new Vector3 { x=.25f, y=-.1f };
+            var heading=new Vector3 { z=1 };
+            WildlifeContactRecorder.Move(motor,request,null);
+            if (motor.lookups!=0 || motor.calls!=1) throw new Exception("Dormant path");
+            Time.time=200;
+            using (var session=WildlifeContactRecorder.Attach(new[]{a,b},path,200,true))
+            {
+                var send=(Action<ControllerColliderHit>)Delegate.CreateDelegate(
+                    typeof(Action<ControllerColliderHit>),a.GetComponent<WildlifeContactRecorder>(),"OnControllerColliderHit");
+                var hit=new ControllerColliderHit {controller=motor,collider=new Collider {
+                    gameObject=new GameObject(),transform=new Transform {name="rock"},root=b.gameObject }};
+                Time.time=200.25f;
+                Time.frameCount=42;
+                motor.during=()=>{
+                    hit.collider.id=1; hit.normal=new Vector3{x=-.6f,z=.8f}; send(hit);
+                    hit.collider.id=2; hit.normal=new Vector3{x=-1}; send(hit);
+                    hit.collider.id=3; hit.normal=new Vector3{x=-.5f,y=.8f}; send(hit);
+                };
+                var flags=WildlifeContactRecorder.Move(motor,request,heading);
+                if ((int)flags!=5 || !motor.request.Equals(request) || motor.calls!=2)
+                    throw new Exception("Move changed");
+                motor.during=()=>{hit.collider.id=4; hit.normal=new Vector3{x=-1}; send(hit);};
+                WildlifeContactRecorder.Move(motor,new Vector3{x=2},null);
+                motor.during=null;
+                WildlifeContactRecorder.Move(motor,new Vector3{x=3},null);
+                send(hit);
+                session.Flush();
+                Time.time=201;
+                session.Flush();
+                motor.during=()=>{send(hit);throw new InvalidOperationException();};
+                try { WildlifeContactRecorder.Move(motor,request,heading); throw new Exception("Swallowed exception"); }
+                catch (InvalidOperationException) { }
+                send(hit);
+                motor.during=null;
+                WildlifeContactRecorder.Move(motor,new Vector3{y=-1},null);
+                WildlifeContactRecorder.Move(motor,request,null);
+                Time.time=201.5f;
+            }
+            int before=motor.lookups;
+            WildlifeContactRecorder.Move(motor,request,null);
+            if (motor.lookups!=before) throw new Exception("Still tracing after disposal");
         }
 
         public static void Run(string path)
@@ -107,15 +172,22 @@ namespace ClawCanopy.Prototype
             if (!probe.destroyed || probe.enabled || !b.GetComponent<WildlifeContactRecorder>().destroyed)
                 throw new Exception("Probe not detached");
             callback(hit); // stale callback after disposal
+            if (File.Exists(Path.Combine(path,"night-moves.csv"))) throw new Exception("Moves enabled by default");
+            Moves(Directory.CreateDirectory(Path.Combine(path,"moves")).FullName);
             string stress=Directory.CreateDirectory(Path.Combine(path,"stress")).FullName;
             var target=Animal(28);
-            using (var load=WildlifeContactRecorder.Attach(new[]{target},stress,101))
+            using (var load=WildlifeContactRecorder.Attach(new[]{target},stress,Time.time,true))
             {
                 hit.controller=target.GetComponent<CharacterController>();
                 hit.collider.transform.name=new string('x',300);
                 var send=(Action<ControllerColliderHit>)Delegate.CreateDelegate(
                     typeof(Action<ControllerColliderHit>),target.GetComponent<WildlifeContactRecorder>(),"OnControllerColliderHit");
-                for (int i=0;i<9000;i++) { Time.time+=1; send(hit); load.Flush(); }
+                for (int i=0;i<9000;i++) {
+                    Time.time+=1;
+                    send(hit);
+                    WildlifeContactRecorder.Move(hit.controller,new Vector3{z=1},null);
+                    load.Flush();
+                }
             }
         }
     }
@@ -144,10 +216,33 @@ try {
     $actual = (Get-Item -LiteralPath (Join-Path $folder 'stress/night-contacts.csv')).Length
     if ([int]$budget.bytes -gt 2MB -or $actual -gt (2MB + 256) -or [int]$budget.byteDrops -le 0 -or
         ([int]$budget.writtenHits + [int]$budget.byteDrops) -ne 9000) { throw 'Output budget failed' }
-    Write-Output 'PASS simulated contact recording, throttle, actor isolation, final flush, detach and byte budget'
+    $trace = Join-Path $folder 'moves/night-moves.csv'
+    $rows = @(Import-Csv -LiteralPath $trace)
+    foreach ($line in Get-Content -LiteralPath $trace) {
+        if ($line.Split(',').Length -ne 37) { throw 'Move column mismatch' }
+    }
+    $m = $rows[0]
+    if ($rows.Count -ne 4 -or $m.id -ne '18' -or $m.calls -ne '3' -or $m.horizontalCalls -ne '3' -or
+        $m.hits -ne '4' -or $m.lateralCalls -ne '2' -or $m.opposingCalls -ne '2' -or $m.selectedHits -ne '3' -or
+        $m.selection -ne 'minDotXZ' -or $m.colliderId -ne '2' -or $m.otherId -ne '22' -or
+        $m.dotXZ -ne '-1.000000' -or $m.normalX -ne '-1.000000' -or $m.flags -ne '5' -or
+        $m.headingZ -ne '1.000000' -or $m.requestX -ne '0.25000000' -or $m.beforeX -ne '0.12500000' -or
+        $m.afterX -ne '0.25000000' -or $m.deltaX -ne '0.12500000' -or $m.seconds -ne '0.250000' -or
+        $m.frame -ne '42') { throw 'Incorrect same-Move sample or counters' }
+    $m = $rows[2]
+    if ($rows[1].selection -ne 'none' -or $rows[1].frame -or $m.selection -ne 'maxRequestXZ' -or
+        $m.calls -ne '2' -or $m.horizontalCalls -ne '1' -or $m.errors -ne '1' -or $m.hits -ne '0' -or
+        $m.colliderId -or $m.headingZ -or $m.requestX -ne '0.25000000' -or $m.toSeconds -ne '1.500000') {
+        throw 'Move scope cleanup, empty interval or fallback failed'
+    }
+    $stress = @(Import-Csv -LiteralPath (Join-Path $folder 'stress/night-moves.csv'))
+    if ($stress.Count -ne 1501 -or $stress[-1].overflow -ne 'True' -or $stress[-1].calls -ne '7500') {
+        throw 'Move budget or tail accounting failed'
+    }
+    Write-Output 'PASS simulated contacts and same-Move scope, selection, throttle, detach, final flush and budgets'
 }
 finally {
-    foreach ($name in 'night-contacts.csv','night-contacts-summary.csv','stress/night-contacts.csv','stress/night-contacts-summary.csv','stress') {
+    foreach ($name in 'night-contacts.csv','night-contacts-summary.csv','moves/night-contacts.csv','moves/night-contacts-summary.csv','moves/night-moves.csv','moves','stress/night-contacts.csv','stress/night-contacts-summary.csv','stress/night-moves.csv','stress') {
         $item = Join-Path $folder $name
         if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item }
     }

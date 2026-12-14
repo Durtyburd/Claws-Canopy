@@ -1,0 +1,193 @@
+// Offline recovery scenarios. test_controls.py extracts the command gates, drag input,
+// reel routing and cargo selection. Assume a stationary clear truck with room for cargo.
+// No raycasts, network delivery, physics, collision restoration or claim ownership tests.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace ClawCanopy.Prototype
+{
+    class PrototypeCarcass
+    {
+        public bool IsDelivered => false;
+        public bool Secured, Released;
+        public void SetSecured(bool value) => Secured = value;
+        public void ReleaseClaim() => Released = true;
+    }
+
+    partial class TestWinch
+    {
+        public int netId => 1;
+        public TestWinch transform => this;
+        public float position = 2;
+        public PrototypeCarcass _target;
+        public readonly List<PrototypeCarcass> _cargo = new();
+        public float _lastReelRequest = -1;
+        bool CanSimulate => true;
+        bool _reeling;
+        public int _targetNetId;
+        public string _status;
+        void PruneCargo() {}
+        bool HasCargoRoom(PrototypeCarcass body) => true;
+    }
+
+    partial class RecoveryHost
+    {
+        public readonly TestWinch nearby = new();
+        public bool _dragHeld, _reel, _dragSuppressedUntilRelease;
+        public object _truck, _draggedCarcass;
+        public int winchId, Drops;
+        TestWinch _winch;
+        float _actionTime;
+        bool isServer => true;
+        bool IsAlive => true;
+        bool Seated => false;
+        bool IsDragging => _draggedCarcass != null;
+        RecoveryHost transform => this;
+        float position => 0;
+        static class Vector3 { public static float Distance(float a,float b) => Math.Abs(a-b); }
+        TestWinch NearestWinch(float range) => nearby.position < range ? nearby : null;
+        void StandUp() => throw new Exception("Unexpected stand");
+        void StopDragging(string status)
+        {
+            if (IsDragging) Drops++;
+            _draggedCarcass = null;
+        }
+        public void Deliver(int action) => CmdAction(action);
+    }
+
+    partial class PrototypePlayer
+    {
+        RecoveryHost recovery;
+
+        void CheckRecovery(string mode)
+        {
+            recovery = new RecoveryHost();
+            var host = recovery;
+            var winch = host.nearby;
+            var body = new PrototypeCarcass();
+            var cargo = new PrototypeCarcass { Secured=true };
+            winch._cargo.Add(cargo);
+            var idle = new Keyboard();
+            Keyboard Hold(params Key[] keys) => new Keyboard {
+                allKeys = keys.Select(k => new Button(k,true,false)).ToArray()
+            };
+
+            // Leave the production send timer running. Steps are 60 ms apart, except
+            // when checking the winch timeout after refreshes stop.
+            void Step(Keyboard keys, params string[] expected)
+            {
+                Time.unscaledTime += Time.deltaTime;
+                Frame(keys,null,expected);
+                host.Tick(true);
+            }
+
+            switch (mode)
+            {
+                case "remap":
+                    Check(FieldKeys.Assign(FieldAction.Drag,Key.R) &&
+                          FieldKeys.Assign(FieldAction.Release,Key.T),"recovery swaps");
+                    Step(new Keyboard(Key.R),"input");
+                    Check(host._dragHeld && !host._reel,"R should request drag only");
+                    Step(Hold(Key.R),"input");
+                    Check(host._dragHeld,"held drag dropped");
+                    Step(new Keyboard(Key.V),"input");
+                    Check(!host._dragHeld && host._reel && winch.Requested,"V should reel only");
+                    float before = winch._lastReelRequest;
+                    Step(Hold(Key.V),"input");
+                    Check(winch._lastReelRequest > before,"held reel did not refresh");
+                    winch._target = body;
+                    Step(new Keyboard(Key.G),"input","action1");
+                    Check(body.Secured && winch._target == null,"G should secure after swap");
+                    Step(idle,"input");
+                    Step(idle,"input");
+                    Step(new Keyboard(Key.T),"input","action2");
+                    Check(body.Released && !body.Secured && winch._cargo.Single()==cargo,"T should unload newest");
+                    break;
+                case "hook":
+                case "unload":
+                case "no-winch":
+                    // Characterize the shared G press, without assigning either action priority.
+                    if (mode == "hook") winch._target = body;
+                    if (mode == "no-winch") winch.position = 6;
+                    host._draggedCarcass = new object();
+                    Step(new Keyboard(Key.V,Key.G),"input","action2");
+                    Check(host.Drops == 1 && !host._dragHeld && host._dragSuppressedUntilRelease,
+                          "G did not cancel the active drag");
+                    Check(body.Released == (mode=="hook") && winch._target == null &&
+                          cargo.Released == (mode=="unload"),"wrong G target for " + mode);
+                    Step(Hold(Key.V,Key.G),"input");
+                    Check(!host._dragHeld,"held drag restarted after cancel");
+                    Step(idle,"input");
+                    Step(new Keyboard(Key.V),"input");
+                    Check(host._dragHeld,"fresh drag did not re-arm");
+                    break;
+                case "release-edge":
+                    host._draggedCarcass = new object();
+                    Step(new Keyboard(Key.V),"input");
+                    Step(new Keyboard(Key.G),"input","action2");
+                    Check(host.Drops==1 && host._dragSuppressedUntilRelease && cargo.Released,
+                          "V up and G down must drop once and reach winch");
+                    break;
+                case "secure-release":
+                    winch._target = body;
+                    Step(new Keyboard(Key.T,Key.G),"input","action1","action2");
+                    Check(body.Secured && !body.Released && !host._dragSuppressedUntilRelease,
+                          "second action should encounter the shared cooldown");
+                    Step(Hold(Key.T,Key.G),"input");
+                    Step(Hold(Key.T,Key.G),"input");
+                    Step(Hold(Key.T,Key.G),"input");
+                    Check(winch._cargo.Count == 2,"held buttons repeated");
+                    break;
+                case "drag-reel":
+                    host._draggedCarcass = new object();
+                    Step(new Keyboard(Key.V,Key.R),"input");
+                    Check(host._dragHeld && host._reel && !winch.Requested,"active drag allowed reeling");
+                    Step(Hold(Key.R),"input");
+                    Check(host.Drops == 1 && winch.Requested,"reel did not resume after drop");
+                    break;
+                case "driver":
+                    truckId = 1;
+                    host._truck = new object();
+                    Step(new Keyboard(Key.R,Key.G),"input","action2");
+                    Check(host._reel && !winch.Requested && cargo.Released,"driver routing");
+                    break;
+                case "field-menu":
+                case "debug-menu":
+                    DevelopmentCheatsEnabled = mode=="debug-menu";
+                    Key toggle = DevelopmentCheatsEnabled ? Key.F5 : Key.Escape;
+                    winch._target = body;
+                    Step(new Keyboard(Key.R),"input");
+                    float last = winch._lastReelRequest;
+                    Check(winch.Requested,"no initial reel request");
+                    Step(new Keyboard(Key.V,Key.R),"input");
+                    last = winch._lastReelRequest;
+                    Check(host._dragHeld && host._reel,"missing pre-menu holds");
+                    // Assume the drag acquired a separate body between input ticks.
+                    host._draggedCarcass = new object();
+                    _sendTimer = 1;
+                    var menu = new Keyboard(toggle,Key.V,Key.R,Key.T,Key.G);
+                    Step(menu,"neutral");
+                    Check(host.Drops==1 && !host._reel && !host._dragHeld && winch.Requested,
+                          "opening should release drag and stop refreshing reel");
+                    Step(new Keyboard(Key.V,Key.R,Key.T,Key.G),"neutral");
+                    Check(winch._lastReelRequest==last && winch._target==body && !cargo.Released,
+                          "menu leaked recovery");
+                    Time.unscaledTime = last+.49f;
+                    Check(winch.Requested,"reel timed out early");
+                    Time.unscaledTime = last+.51f;
+                    Check(!winch.Requested,"winch refresh did not expire");
+                    Step(menu);
+                    Check(!host._reel && !host._dragHeld && winch._target==body && !cargo.Released,
+                          "closing leaked recovery");
+                    Step(Hold(Key.V,Key.R,Key.T,Key.G),"input");
+                    Check(host._dragHeld && host._reel && winch.Requested && winch._target==body && !cargo.Released,
+                          "holds should resume without replaying press actions");
+                    break;
+                default: throw new ArgumentException(mode);
+            }
+        }
+    }
+}

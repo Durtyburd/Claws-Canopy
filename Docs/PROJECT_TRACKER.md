@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:33 AM Eastern
+
+Two local guest road drives f95e571d and 62bf42e3 passed, including 62 artifact hashes and four zero process exits. Guest 4 entered truck 1, drove west 7.43 and 7.62 m, braked, exited onto support and disconnected. Each staged Raptor remained secured with the original receipt and revision. Peer truck positions differed by up to 6.47 and 5.08 mm while settled versus 125 and 129 mm on the bracketed moving timeline. Six offline test groups passed. Staged load, straight segment, paused wildlife. No turns, guest delivery, physical keyboard, remote internet or render-fit verdict.
+
 ## December 14, 9:27 AM Eastern
 
 Two Windows solo live wildlife checks passed. 142518-561 and 142626-555 each recovered a staged Raptor with mapped controls and paid $90 once. All 14 other animals moved on each seed. Nearest exposed distances were 45.16 and 67.67 m. No measured health loss, impact or truck damage, so close interference remains untested. Pod checks 183 passed including held Drag and Use dispatch. Seven contention verifier groups passed and read-only replay of failed B identified the allocator marker at line 61 despite missing guest JSON. Rotation screening found some shell clearance but no demonstrated stable support. Online owns the next isolated guest straight drive, staged load and supported exit. Main playable unchanged.

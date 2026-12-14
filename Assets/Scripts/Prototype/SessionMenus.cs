@@ -39,6 +39,30 @@ namespace ClawCanopy.Prototype
                 "Quit the game and return to the desktop."
             };
             private static Texture2D _forest;
+            private static string _build;
+
+            private static string BuildLabel()
+            {
+                if (Application.isEditor) return "EDITOR";
+                string id=System.Guid.TryParse(Application.buildGUID,out var guid) && guid!=System.Guid.Empty
+                    ? guid.ToString("N").Substring(0,8).ToUpperInvariant() : "";
+                try
+                {
+                    var path=System.IO.Path.Combine(Application.dataPath,"..","BUILD_INFO.txt");
+                    using var reader=System.IO.File.OpenText(path);
+                    const string prefix="Built UTC: ";
+                    string line=reader.ReadLine();
+                    if (line!=null && line.StartsWith(prefix,System.StringComparison.Ordinal) &&
+                        System.DateTime.TryParseExact(line.Substring(prefix.Length),"O",
+                            System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,
+                            out var utc) && utc.Kind==System.DateTimeKind.Utc)
+                        return "BUILD "+utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+
+                            " LOCAL"+(id.Length==0 ? "" : " / "+id);
+                }
+                catch (System.IO.IOException) { }
+                catch (System.UnauthorizedAccessException) { }
+                return id.Length>0 ? "BUILD "+id : "VERSION "+Application.version;
+            }
             private int _row;
             private bool _joining, _focusAddress;
             private readonly string[] _slots=new string[3];
@@ -74,6 +98,7 @@ namespace ClawCanopy.Prototype
                     Label(new Rect(72,651,660,30),NetworkClient.active || _joining ?
                         "[ESC]  BACK" : _choosingSlot ? "[UP/DOWN]  SELECT     [ENTER]  CONFIRM     [ESC]  BACK" :
                         "[UP/DOWN]  SELECT     [ENTER]  CONFIRM",Muted);
+                    Label(new Rect(810,615,400,30),_build ??= BuildLabel(),Muted,14,true);
                     if (PrototypePlayer.DevelopmentCheatsEnabled)
                         Label(new Rect(810,651,400,30),"DEVELOPER MODE    /    F5 IN SESSION",Amber,14,true);
                 }

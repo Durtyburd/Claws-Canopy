@@ -98,6 +98,38 @@ namespace ClawCanopy.Prototype
             }
             foreach(var animal in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None))
                 File.AppendAllText(_trace,$"spawn {animal.GetComponent<PrototypeCarcass>().SpeciesKey} {animal.transform.position:F3}\n");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-step-audio")>=0)
+            {
+                foreach(var animal in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None)) animal.enabled=false;
+                foreach(var surface in new[]{"timber","leaves","dirt"})
+                foreach(var gait in new[]{"walk","sprint","crouch"})
+                {
+                    var origin=surface=="timber" ? new Vector3(65,.45f,64) :
+                        surface=="leaves" ? new Vector3(-105,1f,96) : new Vector3(0,.6f,30);
+                    player.RescuePlace(origin);
+                    player.StepInput(Vector2.zero,gait);
+                    yield return new WaitForSeconds(.55f);
+                    var foot=player.StepAudio;
+                    int before=foot.Played;
+                    bool audible=false;
+                    for(float until=Time.time+3;Time.time<until && !audible;)
+                    {
+                        player.StepInput(Vector2.up,gait);
+                        yield return _rendered;
+                        audible=foot.Played>before && foot.Playing && foot.LastStep.StartsWith(surface+"_"+gait+"_");
+                    }
+                    player.StepInput(Vector2.zero,gait);
+                    string row=$"surface={surface} gait={gait} played={foot.Played-before} clip={foot.LastStep} active={audible} end={player.transform.position:F3}";
+                    File.AppendAllText(_trace,row+"\n");
+                    Require(audible,row);
+                    yield return new WaitForSeconds(.25f);
+                    before=foot.Played;
+                    yield return new WaitForSeconds(.25f);
+                    Require(before==foot.Played,"Steps while still");
+                }
+                Finish(true,"Nine local footstep playback cases");
+                yield break;
+            }
             if (Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-field-motion")>=0)
             {
                 var roster=FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
@@ -209,6 +241,7 @@ namespace ClawCanopy.Prototype
                     {
                         Require(actor.GetComponent<PrototypeDinosaurVisual>().LeapPoseActive,"Missing airborne pose");
                         Capture(key+"-Leap");
+                        ExportFootPose(key, "Leap", actor, actor.LeapPhase);
                         captured=true;
                     }
                 }
@@ -307,6 +340,8 @@ namespace ClawCanopy.Prototype
                     File.AppendAllText(_trace,$"{species} {phase} visible={skin.isVisible} rms={rms:F6} peak={maxMotion:F6}\n");
                     Require(rms > .0001 && skin.isVisible, "Frozen or hidden " + sample);
                     Capture(species + "-" + phase);
+                    if (species == "Raptor" || species == "Compsognathus")
+                        ExportFootPose(species, phase, actor, -1f);
                     File.AppendAllText(_trace, $"PASS firstNormalized={first:F4} {sample}\n");
                     passed = true;
                     break;
@@ -314,6 +349,43 @@ namespace ClawCanopy.Prototype
                 Require(passed, "No advancing settled state " + sample);
             }
             Destroy(baked);
+        }
+
+        // Ten bounded, same-frame snapshots for Tools/Art/FootTrial. Use the
+        // rendered joints including additive leap, never advance the Animator.
+        private void ExportFootPose(string species, string phase, PrototypeHuntTarget actor, float leap)
+        {
+            var skin = Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            var animator = actor.GetComponentInChildren<Animator>();
+            var mesh = new Mesh();
+            try
+            {
+                skin.BakeMesh(mesh, false);
+                var points = mesh.vertices;
+                var bones = skin.bones;
+                var bind = skin.sharedMesh.bindposes;
+                Require(bones.Length == bind.Length && points.Length > 0, "Invalid foot sample");
+                using var file = new BinaryWriter(File.Create(Path.Combine(_folder, species + "-" + phase + ".foot")));
+                void Matrix(Matrix4x4 m)
+                {
+                    for (int row = 0; row < 3; row++)
+                        for (int col = 0; col < 4; col++) file.Write(m[row, col]);
+                }
+                file.Write(0x31544643); // CFT1, little-endian
+                file.Write(Time.frameCount);
+                file.Write(animator.GetCurrentAnimatorStateInfo(0).normalizedTime);
+                file.Write(leap);
+                file.Write(bones.Length);
+                file.Write(points.Length);
+                Matrix(actor.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix);
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    file.Write(bones[i].name);
+                    Matrix(skin.transform.worldToLocalMatrix * bones[i].localToWorldMatrix * bind[i]);
+                }
+                foreach (var p in points) { file.Write(p.x); file.Write(p.y); file.Write(p.z); }
+            }
+            finally { Destroy(mesh); }
         }
 
         private void SetupCamera()
@@ -368,11 +440,27 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime = _previousDelta;
             if (_camera) _camera.targetTexture = null;
             if (_image) _image.Release();
-            string summary = $"{(passed ? "PASS" : "FAIL")} {_passed}/6 species {_screens}/26 frames {_folder} {detail}";
+            var args = Environment.GetCommandLineArgs();
+            string scope = Array.IndexOf(args, "-cs-step-audio") >= 0 ? "local footsteps" :
+                Array.IndexOf(args, "-cs-field-motion") >= 0 ? $"{_passed}/6 species in field" :
+                $"{_passed}/6 species {_screens}/26 frames";
+            string summary = $"{(passed ? "PASS" : "FAIL")} {scope} {_folder} {detail}";
             try { File.WriteAllText(_result, summary); }
             catch (Exception e) { Debug.LogError(e); passed = false; }
             if (!passed) Debug.LogError(summary);
             Application.Quit(passed ? 0 : 1);
+        }
+    }
+}
+namespace ClawCanopy.Prototype
+{
+    public sealed partial class PrototypePlayer
+    {
+        internal LocalFootsteps StepAudio => _steps;
+        internal void StepInput(Vector2 direction,string gait)
+        {
+            _sendTimer=.15f;
+            CmdInput(direction,0,0,gait=="sprint",gait=="crouch",false,false,false,false);
         }
     }
 }

@@ -228,6 +228,11 @@ namespace ClawCanopy.Prototype
                 QuotaChecks.Run(test.Substring(6));
                 return;
             }
+            if (test == "footsteps")
+            {
+                FootstepChecks.Run();
+                return;
+            }
             if (test.StartsWith("turn/"))
             {
                 CheckTurn(test.Substring(5));

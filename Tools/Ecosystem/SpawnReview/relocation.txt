@@ -1,0 +1,17 @@
+Baseline obstructed: 1/5, unchecked Vector3 { x = -39, y = 0, z = 39, sqrMagnitude = 3042 }, rays=594, capsules=589
+Baseline isolated: 1/5, valid leader, rays=456, capsules=451
+Blocked trial: lost homes=1, skipped dependents=4, rays=139, capsules=139
+Isolated trial: omitted=4, rays=536, capsules=527
+Compy z=40: 5/5, rescues=4, probes=60
+Compy z=105: 5/5, rescues=4, probes=60
+Pachy z=40: 2/2, rescues=2, probes=23
+Pachy z=105: 2/2, rescues=2, probes=23
+Para z=40: 3/3, rescues=2, probes=23
+Para z=105: 3/3, rescues=2, probes=23
+Raptor z=40: 1/1, rescues=1, probes=11
+Raptor z=105: 1/1, rescues=1, probes=11
+Iguanodon z=40: 1/1, rescues=1, probes=11
+Iguanodon z=105: 1/1, rescues=1, probes=11
+Rex z=40: 1/1, rescues=1, probes=11
+Rex z=105: 1/1, rescues=1, probes=11
+PASS relocation

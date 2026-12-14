@@ -2,6 +2,24 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 11:20 PM Eastern
+
+RecoveryPrototype 60C51158 built 11:17 PM Eastern. Both Windows shortcuts resolve to this executable. Environment package passed. The main player recorded autonomous travel and animated mesh motion for all six species at 04:19:42 UTC. Nine local playback checks passed across leaf litter, timber and dirt. The guest audio mix still needs a listening pass. Lobby shows the local build timestamp and short ID.
+
+Local two-process checks on this build passed. Rescue n7wnvj9c verified 1 HP return and a guest health purchase to 26 HP for 40 cash. Encounter lhl0l4bx verified a successful turn, one down on a miss and immediate spectator camera. Steam invites and actual internet latency remain untested.
+
+CrewPreview captured all 26 gait views and an autonomous Iguanodon entering fog after the small-step fix. Its silhouette remains visible above grass. The AI lost sight through the fog. Next test unseen foot poses, landing contact and death before accepting any Raptor or Compy skin changes. Adult Rex tow still clips through both bridge decks. The head fit experiment stays development-only because it left deep clipping and added rail contacts.
+
+## December 13, 11:06 PM Eastern
+
+The play build is in use. Leave it running and keep graphical trials queued. Lobby source now shows local build time and the first eight build ID characters. Extracted code identified all three packages correctly and passed the missing metadata check. Six HUD layouts passed. A development-only adult Rex head fit experiment is ready for a separate preview build. Use the four crossing checks with -cs-head-fit and compare RexHeadFitChecks to RexBridgeChecks. No changes to production physics. Also run the revised -cs-fog-shelter-check and -cs-gait-check with foot exports.
+
+## December 13, 11:03 PM Eastern
+
+CrewPreview reran all four adult Rex crossings serially after the animation fix. All cleared with zero rail hits. All failed the 5 cm deck limit. In west south, west north, east north and east south order, worst skin depths were 2.422, 2.435, 2.512 and 2.298 m. Reconstructed source depths still reached 2.011, 2.009, 2.040 and 1.991 m. The nearest hull was Head_M in every case. Inspect head support before adjusting the visual rotation limits. West north also exceeded 3× on seven samples. See Builds/CrewPreview/RexBridgeChecks per-crossing deckPair.txt.
+
+Online owns the grass-free observer fix after the first fog shelter staging failure. Animation tests foot weights offline. Ecosystem tests bounded spawn fallback, Controls tests footstep reach, Audio prototypes travel-based footsteps and HUD reviews build identification. Lead holds the build queue.
+
 ## December 13, 10:50 PM Eastern
 
 Host purchases and guest purchases now check shop readiness before spending. The guest regression rejects a purchase during reset, while the host is dead or while the host is outside a saved shop. Regular co-op purchases preserve shared cash and host health. All 35 controls groups and 19 isolated pod prompt checks passed. The guest tests simulate network timing.

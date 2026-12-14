@@ -1,0 +1,71 @@
+Fallback, terrain Y, start minus terrain, normal Y
+Raptor -65.0 31.0 -0.05 0.15 1.0
+Raptor -66.548 110.947 -0.05 0.15 1.0
+Raptor 80.0 102.0 -0.05 0.15 1.0
+Iguanodon -48.0 123.0 -0.05 0.15 1.0
+Parasaurolophus -64.0 121.0 -0.05 0.15 1.0
+TRex -57.172 45.828 -0.05 0.15 1.0
+Compsognathus -39 39 -0.05 0.05 1.0
+Pachycephalosaurus 34 108 -0.05 0.05 1.0
+Fallback pairs <24 [('Raptor', 'TRex', 16.77), ('Raptor', 'Iguanodon', 22.12), ('Raptor', 'Parasaurolophus', 10.37), ('Iguanodon', 'Parasaurolophus', 16.12), ('TRex', 'Compsognathus', 19.41)]
+South raw 12561 outside 35 10813 normal pass 10567
+yard within a 21m roam goal 329 hatch within 33m white-light range 44 camp road footprint 273
+nearest possible by terrain only [('yard', (13.45, (28, 21))), ('hatch', (27.94, (-35, 3)))]
+Compy follower bound yard 13.45 (28, 21) possible home (18, 31)
+Compy follower bound hatch 25.33 (-35, -7) possible home (-45, 3)
+North raw 11850 outside 35 11850 normal pass 11842
+yard within a 21m roam goal 0 hatch within 33m white-light range 0 camp road footprint 0
+nearest possible by terrain only [('yard', (73.0, (-18, 85))), ('hatch', (93.95, (-10, 85)))]
+Spacing example: Raptor (50, 30) Compy home (74, 30) follower (64, 30) gap 14.0
+
+ 20261214-033357-204-UTC 15 rows
+count deviations {}
+XZ fallback matches []
+outside leader domain []
+min normal 0.95
+Parasaurolophus possible homes [(56.0, 22.0)] 3D min/max 10.2 12.73 pairs >15 0 of 3
+Compsognathus possible homes [(70.0, 106.0)] 3D min/max 4.29 11.43 pairs >15 0 of 10
+Pachycephalosaurus possible homes [(83.0, 28.0), (82.0, 32.0)] 3D min/max 4.13 4.13 pairs >15 0 of 1
+closest cross-species (26.92582403567252, 'Raptor', 'TRex', (-78.0, 99.0), (-92.0, 122.0))
+same-group spacing violations []
+
+ 20261214-033916-665-UTC 15 rows
+count deviations {}
+XZ fallback matches []
+outside leader domain [('Compsognathus', (-88.0, 140.0))]
+min normal 0.938
+Parasaurolophus possible homes [(-25.0, 104.0)] 3D min/max 10.2 13.01 pairs >15 0 of 3
+Compsognathus possible homes [(-94.0, 130.0)] 3D min/max 4.12 19.21 pairs >15 2 of 10
+Pachycephalosaurus possible homes [(41.0, 133.0), (37.0, 133.0)] 3D min/max 4.01 4.01 pairs >15 0 of 1
+closest cross-species (28.160255680657446, 'Raptor', 'Iguanodon', (-50.0, 25.0), (-78.0, 22.0))
+same-group spacing violations []
+
+ 20261214-034301-643-UTC 15 rows
+count deviations {}
+XZ fallback matches []
+outside leader domain [('Compsognathus', (101.0, -2.0)), ('Compsognathus', (96.0, -3.0))]
+min normal 0.97
+Parasaurolophus possible homes [(-92.0, 87.0)] 3D min/max 10.82 14.04 pairs >15 0 of 3
+Compsognathus possible homes [(97.0, 6.0)] 3D min/max 5.0 18.98 pairs >15 3 of 10
+Pachycephalosaurus possible homes [(-56.0, 16.0), (-48.0, 11.0)] 3D min/max 9.43 9.43 pairs >15 0 of 1
+closest cross-species (32.01562118716424, 'TRex', 'Iguanodon', (-51.0, 90.0), (-52.0, 122.0))
+same-group spacing violations []
+
+ 20261214-034516-222-UTC 15 rows
+count deviations {}
+XZ fallback matches []
+outside leader domain []
+min normal 0.996
+Parasaurolophus possible homes [(-75.0, 18.0)] 3D min/max 9.22 14.04 pairs >15 0 of 3
+Compsognathus possible homes [(84.0, 46.0), (86.0, 42.0), (88.0, 37.0)] 3D min/max 4.48 16.15 pairs >15 1 of 10
+Pachycephalosaurus possible homes [(-74.0, 92.0), (-75.0, 100.0)] 3D min/max 8.07 8.07 pairs >15 0 of 1
+closest cross-species (24.186773244895647, 'Compsognathus', 'TRex', (92.0, 46.0), (116.0, 49.0))
+same-group spacing violations []
+
+Species total unique SW SE NW NE nearest origin/yard/hatch
+Pachycephalosaurus 8 8 2 2 2 2 49.24 30.0 43.14
+Compsognathus 20 20 0 10 5 5 86.76 65.39 95.58
+Raptor 12 12 3 1 6 2 55.9 34.54 52.66
+TRex 4 4 0 1 2 1 103.45 84.69 107.2
+Iguanodon 4 4 1 1 2 0 53.94 35.0 61.25
+Parasaurolophus 12 12 3 3 6 0 50.16 29.12 58.86

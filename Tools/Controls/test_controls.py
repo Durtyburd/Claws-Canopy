@@ -91,6 +91,15 @@ def drive_code(player):
             block(player, "private void FollowCab(") + "\n}\n")
 
 
+def footstep_code(player):
+    """Supply controller samples to the live reach and eligibility properties."""
+    properties = [block(player, "internal float FootstepReach")]
+    for name in ("IsSpectator", "IsAlive", "Seated", "ExposedOnFoot"):
+        prop, = re.findall(rf"(?:public|internal) bool {name}\s*=>[^;]+;", player)
+        properties.append(prop)
+    return "\npartial class FootstepChecks {\n" + "\n".join(properties) + "\n}\n"
+
+
 def turn_code(player):
     """Follow the command through the actual on-foot pose and pull calls."""
     fixed = block(player, "private void FixedUpdate()")
@@ -276,6 +285,7 @@ def production():
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
             drive_code(read("PrototypePlayer.cs")) + turn_code(read("PrototypePlayer.cs")) + drag_code() +
+            footstep_code(read("PrototypePlayer.cs")) +
             crew_code() + departure_code(read("PrototypePlayer.cs")) + "\n}")
 
 
@@ -307,7 +317,8 @@ class ControlsTests(unittest.TestCase):
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
-                        HERE / "TurnChecks.cs", HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
+                        HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs",
+                        HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -346,6 +357,9 @@ class ControlsTests(unittest.TestCase):
                 owner.communicate(input="release\n", timeout=15)
             self.assertEqual(owner.returncode, 0)
         subprocess.run(command + ["slots/reopen"], cwd=directory, check=True, timeout=15)
+
+    def test_footstep_reach(self):
+        self.run_case("footsteps")
 
     def test_quota_checkpoints(self):
         for case in ("roundtrip", "failed", "saturation", "invalid", "history"):

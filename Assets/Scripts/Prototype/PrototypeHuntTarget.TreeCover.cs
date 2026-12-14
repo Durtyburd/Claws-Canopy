@@ -17,7 +17,7 @@ namespace ClawCanopy.Prototype
         private CapsuleCollider _tree;
         private PrototypePlayer _treeObserver;
         private Vector3 _treeGoal, _treeEye, _treeChest;
-        private float _treeRetry, _approachDeadline;
+        private float _treeRetry, _approachDeadline, _coverStride;
         private bool _lostObserver;
 
         private bool CoverActive => !dead && _hideStart > 0 && NetworkTime.time - _hideStart < HideSeconds;
@@ -58,6 +58,7 @@ namespace ClawCanopy.Prototype
         private void LeaveTree()
         {
             _tree = null;
+            _coverStride = 0;
             _fogShelter = false;
             _treeObserver = null;
             _hideStart = 0;
@@ -299,9 +300,15 @@ namespace ClawCanopy.Prototype
                 RecordMovementMode(_fogShelter ? "FogHide" : "TreeHide");
                 return true;
             }
-            Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, CoverSpeed * dt);
+            // Very short horizontal components can disappear in the controller
+            // slide after ground contact. Keep distance until a 5 mm stride.
+            _coverStride += CoverSpeed * dt;
+            if (_coverStride < .005f) return true;
+            float elapsed = _coverStride / CoverSpeed;
+            Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, _coverStride);
+            _coverStride = 0;
             if (!ForestHabitat.CanStep(feet, feet+step, _controller)) { LeaveTree(); return false; }
-            _controller.Move(step + Vector3.down * (7f * dt));
+            _controller.Move(step + Vector3.down * (7f * elapsed));
             return true;
         }
     }

@@ -39,6 +39,41 @@ namespace ClawCanopy.Prototype
         private RiverNightView _weather;
         [SerializeField] private GameObject fieldModel;
         private FieldTorch _torch;
+        private LocalFootsteps _steps;
+        private Vector3 _stepOrigin;
+        private float _stepElapsed;
+        private bool _stepping;
+
+        private void SampleSteps()
+        {
+            if (_steps==null) return;
+            if (!ExposedOnFoot || InShip || Jumping || !Session || !Session.Run || !Session.Run.IsNightActive)
+            {
+                if (_stepping) _steps.Reset();
+                _stepping=false;
+                return;
+            }
+            Vector3 root=transform.position;
+            if (!_stepping)
+            {
+                _stepOrigin=root;
+                _stepElapsed=0;
+                _stepping=true;
+            }
+            // Sample at most 25 Hz so a guest interpolating snapshots and a
+            // host rendering faster than physics use comparable displacement.
+            _stepElapsed+=Time.deltaTime;
+            if (_stepElapsed<.04f) return;
+            var v=(root-_stepOrigin)/_stepElapsed;
+            var gait=low ? StepGait.Crouch : v.x*v.x+v.z*v.z>22f ? StepGait.Sprint : StepGait.Walk;
+            // A guest's CharacterController is disabled. Use the same actual
+            // support probe on both peers and ignore this player's own hull.
+            bool floor=InteractionRay(root+Vector3.up*.32f,Vector3.down,out var hit,.56f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && hit.normal.y>.55f;
+            _steps.Tick(true,root,_stepElapsed,gait,floor,hit.collider);
+            _stepElapsed=0;
+            _stepOrigin=root;
+        }
         internal CrewRagdoll Fall { get; private set; }
         private FieldMenu _menu;
         internal FieldMenu Menu => _menu;
@@ -233,6 +268,9 @@ namespace ClawCanopy.Prototype
             _camera.backgroundColor = RenderSettings.fog ? RenderSettings.fogColor : new Color(0.009f, 0.014f, 0.024f);
             view.AddComponent<AudioListener>();
             ForestAudio.Attach(_camera);
+            var samples=new System.Collections.Generic.Dictionary<string,AudioClip>();
+            foreach(var clip in Resources.LoadAll<AudioClip>("ForestSteps")) samples[clip.name]=clip;
+            _steps=new LocalFootsteps(view.AddComponent<AudioSource>(),samples,GetInstanceID());
             _light = view.AddComponent<Light>(); _light.type = LightType.Spot;
             _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
@@ -366,7 +404,7 @@ namespace ClawCanopy.Prototype
 
         private void LateUpdate()
         {
-            if (isLocalPlayer) UpdateBackupView();
+            if (isLocalPlayer) { UpdateBackupView(); SampleSteps(); }
             if (IsSpectator)
             {
                 if (_remoteLight) _remoteLight.enabled=false;

@@ -27,6 +27,56 @@ namespace ClawCanopy.Prototype
         private SkinnedMeshRenderer _skin;
         private ConfigurableJoint[] _joints;
         private Collider[] _hulls;
+        private bool _trialHead;
+
+        // Opt-in comparison only. Fit overlapping spheres to the forward
+        // silhouette in the actual death pose, then let the head carry them.
+        private void FitTrialHead()
+        {
+            var head=Array.Find(_cargo.GetComponentsInChildren<Rigidbody>(),part=>part.name=="Head_M");
+            Require(head,"Missing head body");
+            var root=_cargo.transform;
+            var forward=root.forward;
+            var origin=head.transform.position;
+            var vertices=_baked.vertices;
+            var world=_skin.transform.localToWorldMatrix;
+            float end=0;
+            for(int i=0;i<vertices.Length;i++)
+            {
+                vertices[i]=world.MultiplyPoint3x4(vertices[i]);
+                end=Mathf.Max(end,Vector3.Dot(vertices[i]-origin,forward));
+            }
+            Require(end>.5f && end<5,"Unexpected muzzle extent "+end);
+            var scale=head.transform.lossyScale;
+            float unit=Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z));
+            var previous=_cargo.GetComponentsInChildren<Collider>();
+            int sections=Mathf.CeilToInt(end/.50f);
+            for(int i=0;i<sections;i++)
+            {
+                float depth=end*(i+.5f)/sections;
+                var bounds=new Bounds();
+                int count=0;
+                foreach(var v in vertices)
+                {
+                    if(Mathf.Abs(Vector3.Dot(v-origin,forward)-depth)>end*.55f/sections) continue;
+                    if(count++==0) bounds=new Bounds(v,Vector3.zero);
+                    else bounds.Encapsulate(v);
+                }
+                if(count==0) continue;
+                float radius=0;
+                foreach(var v in vertices)
+                    if(Mathf.Abs(Vector3.Dot(v-origin,forward)-depth)<=end*.55f/sections)
+                        radius=Mathf.Max(radius,Vector3.Distance(v,bounds.center));
+                var sphere=head.gameObject.AddComponent<SphereCollider>();
+                sphere.center=head.transform.InverseTransformPoint(bounds.center);
+                sphere.radius=Mathf.Clamp(radius+.05f,.25f,1.05f)/unit;
+                foreach(var other in previous)
+                    if(other.enabled && other.attachedRigidbody!=head) Physics.IgnoreCollision(sphere,other,true);
+                Debug.Log($"Head trial section={i} depth={depth:F3} count={count} radius={sphere.radius*unit:F3}");
+            }
+            head.ResetCenterOfMass();
+            head.ResetInertiaTensor();
+        }
         private BoxCollider[] _rails;
         private Vector3 _center, _forward;
         private float _halfSpan;
@@ -51,6 +101,7 @@ namespace ClawCanopy.Prototype
         private RenderTexture _image;
         private Texture2D _pixels;
         private RexRailObserver _observer;
+        private DeckPair _pair;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
@@ -60,7 +111,7 @@ namespace ClawCanopy.Prototype
                 !Array.Exists(args, a => a == "-cs-rex-bridge-check")) return;
             foreach (var a in args)
                 if (a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) && a != "-csdev" &&
-                    a != "-cs-rex-bridge-check" && a != "-cs-crossing") return;
+                    a != "-cs-rex-bridge-check" && a != "-cs-head-fit" && a != "-cs-crossing") return;
             int index = Array.IndexOf(args, "-cs-crossing");
             string trial = index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
             if (index != Array.LastIndexOf(args, "-cs-crossing") ||
@@ -72,8 +123,9 @@ namespace ClawCanopy.Prototype
                 return;
             }
             var test = new GameObject("Local Rex crossing").AddComponent<RexBridgeHaulCheck>();
+            test._trialHead=Array.IndexOf(args,"-cs-head-fit")>=0;
             test._trial = trial;
-            test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "RexBridgeChecks", trial);
+            test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, test._trialHead ? "RexHeadFitChecks" : "RexBridgeChecks", trial);
             test._deadline = Time.realtimeSinceStartup + 155;
             test._previousDt = Time.captureDeltaTime;
             test.StartCoroutine(test.Guard(test.Run()));
@@ -110,6 +162,7 @@ namespace ClawCanopy.Prototype
         private IEnumerator Run()
         {
             Directory.CreateDirectory(_folder);
+            File.WriteAllText(Path.Combine(_folder, "deckPair.txt"), "Awaiting peak deck sample");
             File.WriteAllText(Path.Combine(_folder, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             yield return null;
             var manager = FindAnyObjectByType<PrototypeSessionManager>();
@@ -163,9 +216,11 @@ namespace ClawCanopy.Prototype
             _cargo.GetComponent<PrototypeHuntTarget>().TakeDamage(10000);
             var rig = _cargo.GetComponent<PrototypeCreatureRagdoll>();
             _joints = _cargo.GetComponentsInChildren<ConfigurableJoint>();
+            if (_trialHead) FitTrialHead();
             _hulls = _cargo.GetComponentsInChildren<Collider>();
             Require(rig && rig.IsActive && _joints.Length == 14 && rig.ArticulatedBodyCount == 14 &&
                 _skin.sharedMesh.name.StartsWith("Fallen "), "Missing adult articulated skin");
+            _pair = new DeckPair(this);
             _observer = _rails[0].gameObject.AddComponent<RexRailObserver>();
             _observer.Load = _cargo.transform;
             _observer.Truck = _truck.transform;
@@ -350,6 +405,7 @@ namespace ClawCanopy.Prototype
                 _maxDepth = depth;
                 _depthStep = _samples;
                 _depthVertex = deepest;
+                _pair.Record(this, matrix);
             }
             if (inside > 0) _skinFrames++;
             if (penetrating > 0) _hullFrames++;
@@ -380,6 +436,198 @@ namespace ClawCanopy.Prototype
             _maxStretched = Mathf.Max(_maxStretched, stretched);
             _trace.WriteLine(FormattableString.Invariant($"{_samples},{_samples*Dt:F3},{Progress(_truck.Body.position):F3},{Progress(_cargo.Body.worldCenterOfMass):F3},{_rear:F3},{_nose:F3},{_truck.SpeedMetresPerSecond:F3},{margin:F4},{gap:F5},{growth:F6},{ratio:F4},{stretched},{_observer.TruckHits},{_observer.LoadHits},{skinMargin:F4},{hullMargin:F4},{inside},{penetrating},{onDeck},{below},{depth:F6},{deepest}"));
             _samples++;
+        }
+
+        // Hold only the worst deck frame. All poses, collider queries and baked
+        // vertices come from the same post-Follow sample, before the next solver step.
+        private sealed class DeckPair
+        {
+            private readonly Transform[] _render, _source;
+            private readonly Rigidbody[] _body;
+            private readonly Matrix4x4[] _bind, _physical, _visible;
+            private readonly Vector3[] _rest, _bakedWorld;
+            private readonly BoneWeight[] _weights;
+            private readonly Collider[] _solid;
+            private readonly Vector3[] _start, _end;
+            private readonly float[] _radius;
+            private readonly System.Text.StringBuilder _rows = new System.Text.StringBuilder(8192);
+            private float _nearest, _maxPivot;
+            private string _nearestName;
+            private int _step = -1, _vertex;
+
+            internal DeckPair(RexBridgeHaulCheck test)
+            {
+                var skin = test._skin;
+                _render = skin.bones;
+                _bind = skin.sharedMesh.bindposes;
+                _weights = skin.sharedMesh.boneWeights;
+                _rest = skin.sharedMesh.vertices;
+                _bakedWorld = new Vector3[_rest.Length];
+                int count = _render.Length;
+                Require(count == test._joints.Length + 1 && _render[0] == test._cargo.transform &&
+                    _bind.Length == count && _weights.Length == _rest.Length, "Unexpected fallen binding");
+                _source = new Transform[count];
+                _body = new Rigidbody[count];
+                _physical = new Matrix4x4[count];
+                _visible = new Matrix4x4[count];
+                _source[0] = _render[0];
+                _body[0] = test._cargo.Body;
+                // CarcassSkin.Copy prefixes each source name. Match uniquely,
+                // never assume GetComponentsInChildren uses serialized rig order.
+                var used = new HashSet<Transform>();
+                for (int i = 1; i < count; i++)
+                {
+                    foreach (var joint in test._joints)
+                    {
+                        if (_render[i].name != "Skin " + joint.name) continue;
+                        Require(!_source[i], "Ambiguous physics joint " + joint.name);
+                        _source[i] = joint.transform;
+                    }
+                    Require(_source[i] && used.Add(_source[i]), "Unpaired skin pivot " + _render[i].name);
+                    _body[i] = _source[i].GetComponent<Rigidbody>();
+                    Require(_body[i], "Missing source body");
+                }
+                _solid = Array.FindAll(test._hulls, h => h.enabled && !h.isTrigger && h.gameObject.activeInHierarchy);
+                foreach (var body in _body)
+                    Require(Array.Exists(_solid, h => h.attachedRigidbody == body), "Missing active hull on " + body.name);
+                _start = new Vector3[_solid.Length];
+                _end = new Vector3[_solid.Length];
+                _radius = new float[_solid.Length];
+            }
+
+            private static string V(Vector3 v) => FormattableString.Invariant($"({v.x:F6} {v.y:F6} {v.z:F6})");
+
+            internal void Record(RexBridgeHaulCheck test, Matrix4x4 world)
+            {
+                _step = -1;
+                _vertex = test._depthVertex;
+                Require(_rest.Length == test._points.Count, "Baked vertex order unavailable");
+                for (int i = 0; i < _rest.Length; i++)
+                    _bakedWorld[i] = world.MultiplyPoint3x4(test._points[i]);
+                Vector3 worst = _bakedWorld[_vertex];
+                _rows.Clear();
+                _rows.AppendLine(FormattableString.Invariant($"trial={test._trial} step={test._samples} time_s={test._samples * Dt:F3} deckY={test._center.y:F6} vertex={_vertex} baked={V(worst)}"));
+                _rows.AppendLine("slot name bodyPosition sourcePivot skinPivot skinMinusSource pivotGapM rotationDeg bodySourceGapM bodySourceDeg");
+                _maxPivot = 0;
+                for (int i = 0; i < _source.Length; i++)
+                {
+                    var s = _source[i];
+                    var r = _render[i];
+                    var b = _body[i];
+                    _physical[i] = s.localToWorldMatrix * _bind[i];
+                    _visible[i] = r.localToWorldMatrix * _bind[i];
+                    var delta = r.position - s.position;
+                    _maxPivot = Mathf.Max(_maxPivot, delta.magnitude);
+                    _rows.AppendLine(FormattableString.Invariant($"{i} {s.name} {V(b.position)} {V(s.position)} {V(r.position)} {V(delta)} {delta.magnitude:F6} {Quaternion.Angle(s.rotation,r.rotation):F4} {Vector3.Distance(b.position,s.position):F6} {Quaternion.Angle(b.rotation,s.rotation):F4}"));
+                }
+
+                // Root_M is the compound pelvis shape, distinct from the cargo
+                // root pivot. ClosestPoint uses the actual solid, including its scale.
+                _nearest = float.PositiveInfinity;
+                _rows.AppendLine("slot shape name centre radiusM axisStart axisEnd closestToVertex outsideM boundsBottomMinusDeckM entireBoundsOverFlatDeck");
+                for (int index = 0; index < _solid.Length; index++)
+                {
+                    var h = _solid[index];
+                    Require(h.enabled && !h.isTrigger && h.gameObject.activeInHierarchy, "Hull state changed during haul");
+                    int slot = Array.IndexOf(_body, h.attachedRigidbody);
+                    Require(slot >= 0, "Unpaired collider " + h.name);
+                    var t = h.transform;
+                    Vector3 scale = t.lossyScale;
+                    scale = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    Vector3 centre, half = Vector3.zero;
+                    float radius;
+                    if (h is CapsuleCollider capsule)
+                    {
+                        int axis = capsule.direction;
+                        centre = t.TransformPoint(capsule.center);
+                        radius = capsule.radius * Mathf.Max(scale[(axis+1)%3], scale[(axis+2)%3]);
+                        half[axis] = Mathf.Max(0, capsule.height * scale[axis] * .5f - radius);
+                        half = t.TransformDirection(half);
+                    }
+                    else if (h is SphereCollider sphere)
+                    {
+                        centre = t.TransformPoint(sphere.center);
+                        radius = sphere.radius * Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
+                    }
+                    else throw new InvalidOperationException("Unknown hull shape " + h.GetType().Name);
+                    _start[index] = centre - half;
+                    _end[index] = centre + half;
+                    _radius[index] = radius;
+                    var bounds = h.bounds;
+                    bool flat = Mathf.Abs(bounds.center.x - test._center.x) + bounds.extents.x <= test._flatHalfWidth &&
+                        Mathf.Abs(test.Progress(bounds.center)) + bounds.extents.z <= test._halfSpan;
+                    var closest = h.ClosestPoint(worst);
+                    float gap = Vector3.Distance(closest, worst);
+                    if (gap < _nearest) { _nearest = gap; _nearestName = h.name; }
+                    _rows.AppendLine(FormattableString.Invariant($"{slot} {h.GetType().Name} {h.name} {V(centre)} {radius:F6} {V(centre-half)} {V(centre+half)} {V(closest)} {gap:F6} {bounds.min.y-test._center.y:F6} {flat}"));
+                }
+                _step = test._samples;
+            }
+
+            private Vector3 Skin(int i, Matrix4x4[] matrices)
+            {
+                var w = _weights[i];
+                var v = _rest[i];
+                return matrices[w.boneIndex0].MultiplyPoint3x4(v) * w.weight0 +
+                    matrices[w.boneIndex1].MultiplyPoint3x4(v) * w.weight1 +
+                    matrices[w.boneIndex2].MultiplyPoint3x4(v) * w.weight2 +
+                    matrices[w.boneIndex3].MultiplyPoint3x4(v) * w.weight3;
+            }
+
+            // Signed distance to the union of recorded sphere/capsule shapes.
+            // Compare the exterior gap at the deepest vertex to live ClosestPoint.
+            private float Clearance(Vector3 vertex)
+            {
+                float nearest = float.PositiveInfinity;
+                for (int i = 0; i < _radius.Length; i++)
+                {
+                    var segment = _end[i] - _start[i];
+                    var delta = vertex - _start[i];
+                    float t = segment.sqrMagnitude > 0 ?
+                        Mathf.Clamp01(Vector3.Dot(delta, segment) / segment.sqrMagnitude) : 0;
+                    nearest = Mathf.Min(nearest, (delta - segment * t).magnitude - _radius[i]);
+                }
+                return nearest;
+            }
+
+            // Resolve the counterfactual mesh once, from frozen matrices only.
+            // Identical bind poses and weights isolate the effect of the copied pivots.
+            internal string Write(RexBridgeHaulCheck test)
+            {
+                string path = Path.Combine(test._folder, "deckPair.txt");
+                if (_step < 0 || _step != test._depthStep)
+                {
+                    File.WriteAllText(path, "No complete deck penetration snapshot");
+                    return "pairedStep=none";
+                }
+                int sourceBelow = 0, bakedBelow = 0, outside = 0;
+                float sourceDepth = 0, maxError = 0;
+                for (int i = 0; i < _rest.Length; i++)
+                {
+                    var source = Skin(i, _physical);
+                    var visible = _bakedWorld[i];
+                    if (Mathf.Abs(test.Progress(visible)) <= test._halfSpan &&
+                        Mathf.Abs(visible.x - test._center.x) <= test._flatHalfWidth && visible.y < test._center.y)
+                    {
+                        bakedBelow++;
+                        if (Clearance(visible) > 0) outside++;
+                    }
+                    maxError = Mathf.Max(maxError, Vector3.Distance(Skin(i, _visible), _bakedWorld[i]));
+                    if (Mathf.Abs(test.Progress(source)) > test._halfSpan ||
+                        Mathf.Abs(source.x - test._center.x) > test._flatHalfWidth || source.y >= test._center.y) continue;
+                    sourceBelow++;
+                    sourceDepth = Mathf.Max(sourceDepth, test._center.y - source.y);
+                }
+                var w = _weights[_vertex];
+                var paired = Skin(_vertex, _physical);
+                _rows.AppendLine(FormattableString.Invariant($"bakedBelow={bakedBelow} outsideHullBelow={outside} vertexSignedHullM={Clearance(_bakedWorld[_vertex]):F6} sourceSignedHullM={Clearance(paired):F6}"));
+                _rows.AppendLine(FormattableString.Invariant($"weights={w.boneIndex0}:{w.weight0:F7} {w.boneIndex1}:{w.weight1:F7} {w.boneIndex2}:{w.weight2:F7} {w.boneIndex3}:{w.weight3:F7}"));
+                _rows.AppendLine($"sourceVertex={V(paired)} reconstructedSkin={V(Skin(_vertex, _visible))} skinMinusSource={V(_bakedWorld[_vertex]-paired)}");
+                string summary = FormattableString.Invariant($"pairedStep={_step} maxPivotM={_maxPivot:F6} nearestHull={_nearestName} outsideM={_nearest:F6} sourceBelow={sourceBelow} sourceDepthM={sourceDepth:F6} maxBakeErrorM={maxError:F7}");
+                _rows.AppendLine(summary);
+                File.WriteAllText(path, _rows.ToString());
+                return summary;
+            }
         }
 
         private void SetupCamera()
@@ -455,6 +703,15 @@ namespace ClawCanopy.Prototype
                     message + "\n" + FormattableString.Invariant($"samples={_samples} photos={_photos} rear={_rear:F3} minMargin={_minMargin:F4} railFrames={_railFrames} truckHits={_observer?.TruckHits} rexHits={_observer?.LoadHits} gap={_maxGap:F5} growth={_maxGrowth:F6} ratio={_maxRatio:F4} triangle={_peakTriangle} peakTick={_peakTick} stretched={_maxStretched}");
                 report += FormattableString.Invariant($"\nskinFrames={_skinFrames} hullFrames={_hullFrames} skinMargin={_minSkin:F4} hullBoundsMargin={_minHull:F4} blank={_blank} {_closest}");
                 report += FormattableString.Invariant($"\ndeckY={_center.y:F5} deckFrames={_deckFrames} belowFrames={_belowFrames} maxBelow={_maxBelow} maxDepth={_maxDepth:F6} depthStep={_depthStep} depthVertex={_depthVertex}");
+                if (_pair != null)
+                {
+                    try { report += "\n" + _pair.Write(this); }
+                    catch (Exception error)
+                    {
+                        ok = false;
+                        report = "FAIL " + report.Substring(5) + "\nDeck comparison failed: " + error;
+                    }
+                }
                 File.WriteAllText(Path.Combine(_folder, "result.txt"), report);
                 Debug.Log(report);
             }

@@ -1,0 +1,78 @@
+# Raptor bed clearance
+
+From the project root run `python -B Tools/Art/BedFit/screen.py`. Uses the current scene, winch slots, truck_sightlines GLB transform and existing CrewPreview captures. Distances are metres in truck axes (+Z toward cab). No scene or game writes.
+
+## Truck geometry
+
+Slot COM Y 1.10 and Z −1.25. The solid chassis spans X ±1.30, Y 1.00–1.60 and Z ±2.60. All three target points are 500 mm inside its upper face. Cab front spans Z 2.00–2.40. Wheel proxy tops are Y 1.00. The rendered shell spans X ±1.3042, Y 0–3.3367, Z ±3.10.
+
+| Slot X | First surface above COM | Next surface Y | Vertical clearance above chassis to next surface | First shell hit on level photo ray to COM |
+|---|---:|---:|---:|---:|
+| −0.65 | 1.5288 | 2.0280 | 0.4280 | 87.67% |
+| 0 | 1.5281 | none | open on ray | 83.72% |
+| +0.65 | 1.5288 | none | open on ray | 91.72% |
+
+Visible deck is approximately 428–429 mm above the target. At Z −1.60 both outer rays encounter material at Y 1.6805. At Y 1.61, Z −1.25 lateral surfaces occur at X −1.0258, −0.7151, +0.7030 and +1.0258. A clear vertical ray says little about a wide load. Photo rays use the idealized (+6,+3.5,−2) camera offset. They demonstrate geometric occlusion of the target, without predicting material opacity or pixel coverage.
+
+## Actual ReturnHaulChecks on 2026-12-14
+
+| Run | Box hits out of 1,247 at secured / turn / camp / dock | Estimated low Y at secured | Lift to chassis top | Root minus COM at final reel and first bed |
+|---|---|---:|---:|---|
+| 125228-117 | 474 / 474 / 474 / 474 | 0.24018 | 1.35982 | (0.9114, 0.2989, −0.1685) |
+| 125321-582 | 400 / 399 / 400 / 400 | 0.22008 | 1.37992 | (0.9555, 0.1643, 0.0915) |
+| 125338-156 | 370 / 370 / 370 / 370 | 0.26068 | 1.33932 | (0.9688, 0.0484, 0.0862) |
+
+Every fourth vertex, combined boxes including contact within 0.1 mm. Estimated local heights subtract truck origin from world low assuming level truck. The lowest unsampled point may need more lift. All 15 parts were frozen during secure transport. Peak slot error was 62.79 mm in motion. The root offsets already differ before secure and persist into bed placement. The fallen skin is bound at death. Truck-relative freezing preserves the arriving orientation. Sparse traces lack roll, pitch and per-vertex correspondence to test shape changes.
+
+## Independent translation screen
+
+LeftHandoffChecks 20261214-080051-512-UTC original full Raptor skins recentered on ROOT physics site, fixed source axes, no refit or rotation. These poses approximate possible rolls. No matching to hauled specimens is implied.
+
+| Pose and physics step | X × Y × Z | Lift from nominal to min Y 1.60 | Left / right outward overhang at respective outer slots | XZ samples |
+|---|---|---:|---|---:|
+| Idle 90 | 1.9565 × 1.0524 × 2.6784 | 0.9539 | 0.2464 / 0.4016 | 150 |
+| Idle 150 | 1.9233 × 1.1570 × 2.5212 | 1.0433 | 0.2355 / 0.3793 | 195 |
+| Attack 150 | 1.7108 × 0.9692 × 2.7539 | 0.8555 | 0.2101 / 0.1922 | 152 |
+| Attack 250 | 1.5779 × 1.3643 × 2.9001 | 1.3536 | 0 / 0.3419 | 110 |
+
+No center-slot or longitudinal overhang at stock XZ within the generous rear envelope X ±1.3042, Z −3.10 to 0. This is a single-layer screen only. Every pose at every stock slot crossed the truck GLB at nominal and independently lifted heights. Even after lifting, all 12 crossed rear faces wholly above 1.85 and behind Z 0, consistent with the crane assembly. The welded mesh has no reliable component labels. Lifted poses clear the cab and wheel proxies by axis separation. Low-pose wheel intersections were not classified separately.
+
+All 607 fully contained grid positions (endpoint inclusive, ≤50 mm spacing) crossed the visual truck at each minimum Y of 1.60, 1.65 and 1.70. Extra lift may cause hovering. No single clear sample remained for pairs or triples. Independently, adjacent bodies at 0.65 pitch crossed for all 16 ordered pose pairs both nominal and lifted. At 1.30 pitch, 10/16 nominal and 9/16 lifted crossed. Thus even with truck interference ignored all three stock slots together conflict in these poses.
+
+The test requires a segment piercing a triangle interior in either direction. It can miss touching, coplanar overlap and containment. It prints face witnesses for stock slots. Neither spacing nor these four poses exclude every continuous translation. No stacking, overhang allowance, capacity or solver change follows from this screen.
+
+## Measured full mesh, 20261214-130318-122-UTC
+
+All five digests, tick matches, identity and root/COM checks passed. At tick 37 the incoming COM was (−0.8029, 0.5226, −6.3782), clear of truck. At tick 62 COM was (−0.65, 1.10, −1.25). Maximum per-vertex change after translating COM was 0.0056 mm. At turn it reached 11.10 mm, yet after removing rigid root motion every snapshot stayed within 0.0061 mm of presecure. Physics versus transform pivot gaps stayed below 0.004 mm. Placement of the arriving pose explains the overlap in these samples.
+
+Secured bounds (−0.9766, 0.1644, −2.9338) to (0.3141, 2.2994, −0.2146) were fully within the rear XZ envelope. Strict chassis insets over 0.1 mm affected 1851 / 1851 / 1847 / 1851 of 4988 vertices at secured / turn / camp / dock. Zero cab hits. All four crossed the visual shell including high rear faces. At secure the high rear witness was cargo face 2430 against truck 3203 at (−0.8483, 1.9090, −1.4440). Lifting 1.4356 m to chassis top still crossed truck face 1899 at (−0.7875, 2.2261, −1.3693). All 252 contained XZ placements at each of the three heights crossed. Shifting to the right stock slot adds 0.3099 m lateral overhang.
+
+## Comparison of three measured poses
+
+All 15 snapshots passed the reader checks. Incoming bodies were clear of the truck. After securing, every photo showed a shell crossing and chassis penetration, with no cab hits. Maximum physics to transform pivot gap was under 0.004 mm. All three reached the same target COM (−0.65, 1.10, −1.25).
+
+| Run | Reel → bed tick | Size X × Y × Z (m) | Chassis vertices at secured / turn / camp / dock | Max change after COM translation at secure (mm) | Peak root-aligned change across photos (mm) |
+|---|---|---|---|---:|---:|
+| 130318-122 | 37 → 62 | 1.2907 × 2.1350 × 2.7193 | 1851 / 1851 / 1847 / 1851 | 0.0056 | 0.0061 |
+| 130501-311 | 40 → 65 | 2.0991 × 2.5162 × 1.2652 | 1501 / 1501 / 1497 / 1501 | 0.0051 | 0.0070 |
+| 130518-711 | 38 → 63 | 1.9316 × 2.3190 × 1.8124 | 1553 / 1550 / 1546 / 1553 | 0.0047 | 0.0058 |
+
+| Run | Lift to min Y 1.60 (m) | Left / right outward overhang at respective slots (m) | XZ grid size | No detected shell crossing at extra 0 / 50 / 100 mm |
+|---|---:|---|---:|---|
+| 130318-122 | 1.4356 | 0 / 0.3099 | 252 | 0 / 0 / 0 |
+| 130501-311 | 1.3787 | 0.2361 / 0.5545 | 456 | 0 / 6 / 4 |
+| 130518-711 | 1.4071 | 0.2072 / 0.4159 | 405 | 0 / 0 / 0 |
+
+All 1,113 positions with the lowest point at chassis height crossed the visual shell. All three lifted left-slot poses crossed high rear faces. At actual bed height the second pose missed that high subset while still intersecting the lower truck. The center slot had no overhang, yet every pose intersected the shell there.
+
+After running the reader with --grid for each folder, run `python -B Tools/Art/BedFit/compare.py`. This shifts the measured snapshots by a constant truck-local translation, preserving the observed turn and camp offsets. It approximates motion at a different slot and does not simulate the change in rotational lag from moving the anchor. Of the second pose's six +50 mm exceptions, five crossed at turn and all six at camp. One of four +100 mm exceptions crossed at turn and camp. The other three had no detected crossing at the four photo times, with target X −0.1823, Y 2.5787 and Z −2.4047 / −2.3551 / −2.3055. All three leave 100 mm above the solid chassis at secure. No support or continuous clearance is established.
+
+Offline superposition of secured poses gave body intersections in all nine ordered adjacent pairs including repeated poses at both stock height and individual chassis lifts. At outer spacing 1.30 m only the first pose on the left with either other pose on the right crossed at both heights. Even when bodies miss each other, each still crosses the truck at those slots. No supported translation was found for one, two or three in this screen. Moving a slot vertically alone would leave the high rear geometry in conflict. Preserve the incoming mesh as the control for any later orientation or bed-layout comparison.
+
+## Full-mesh diagnostic
+
+Windows graphical development player only. Lead runs `-csdev -cs-return-haul-check -cs-bed-fit`. No independent startup. Read the completed folder using `python -B Tools/Art/BedFit/read_fit.py Builds/CrewPreview/ReturnHaulChecks/<run> --grid`. Omit --grid for snapshots alone.
+
+Five BDF1 files per run, each at most 320,032 bytes including SHA-256 of preceding bytes. Presecure overwrites on retries and must match the final reel tick. Secured follows 25 ticks later. Turn, camp and dock reuse PhotoAt vertices. The reader checks tick and identity against motion.csv and result.json, reconstructs world root and COM, counts strictly inset box vertices, finds visible shell crossings and compares indexed displacement after COM translation and rigid root alignment. A residual can include changes in part alignment. The four photo times do not necessarily include peak driving lag. Simultaneous multiple bodies remain unmeasured.
+
+Little-endian BDF1 header followed by int32 stage, tick, uint32 net ID, int32 mesh instance ID, BinaryWriter UTF-8 name, vertex and index counts. Column-major float32 truck and renderer world matrices, cargo root in truck space, truck-local COM. Each of 15 bodies stores name, instance ID, kinematic byte and truck-local physics and transform matrices. Two boxes store name, truck-local matrix, local center and size. Then truck-local float32 XYZ vertices, int32 triangle indices only in presecure, then digest. The writer checks identical source mesh and triangles across snapshots.

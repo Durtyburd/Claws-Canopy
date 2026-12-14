@@ -1,6 +1,6 @@
 # Forest haul coverage, 14 December 2026
 
-**A packaged Raptor completed the Return road turn, drove clear of the pad and earned one $90 payment.** The corresponding dynamic T. rex return remains open. Skin clipping remains visible in the small-load trial.
+**All three T. rex tows cleared the return junction. Two earned $240 once each. The third missed the pad because its loose root stayed east of X 16.** All three Raptor returns earned $90 once each. Both species showed substantial skin clipping.
 
 ## Evidence by segment
 
@@ -8,10 +8,10 @@
 |---|---|---|
 | Pickup and handling | CrewPreview guest hook 6dcb86a8 shows loose, hooked and released Raptor on a shared test deck. Capacity checks include securing and unloading with paused physics. | The bridge fixture attaches, reels and secures a full-size 12 m T. rex before driving. |
 | Real forest bridges | Editor Raptor loop crosses west northbound, then east southbound. No small-load packaged crossing trace located. | Packaged straight approaches and departures exist in all four directions. Deck clipping and intermittent west-north stalls remain open below. |
-| North grades and connecting turns | Editor route includes North haul road, North loop crossroad, North bridge approach, the east elbow and the return to camp. No matching packaged cargo trace located. | No full ridge ascent, descent, connected turn or return-to-pad trace located. |
-| Return junction and pad | Packaged Raptor pickup, powered return, release, driven clearance, launch and duplicate checks passed in one solo run. | No packaged delivery of a large body from a driven tow located. A successful crossing alone says nothing about getting its root onto the pad. |
+| North grades and connecting turns | Editor route includes North haul road, North loop crossroad, North bridge approach, the east elbow and the return to camp. No matching packaged cargo trace located. | No packaged ridge-to-camp tow through the full set of northern grades and turns located. |
+| Return junction and pad | Packaged Raptor pickup, powered return, release, driven clearance, launch and duplicate checks passed in three solo runs. | Three packaged T. rex tows completed the turn, stopped clear and released. Two qualified for launch. |
 
-The two sizes need separate evidence. PrototypeWinch.FixedUpdate places secured small cargo in bed slots. Large cargo stays dynamic and is pulled toward a point behind the truck, 9.5 m for the 12 m Rex. Release moves a small body to local (+3.5, +0.5, −1). A released large body stays where it came to rest. Check actual cargo root, articulation and ownership through the entire motion.
+The two sizes need separate evidence. PrototypeWinch.FixedUpdate places secured small cargo in bed slots. Large cargo stays dynamic. The 12 m T. rex is pulled horizontally toward the truck center when torso separation exceeds 9.5 m. Release moves a small body to local (+3.5, +0.5, −1). Large release preserves position at that instant and the loose rig can keep moving. Check actual cargo root, articulation and ownership through the entire motion.
 
 ## Packaged Raptor return, 12:52:28 UTC
 
@@ -55,6 +55,20 @@ ReturnHaulCheck.PhotoAt sampled every fourth baked vertex (1,247 of 4,988). Ever
 
 All 15 parts were kinematic while secured and truck collision with the load was disabled. Zero secured load contact callbacks therefore provide no clearance guarantee. Peak joint anchor separation across 14 joints stayed below 9.01 mm throughout. The last load collider reported on all 218 clearance ticks was Processing platform. Contact logs retain counts and only the last counterpart each tick. The most useful follow-up is to isolate loose skin versus support at pickup and pad, then measure bed fit against the visible truck geometry separately from slot timing.
 
+### Repeat comparison
+
+The same verifier passed the two additional 20261214 captures in ReturnHaulChecks. Each run retained its own distinct cargo ID, credited $90 and 90 quota without a contract, cleared the truck, destroyed the cargo and rejected both repeat attempts after lockout. All three had 1,073 loaded drive ticks and zero ungrounded truck samples. Aligning on the first drive tick, maximum truck position differences from 125228-117 were 0.89 mm for 125321-582 and zero at CSV precision for 125338-156.
+
+Each loose phase below lists the count below the surface out of 1,247 samples and the maximum depth in metres. Bed counts cover the four secured snapshots in chronological order. All 21 snapshots had 1,247 static hits. No secured snapshot recorded a sample below the static surface.
+
+| Run UTC | Reel ticks | Pickup count / depth | Truck box counts | Release count / depth | Final pad count / depth |
+|---|---:|---:|---|---:|---:|
+| 125228-117 | 38 | 117 / 0.4781 | 474, 474, 474, 474 | 95 / 0.1634 | 112 / 0.1385 |
+| 125321-582 | 40 | 188 / 0.2202 | 400, 399, 400, 400 | 164 / 0.2014 | 128 / 0.1704 |
+| 125338-156 | 41 | 130 / 0.4372 | 370, 370, 370, 370 | 195 / 0.3976 | 188 / 0.4014 |
+
+Stationary bed gaps stayed below 0.008 mm across runs. All three driving medians round to 57.36 mm or 57.35 mm, with peaks of 62.79 mm. The next-step COM distance residual stayed below 0.006 mm in every run. Release positions agreed within 0.6 mm. Yet the third run showed a steeply raised tail among the boom supports in secured.png and a sharply folded pose in pad.png. Its final root was highest at Y 0.605 m while its lowest sampled skin reached Y −0.251 m through the 0.150 m platform. This was the deepest final clipping despite the fewest box hits in transit. The repeat evidence separates reliable slot following and payment from variable fallen poses. It cannot isolate which joints, skin weights or collision proxies account for those differences.
+
 ## Earlier captures
 
 - **Editor.** The root loaded-recovery-result.txt dated 02:08 UTC records a PASS. Assets/Editor/Prototype/LoadedRecoveryValidation.cs stages a Raptor by the winch, drives from camp via both bridges and ridge waypoints, then targets (65,43), (35,40), (4,40), (0,12) and (11,0) in XZ. After release it sets truck position back to (0,0.3,0) before launch. Credit and duplicate rejection are checked. This Editor result does not verify driving clear. The file is a summary, without a per-tick route trace or build identity.
@@ -71,14 +85,56 @@ All 15 parts were kinematic while secured and truck collision with the load was 
 
 The earlier before-20261213230222 archive includes three historical passes. Keep diagnostic variants separate. At 05:17 UTC RexEnvelopeChecks west-north timed out with no load progress for six seconds and rear +2.678 m. RexTowContactChecks west-north repeated that failure at 05:31, rear +2.423 m. RexDeepDeckChecks at 05:37 got the rear to +11.929 m but still failed with 1.035 m skin depth. These runs do not establish reliable passage or current-build visual acceptance.
 
-## Remaining T. rex comparison
+## Packaged dynamic T. rex returns
 
-Use the same saved forest and initial truck pose for the large tow. Coordinates below are proposed XZ targets in metres. The Raptor continued through Z 12 without a southbound stop.
+Audit each archived directory with `python -B Tools/Ecosystem/rex_return.py Builds/CrewPreview/RexReturnChecks/20261214-130246-170-UTC`, substituting the UTC IDs below. The two deliveries return 0. The captured miss returns 1. The analysis also uses all motion.csv rows, tow.json, result.json and the final pad images. The miss was a valid observation. Its empty launch fields and zero post-launch placeholders are unused.
 
-1. Start facing west, yaw 270°, at (20,40). Settle the truck on Return road, Y 0.1156. Secure one load normally and verify its state before moving. The open straight to the east leaves room for the trailing Rex. Keep the pickup setup out of the turn score.
-2. Approach (10,40), then aim through (2.93,37.07) to (0,30), a nominal 10 m radius left turn centered on (10,30). Continue south to (0,12), the existing last road waypoint before the pad. This is about 44 m of travel including lead-in and clearance. Use ordinary steering and braking. No repositioning once moving.
-3. Report truck and cargo traces separately. Require the whole load to leave the junction south of Z 33.5 under support, with the truck stopped facing south, the same receipt ID secured, no cash change and no lost parts. Record time without cargo progress, inner-corner cut, deck or soil penetration, obstacle contacts, ground loss and any clipping independently. Preserve failed traces. A turn pass covers only this segment.
+### Route and contact evidence
 
-The saved Road_8 flat strip spans Z 33.5–46.5. Road_1 runs south at X 0, nominal Y 0.1128 with shallow basins near Z 29.4, 26.3 and 22.8. Saved road vertices within 1.3 m of center between Z 10 and 33.5 reach Y 0.0298. Inspect for tow snagging as the load straightens. The low roof and sleepers near (9,24) and a redwood near (22.09,25.91) sit southeast of the turn. The swept envelope still needs measurement. Separate random wildlife obstruction from a reproducible geometry failure.
+The truck started westbound at XZ (20,40), with a 12 m T. rex staged at (30,40). All three pickup overlap checks were clear. Reeling took 104, 102 and 106 ticks respectively. The truck followed the Raptor approach through (10,40), (2.93,37.07), (0,30) and (0,12) without stopping at camp. It continued to (0,8), turned east to (8,0) and curved southeast toward (21,−4). The truck cleared the pad before unloading. No repositioning or correction followed attachment.
 
-**Large delivery remains a separate endpoint.** PrototypeDeliveryBay uses the loose root within X 6–16, Z −5–5, Y −0.34 inclusive to 5.16 exclusive. Clear the truck colliders and crew from the launch volume. A later full run should preserve the same cargo ID, physically unload and drive clear, then demonstrate one launch credit and no duplicate. Do not infer this result from a route segment, a screenshot or an isolated ledger test.
+| UTC run | Drive ticks | Camp tick | Northern hull / skin Z at camp (m) | Peak horizontal lag (m) | Truck stop XZ (m) | Paid |
+|---|---:|---:|---:|---:|---|---:|
+| 130246-170 | 1,367 | 883 | 25.288 / 27.046 | 11.521 | 20.769, −3.821 | $240 |
+| 130404-327 | 1,370 | 883 | 25.548 / 26.437 | 11.600 | 20.774, −3.825 | $240 |
+| 130425-939 | 1,415 | 924 | 26.639 / 26.939 | 11.974 | 20.767, −3.822 | No launch |
+
+At the truck's Z 12 crossing, every recorded hull and baked skin extent was south of the Return road edge at Z 33.5. All 15 parts remained dynamic, with the same cargo ID and winch claim maintained through each drive. The truck stayed grounded at every drive sample. Peak speed across runs was 3.054 m/s. Each loaded COM passed more than 6 m from the nearest route segment under tension.
+
+The load's last reported contact each tick included ApprovedRedwood on 13, 7 and 21 drive ticks and Low hiding roof on 68, 42 and 2. Only the miss recorded Timber sleeper as last contact, on 29 ticks. The logger keeps only one counterpart name per tick. These contacts establish obstacles along the tow path. They do not identify which interaction produced the final orientation.
+
+### Release, settling and readiness
+
+PrototypeDeliveryBay checks the loose transform root against X [6,16], Z [−5,5] and Y [−0.34,5.16) in world metres. The truck overlap and operator checks are separate. Release preserved the root exactly at the call in all three runs. Each then recorded 100 loose ticks at 50 Hz, with all parts dynamic and no claim. The table gives the bounds across those ticks, excluding the instant of release.
+
+| Run | X range | Y range | Z range | Eligible ticks | Final root XYZ |
+|---|---|---|---|---:|---|
+| 130246-170 | 10.597–11.573 | 1.226–2.308 | 0.570–0.887 | 100 | 10.597, 1.226, 0.858 |
+| 130404-327 | 9.972–10.675 | 1.203–2.047 | 0.582–1.007 | 100 | 9.984, 1.225, 0.986 |
+| 130425-939 | 16.239–16.432 | 1.472–1.806 | 2.125–2.228 | 0 | 16.272, 1.739, 2.153 |
+
+**X alone explains the miss.** The third root started at X 16.448 at release, came within 0.239 m of the east edge and finished 0.272 m outside. Its final torso COM was (13.000, 0.904, 2.043), inside the pad. The last reported load contact was Processing platform on 92 of its 100 loose ticks. The root sat 3.272 m east of the COM, compared with 2.642 and 2.990 m west in the paid runs. The third pad image shows an upturned body with raised legs. All three final hull bounds extended north of Z 5. Neither visible overlap, COM inclusion nor full hull containment predicts the current root check reliably.
+
+| Run | Root displacement since release (m) | Displacement in last 0.5 s (m) | Final step speed (m/s) |
+|---|---:|---:|---:|
+| 130246-170 | 1.471 | 0.187 | 0.148 |
+| 130404-327 | 1.143 | 0.025 | 0.066 |
+| 130425-939 | 0.352 | 0.014 | 0.039 |
+
+These are endpoint distances and a 20 ms finite difference. The field named settled records the end of a fixed window. The first paid root was still moving appreciably. No observation extends beyond two seconds loose, and no earlier sample in that window would have rescued the miss.
+
+Both launches destroyed the original specimen, raising cash from $100 to $340 and quota credit from 0 to 240. No contract matched. Empty-bay repeats after 4.054 and 4.052 real seconds and direct duplicate-ID attempts added nothing. For the miss the fixture stopped before calling Launch. Cash and quota remained $100 and 0 through the last sample. There was no observed bay rejection or duplicate test in that run.
+
+### Clipping is independent of receipt eligibility
+
+Maximum sampled depth below the local static surface in metres. Each snapshot had 1,081 supported skin samples. Release is one second after unloading and pad is two seconds after unloading.
+
+| Run | Pickup | Secured | Turn | Camp | Dock | Release | Pad | Final samples below |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 130246-170 | 1.863 | 1.624 | 1.744 | 1.586 | 1.630 | 1.598 | 2.106 | 329 |
+| 130404-327 | 1.899 | 1.256 | 1.416 | 1.536 | 1.583 | 2.147 | 2.303 | 326 |
+| 130425-939 | 1.854 | 1.160 | 1.448 | 1.206 | 0.997 | 1.103 | 1.103 | 284 |
+
+Clipping preceded the hook in every capture. Minimum pickup collider bounds were Y 0.113–0.115 near the road at 0.1156 while sampled skin reached Y −1.784. Final collider minima were Y 0.066–0.067 and sampled skin minima were −1.956, −2.153 and −0.953. These extrema can occur at different XZ points. Peak joint anchor gaps stayed below 18.01 mm. The snapshots show a pronounced separation between skin and collider extents, with no per-vertex bone attribution. The deepest final sample occurred in a paid run.
+
+These solo server trials paused wildlife decisions and bypassed cab, remote peer and switch interaction. The evidence establishes driven return and conditional credit. Reliable placement, visible support and a complete bridge-to-camp trip remain open.

@@ -12,7 +12,8 @@ namespace ClawCanopy.Prototype
 {
     /// <summary>
     /// Graphical development forest, -csdev -cs-return-haul-check. One slotless local
-    /// night. Like RexBridgeHaulCheck the observer stays out of the driving simulation.
+    /// night. Use -csdev -cs-rex-return-check separately for a dynamic adult tow.
+    /// Like RexBridgeHaulCheck the observer stays out of the driving simulation.
     /// Tests server transport APIs directly, bypassing operator proximity after pickup,
     /// mapped inputs, cab interaction and the launch switch. Never edits the saved world.
     /// </summary>
@@ -45,7 +46,7 @@ namespace ClawCanopy.Prototype
         private string _folder;
         private bool _done, _ownedInput, _host;
         private float _oldStep, _deadline, _lastTime;
-        private bool _background;
+        private bool _background, _bedFit;
         private int _stable;
         private Vector3 _pad;
 
@@ -81,15 +82,89 @@ namespace ClawCanopy.Prototype
             new Vector3(21,0,3.5f)
         };
 
+
+        // The large load trails on a slack line. No bed placement or post-release drive.
+        [Serializable] private sealed class TowReport
+        {
+            public int campTick, overlapPairs;
+            public float campHullNorth, campSkinNorth, campSkinSouth;
+            public bool routeComplete, docked, dockClear, releaseContinuous;
+        }
+
+        private TowReport _tow;
+        private bool Rex => _tow!=null;
+        private Collider[] _hulls;
+        private readonly List<Vector3> _vertices=new List<Vector3>();
+        private static readonly Vector3[] TowRoute = {
+            Route[0], Route[1], Route[2], Route[3], Route[4], Route[5], Route[6],
+            new Vector3(0,0,8), new Vector3(.609f,0,4.9385f), new Vector3(2.3431f,0,2.3431f),
+            new Vector3(4.9385f,0,.609f), new Vector3(8,0,0), new Vector3(12,0,-.379f),
+            new Vector3(16,0,-1.515f), new Vector3(19,0,-2.864f), new Vector3(21,0,-4)
+        };
+
+        private void CheckPickupHulls()
+        {
+            _hulls=_cargo.GetComponentsInChildren<Collider>().Where(c=>c.enabled && !c.isTrigger &&
+                c.attachedRigidbody && !(c is CharacterController)).ToArray();
+            Require(_hulls.Length>0 && _parts.Length==15 && _joints.Length==14,"Unexpected T. rex rig");
+            foreach (var hull in _hulls)
+                foreach (var box in _boxes)
+                    if (Physics.ComputePenetration(hull,hull.transform.position,hull.transform.rotation,
+                        box,box.transform.position,box.transform.rotation,out _,out _)) _tow.overlapPairs++;
+        }
+
+        private float Lag() => Flat(_truck.Body.position-_cargo.Body.worldCenterOfMass).magnitude;
+
+        private string TowSample()
+        {
+            var p=Flat(_cargo.Body.worldCenterOfMass);
+            float cut=float.PositiveInfinity;
+            for (int i=1;i<TowRoute.Length;i++)
+            {
+                var start=TowRoute[i-1];
+                var delta=TowRoute[i]-start;
+                float fraction=Mathf.Clamp01(Vector3.Dot(p-start,delta)/delta.sqrMagnitude);
+                cut=Mathf.Min(cut,(p-start-fraction*delta).magnitude);
+            }
+            Bounds bounds=_hulls[0].bounds;
+            foreach (var hull in _hulls) bounds.Encapsulate(hull.bounds);
+            return F($",{Lag():R},{Lag()-9.5f:R},{cut:R},{V(bounds.min)},{V(bounds.max)}");
+        }
+
+        private void MeasureJunction()
+        {
+            _tow.campTick=_report.ticks;
+            _tow.campHullNorth=_hulls.Max(c=>c.bounds.max.z);
+            _skin.BakeMesh(_mesh,false);
+            _mesh.GetVertices(_vertices);
+            Require(_vertices.Count>0,"No skin at camp");
+            _tow.campSkinNorth=float.NegativeInfinity;
+            _tow.campSkinSouth=float.PositiveInfinity;
+            var world=_skin.transform.localToWorldMatrix;
+            foreach (var vertex in _vertices)
+            {
+                float z=world.MultiplyPoint3x4(vertex).z;
+                _tow.campSkinNorth=Mathf.Max(z,_tow.campSkinNorth);
+                _tow.campSkinSouth=Mathf.Min(z,_tow.campSkinSouth);
+            }
+            _tow.routeComplete=Mathf.Max(_tow.campSkinNorth,_tow.campHullNorth)<33.5f;
+            PhotoAt("camp");
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Requested()
         {
-            const string flag="-cs-return-haul-check";
             var args=Environment.GetCommandLineArgs();
+            bool rex=args.Contains("-cs-rex-return-check");
+            string flag=rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
+            int bedFit=args.Count(x=>x=="-cs-bed-fit");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
+                bedFit>(rex ? 0 : 1) ||
                 args.Count(x=>x=="-csdev")!=1 || args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase)
-                    && x!=flag && x!="-csdev")) return;
+                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
+            check._bedFit=bedFit==1;
+            if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
         }
 
@@ -111,7 +186,7 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime=Step;
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
-            _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,"ReturnHaulChecks",_report.run);
+            _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
             while (!_done)
             {
@@ -169,6 +244,7 @@ namespace ClawCanopy.Prototype
             {
                 _report.error=error??"";
                 _report.complete=error==null;
+                if (Rex) File.WriteAllText(Path.Combine(_folder,"tow.json"),JsonUtility.ToJson(_tow,true));
                 File.WriteAllText(Path.Combine(_folder,"result.json"),JsonUtility.ToJson(_report,true));
                 File.WriteAllText(Path.Combine(_folder,"result.txt"),error==null ?
                     "PASS capture only "+_report.outcome : "FAIL "+error);
@@ -197,7 +273,8 @@ namespace ClawCanopy.Prototype
             Directory.CreateDirectory(_folder);
             File.WriteAllText(Path.Combine(_folder,"result.txt"),"RUNNING "+_report.run);
             _trace=new StreamWriter(Path.Combine(_folder,"motion.csv"));
-            _trace.WriteLine("tick,time,phase,segment,gas,steer,brake,x,y,z,yaw,speed,grounded,road,rootX,rootY,rootZ,comX,comY,comZ,id,net,attached,owned,secured,count,frozen,partsFrozen,cable,slotGap,jointGap,truckContacts,loadContacts,truckOther,loadOther,cash,quota,status");
+            _trace.WriteLine("tick,time,phase,segment,gas,steer,brake,x,y,z,yaw,speed,grounded,road,rootX,rootY,rootZ,comX,comY,comZ,id,net,attached,owned,secured,count,frozen,partsFrozen,cable,slotGap,jointGap,truckContacts,loadContacts,truckOther,loadOther,cash,quota,status"+
+                (Rex ? ",lag,extension,routeOffset,minX,minY,minZ,maxX,maxY,maxZ" : ""));
             yield return null;
             _manager=FindAnyObjectByType<PrototypeSessionManager>();
             Require(SceneManager.GetActiveScene().name=="LoggingForestBlockout" && _manager &&
@@ -224,10 +301,12 @@ namespace ClawCanopy.Prototype
             {
                 if (animal.enabled) { animal.enabled=false; _paused.Add(animal); }
                 var item=animal.GetComponent<PrototypeCarcass>();
-                if (item && !animal.IsDead && item.SpeciesKey=="Raptor" && (!_cargo || item.netId<_cargo.netId))
+                if (item && !animal.IsDead && item.SpeciesKey==(Rex ? "TRex" : "Raptor") && (!_cargo || item.netId<_cargo.netId))
                 { _cargo=item; _target=animal; }
             }
-            Require(_cargo && !_cargo.IsLarge && _cargo.netId!=0 && !string.IsNullOrEmpty(_cargo.CargoId),"No live Raptor");
+            Require(_cargo && _cargo.IsLarge==Rex && _cargo.netId!=0 && !string.IsNullOrEmpty(_cargo.CargoId),"Missing live cargo");
+            if (Rex) Require(Mathf.Abs(_cargo.BodyLengthMetres-12)<.001f &&
+                Mathf.Abs(_cargo.FittedDimensionsMetres.z-12)<.01f,"Expected adult T. rex");
             _report.cargoId=_cargo.CargoId;
             _report.netId=_cargo.netId;
             _report.cash=_run.Cash;
@@ -237,7 +316,7 @@ namespace ClawCanopy.Prototype
             _truck.Body.interpolation=RigidbodyInterpolation.None;
             var motor=_cargo.GetComponent<CharacterController>();
             motor.enabled=false;
-            _cargo.transform.SetPositionAndRotation(new Vector3(28,.2356f,40),yaw);
+            _cargo.transform.SetPositionAndRotation(new Vector3(Rex ? 30 : 28,.2356f,40),yaw);
             Physics.SyncTransforms();
             motor.enabled=true;
             _skin=_cargo.GetComponentsInChildren<SkinnedMeshRenderer>().First(s=>s.enabled);
@@ -252,7 +331,7 @@ namespace ClawCanopy.Prototype
                 x.attachedRigidbody==_truck.Body).ToArray();
             Require(_target.IsDead && _rig && _rig.IsActive && _joints.Length>0 &&
                 _joints.Length==_rig.ArticulatedBodyCount && _parts.Length==_joints.Length+1 &&
-                _skin.sharedMesh.name.StartsWith("Fallen ") && _boxes.Length==2,"Unexpected Raptor or truck rig");
+                _skin.sharedMesh.name.StartsWith("Fallen ") && _boxes.Length==2,"Unexpected cargo or truck rig");
             _report.joints=_joints.Length;
             _report.parts=_parts.Length;
             yield return new WaitForSeconds(2);
@@ -261,7 +340,7 @@ namespace ClawCanopy.Prototype
             Require(_operator.ApplyDevelopmentAction(0),"Stage local observer");
             _operator.SetFixtureMovement(true);
             _ownedInput=true;
-            Require(_operator.StageDevelopmentView(new Vector3(center.x,.20f,center.z+2),center),"Actor staging");
+            Require(_operator.StageDevelopmentView(Rex ? center+Vector3.forward*3 : new Vector3(center.x,.20f,center.z+2),center),"Actor staging");
             Physics.SyncTransforms();
             yield return _end;
             CheckNight();
@@ -282,8 +361,11 @@ namespace ClawCanopy.Prototype
                 if (!_loadHits) _loadHits=contact;
                 contact.group=_loadHits;
             }
+            if (Rex) CheckPickupHulls();
             Sample("pickup",-1,0,0,true);
             PhotoAt("pickup");
+            if (Rex && _tow.overlapPairs!=0)
+            { Outcome("pickup-setup","Fallen hull intersects truck"); yield break; }
             if (_report.hookDistance>4 || _report.initialCable<=3.5f || _report.initialCable>30 ||
                 _report.hookSpeed>1 || !_report.hookClear || !_report.cableClear ||
                 Vector3.Distance(Flat(_truck.Body.position),Route[0])>.25f ||
@@ -305,6 +387,7 @@ namespace ClawCanopy.Prototype
                 if (Cable()>3.5f) continue;
                 if (!pulled) { Outcome("unverified-pull","Crossed before a confirmed pull"); yield break; }
                 _report.secureCable=Cable();
+                if (_bedFit) BedFitCapture.BeforeSecure(_folder,_report.ticks,_truck,_cargo,_skin,_mesh);
                 if (!_winch.TrySecure()) continue;
                 _report.secured=true;
                 break;
@@ -314,7 +397,9 @@ namespace ClawCanopy.Prototype
             for (int i=0;i<25;i++)
             {
                 yield return _end;
-                Sample("bed",-1,0,0,true);
+                Sample(Rex ? "tow" : "bed",-1,0,0,true);
+                if (Rex && !DynamicTow())
+                { Outcome("transport-state","Lost dynamic tow after securing"); yield break; }
             }
             PhotoAt("secured");
             _truck.SetDriven(true);
@@ -324,12 +409,18 @@ namespace ClawCanopy.Prototype
             var unload=Unload();
             while (unload.MoveNext()) yield return unload.Current;
             if (!string.IsNullOrEmpty(_report.outcome)) yield break;
-            var clear=Drive(true);
-            while (clear.MoveNext()) yield return clear.Current;
-            if (!string.IsNullOrEmpty(_report.outcome)) yield break;
+            if (!Rex)
+            {
+                var clear=Drive(true);
+                while (clear.MoveNext()) yield return clear.Current;
+                if (!string.IsNullOrEmpty(_report.outcome)) yield break;
+            }
             var launch=Launch();
             while (launch.MoveNext()) yield return launch.Current;
         }
+
+        private bool DynamicTow() => _cargo.IsSecured && _cargo.IsClaimedBy(_winch.netId) &&
+            _winch.SecuredCount==1 && !_winch.Target && _parts.All(b=>!b.isKinematic);
 
         private float Cable() => Vector3.Distance(_cargo.Body.worldCenterOfMass,_truck.WinchPoint.position);
         private bool Loose() => !_cargo.IsAttached && !_cargo.IsSecured && !_winch.Target &&
@@ -358,12 +449,14 @@ namespace ClawCanopy.Prototype
             var p=_truck.Body.position;
             Floor(p,out var road);
             var com=_cargo.Body.worldCenterOfMass;
-            float gap=Vector3.Distance(com,_truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f)));
+            // slotGap is a bed-only quantity. For a T. rex use planar lag and signed extension.
+            float gap=Rex ? 0 : Vector3.Distance(com,_truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f)));
             float joint=_joints.Max(j=>Vector3.Distance(j.transform.TransformPoint(j.anchor),
                 j.connectedBody.transform.TransformPoint(j.connectedAnchor)));
             _trace.WriteLine(F($"{++_report.ticks},{now:R},{phase},{segment},{gas:R},{steer:R},{brake},{V(p)},{_truck.transform.eulerAngles.y:R},{_truck.Body.linearVelocity.magnitude:R},{_truck.IsGroundedForDriving},{road:R},")+
                 F($"{V(_cargo.transform.position)},{V(com)},{_cargo.CargoId},{_cargo.netId},{_cargo.IsAttached},{_cargo.IsClaimedBy(_winch.netId)},{_cargo.IsSecured},{_winch.SecuredCount},{_cargo.Body.isKinematic},{_parts.Count(b=>b.isKinematic)},{Cable():R},{gap:R},{joint:R},")+
-                F($"{_truckHits.count},{_loadHits.count},{Clean(_truckHits.last)},{Clean(_loadHits.last)},{_run.Cash},{_run.QuotaCredit},{Clean(_winch.Status)}"));
+                F($"{_truckHits.count},{_loadHits.count},{Clean(_truckHits.last)},{Clean(_loadHits.last)},{_run.Cash},{_run.QuotaCredit},{Clean(_winch.Status)}")+
+                (Rex ? TowSample() : ""));
             _truckHits.ResetHits();
             _loadHits.ResetHits();
         }
@@ -371,32 +464,37 @@ namespace ClawCanopy.Prototype
         // Advance a lookahead point along the polyline, without changing truck pose.
         private IEnumerator Drive(bool clearing)
         {
-            int end=clearing ? 12 : 11;
+            var path=Rex ? TowRoute : Route;
+            int end=Rex ? path.Length-1 : clearing ? 12 : 11;
+            int stationary=0;
+            bool tensionSeen=false;
+            var lastCom=Flat(_cargo.Body.worldCenterOfMass);
             int s=clearing ? 12 : 1;
             _stable=0;
             bool turn=false, camp=false;
-            for (int tick=0;tick<(clearing ? 750 : 3000);tick++)
+            for (int tick=0;tick<(Rex ? 3750 : clearing ? 750 : 3000);tick++)
             {
                 var p=Flat(_truck.Body.position);
-                while (s<end && (Vector3.Dot(p-Route[s],Route[s]-Route[s-1])>=0 ||
-                    Vector3.Distance(p,Route[s])<.35f)) s++;
-                var direction=(Route[s]-Route[s-1]).normalized;
-                var closest=Route[s-1]+direction*Mathf.Clamp(Vector3.Dot(p-Route[s-1],direction),0,
-                    Vector3.Distance(Route[s-1],Route[s]));
+                while (s<end && (Vector3.Dot(p-path[s],path[s]-path[s-1])>=0 ||
+                    Vector3.Distance(p,path[s])<.35f)) s++;
+                var direction=(path[s]-path[s-1]).normalized;
+                var closest=path[s-1]+direction*Mathf.Clamp(Vector3.Dot(p-path[s-1],direction),0,
+                    Vector3.Distance(path[s-1],path[s]));
                 if (Vector3.Distance(p,closest)>3)
                 { Outcome("route-departure","Segment "+s); yield break; }
                 var aim=closest;
                 float look=3.3f;
                 for (int i=s;i<=end && look>0;i++)
                 {
-                    float d=Vector3.Distance(aim,Route[i]);
-                    aim=Vector3.MoveTowards(aim,Route[i],look);
+                    float d=Vector3.Distance(aim,path[i]);
+                    aim=Vector3.MoveTowards(aim,path[i],look);
                     look-=d;
                 }
-                float left=Vector3.Dot(Route[end]-p,(Route[end]-Route[end-1]).normalized);
+                float left=Vector3.Dot(path[end]-p,(path[end]-path[end-1]).normalized);
                 float speed=Flat(_truck.Body.linearVelocity).magnitude;
                 bool stop=s==end && left<=.30f;
                 float desired=s==end ? Mathf.Clamp(left*1.45f,.8f,3) : 3;
+                if (Rex) desired=Mathf.Min(desired,Mathf.Clamp(14-Lag(),0,3));
                 bool brake=stop || speed>desired+.4f;
                 float gas=brake ? 0 : Mathf.Clamp01((desired-speed)*.55f+.06f*desired);
                 float steer=stop ? 0 : Mathf.Clamp(Vector3.SignedAngle(Flat(_truck.transform.forward),aim-p,Vector3.up)/38,-1,1);
@@ -405,16 +503,32 @@ namespace ClawCanopy.Prototype
                 Sample(clearing ? "clear" : "drive",s,gas,steer,brake);
                 if (_truck.Body.linearVelocity.magnitude>5)
                 { Outcome("speed","Exceeded controlled approach speed"); yield break; }
-                if (clearing ? !Loose() : (!_cargo.IsSecured || !_cargo.IsClaimedBy(_winch.netId) ||
+                if (Rex ? !DynamicTow() : clearing ? !Loose() : (!_cargo.IsSecured || !_cargo.IsClaimedBy(_winch.netId) ||
                     _winch.SecuredCount!=1 || !_parts.All(b=>b.isKinematic)))
                 { Outcome("transport-state","Segment "+s); yield break; }
                 if (!clearing && !turn && s>=4) { turn=true; PhotoAt("turn"); }
-                if (!clearing && !camp && s>=8) { camp=true; PhotoAt("camp"); }
+                if (Rex)
+                {
+                    if (_tow.campTick==0 && s>=6 && _truck.Body.position.z<=12)
+                        MeasureJunction();
+                    var com=Flat(_cargo.Body.worldCenterOfMass);
+                    tensionSeen|=Lag()>9.5f;
+                    if (!tensionSeen || (com-lastCom).magnitude>.15f)
+                    { lastCom=com; stationary=0; }
+                    else if (++stationary>=300)
+                    {
+                        PhotoAt("stall");
+                        Outcome("tow-stall","COM stayed within 0.15 m for six seconds after tension, segment "+s);
+                        yield break;
+                    }
+                }
+                else if (!clearing && !camp && s>=8) { camp=true; PhotoAt("camp"); }
                 _stable=stop && _truck.Body.linearVelocity.magnitude<.15f ? _stable+1 : 0;
-                if (_stable<10) continue;
-                if (Vector3.Distance(Flat(_truck.Body.position),Route[end])>1 ||
-                    Mathf.Abs(Mathf.DeltaAngle(_truck.transform.eulerAngles.y,90))>15)
+                if (_stable<(Rex ? 50 : 10)) continue;
+                if (Vector3.Distance(Flat(_truck.Body.position),path[end])>1 ||
+                    Mathf.Abs(Mathf.DeltaAngle(_truck.transform.eulerAngles.y,Rex ? 122 : 90))>15)
                     Outcome("stop-miss","Segment "+s);
+                else if (Rex) _tow.docked=true;
                 yield break;
             }
             Outcome(clearing ? "clear-timeout" : "route-timeout","Segment "+s);
@@ -425,23 +539,31 @@ namespace ClawCanopy.Prototype
             _report.dock=_truck.Body.position;
             _report.dockYaw=_truck.transform.eulerAngles.y;
             _report.dockSpeed=_truck.Body.linearVelocity.magnitude;
-            _report.releaseTarget=_truck.transform.TransformPoint(new Vector3(3.5f,.5f,-1));
+            _report.releaseTarget=Rex ? _cargo.Body.position : _truck.transform.TransformPoint(new Vector3(3.5f,.5f,-1));
             PhotoAt("dock");
+            if (Rex)
+            {
+                _tow.dockClear=ClearPad();
+                if (!_tow.dockClear) { Outcome("pad-blocked","Truck overlaps pad before release"); yield break; }
+            }
             var intent=_winch.ObservedIntent(false);
             _report.unloaded=intent==PrototypeWinch.Intent.Unload &&
                 _winch.TryOperate((byte)intent,_winch.OperationRevision);
             if (!_report.unloaded) { Outcome("unload-refused",_winch.Status); yield break; }
             _report.released=_cargo.Body.position;
-            if (!Loose() || Vector3.Distance(_report.releaseTarget,_report.released)>.01f)
+            if (Rex) _tow.releaseContinuous=Vector3.Distance(_report.releaseTarget,_report.released)<.001f;
+            if (!Loose() || (Rex ? !_tow.releaseContinuous : Vector3.Distance(_report.releaseTarget,_report.released)>.01f))
             { Outcome("release-mismatch","Check released pose and dynamic parts"); yield break; }
-            for (int i=0;i<50;i++)
+            for (int i=0;i<(Rex ? 100 : 50);i++)
             {
                 _truck.SetDriverInput(0,0,true);
                 yield return _end;
-                Sample("release",11,0,0,true);
+                Sample("release",Rex ? TowRoute.Length-1 : 11,0,0,true);
+                if (Rex && !Loose()) { Outcome("unload-state","Loose state lost"); yield break; }
+                if (Rex && i==49) PhotoAt("release");
             }
             _report.loose=Loose();
-            PhotoAt("release");
+            if (!Rex) PhotoAt("release");
             if (!_report.loose) Outcome("unload-state","Still restrained");
         }
 
@@ -470,6 +592,9 @@ namespace ClawCanopy.Prototype
                 !c.IsAttached && !c.IsSecured && OnPad(c.transform.position)),"Contaminated pad or observer");
             if (_run.Cash!=r.cash || _run.QuotaCredit!=r.quota)
             { Outcome("early-credit","Balance changed before launch"); yield break; }
+            if (Rex && (!ClearPad() || !OnPad(_cargo.transform.position) || !Loose() ||
+                _truck.Body.linearVelocity.magnitude>=.15f))
+            { Outcome("launch-blocked","Recheck truck, loose root and stop"); yield break; }
             r.value=_cargo.Value;
             r.contract=_run.MatchesContract(_cargo.SpeciesKey);
             r.bonusPercent=_run.BonusPercent;
@@ -537,8 +662,9 @@ namespace ClawCanopy.Prototype
             Floor(photo.root,out photo.floorY);
             _skin.BakeMesh(_mesh,false);
             var vertices=_mesh.vertices;
+            if (_bedFit) BedFitCapture.Write(_folder,label,_report.ticks,_truck,_cargo,_skin,vertices);
             photo.vertices=vertices.Length;
-            Require(vertices.Length>0,"Empty Raptor mesh");
+            Require(vertices.Length>0,"Empty cargo mesh");
             // Sparse static surface samples. Truck counts use actual solid boxes,
             // including intentional bed contact. Neither metric certifies visual fit.
             int stride=Mathf.Max(1,vertices.Length/1024);
@@ -560,7 +686,9 @@ namespace ClawCanopy.Prototype
                     if ((box.ClosestPoint(v)-v).sqrMagnitude<1e-8f) { photo.insideTruck++; break; }
             }
             var focus=_cargo.Body.worldCenterOfMass;
-            _camera.transform.position=focus+Vector3.up*3.5f+_truck.transform.right*6-_truck.transform.forward*2;
+            _camera.transform.position=Rex
+                ? focus+Vector3.up*10+_truck.transform.right*12-_truck.transform.forward*4
+                : focus+Vector3.up*3.5f+_truck.transform.right*6-_truck.transform.forward*2;
             _camera.transform.LookAt(focus);
             var old=RenderTexture.active;
             try

@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:15 AM Eastern
+
+Lead verified the Windows preview and two local guest switch runs. Contract a46fe560 paid $112 including $22 bonus. Base d5d13dfb paid $90. Both updated quota once, removed the staged Raptor, recorded one receipt and rejected two empty retries and a duplicate. Seven verifier groups pass after comparing the expiry to the dispatch plus four seconds in the same arithmetic order as the server. All eight guest captures show expected totals and prompts. Singular receipt wording needs polish. Online and HUD own independent evidence reviews, Sound checks listener evidence. Controls is tracing the walk to the switch. Full player-operated hunt to payout remains open.
+
+Three more direct Raptor returns each paid $90. Bed snapshots show 1,501–1,851 of 4,988 vertices inside the chassis after secure. The body shape was preserved. No supported translation cleared the shell in the sampled grid. Three T. rex runs cleared the turn and released. 130246 and 130404 each paid $240 once. 130425 stopped with the root 27 cm past the pad edge, so the test skipped launch. Ecosystem reviews placement margins and Animator reviews ground clipping. No cargo, pad, audio or capacity policy changes.
+
+## December 14, 7:58 AM Eastern
+
+945f289 published the Raptor route fixture. All three closed reports reverified. The bed slots sit about 43 cm below the visible deck and the first has about 50 cm of overhead clearance. Animator is testing fit offline. Ecosystem owns the separate dynamic T. rex return arm and verifier. Online is planning a two-peer switch payout test. HUD checks the switch sightline and notice layout, Sound checks local playback through launch, and Controls reviews player-operated pickup and driving. Lead retains serial builds. No unload, sound design or capacity decisions changed.
+
 ## December 14, 7:54 AM Eastern
 
 Three Windows forest runs 125228-117, 125321-582 and 125338-156 each delivered a distinct Raptor from Return road through the turn, unload, truck clearance and pad launch. Cash $100 → $190, credit 0 → 90 once per run. No contract bonus. Empty launch after lockout and duplicate ID attempts gave nothing. Each drive stayed grounded across 1,073 fixed ticks. Direct server controls with other wildlife paused bypassed cab input, operating range after attachment and switch aiming.

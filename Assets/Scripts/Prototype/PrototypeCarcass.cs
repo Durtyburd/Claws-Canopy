@@ -22,6 +22,68 @@ namespace ClawCanopy.Prototype
         [SyncVar] private bool secured;
         [SyncVar] private uint ownerId;
         private Rigidbody _body;
+        private Rigidbody[] _parts;
+
+        // Give every segment the same acceleration. The mass-weighted velocity
+        // filters swinging feet and tails without steering individual bones.
+        internal void PullTowards(Vector3 point,float slack,float speed,float limit,bool lift)
+        {
+            if(!CanMutate || Body.isKinematic || delivered) return;
+            Vector3 offset=point-Body.worldCenterOfMass;
+            if(!lift) offset.y=0;
+            float distance=offset.magnitude;
+            if(distance<=slack) return; // A slack line cannot push cargo.
+            _parts ??= GetComponentsInChildren<Rigidbody>();
+            Vector3 momentum=Vector3.zero;
+            float mass=0;
+            foreach(var part in _parts)
+            {
+                if(!part || part.isKinematic) continue;
+                momentum+=part.linearVelocity*part.mass;
+                mass+=part.mass;
+            }
+            if(mass<=0) return;
+            Vector3 direction=offset/distance;
+            float closing=Vector3.Dot(momentum/mass,direction);
+            float target=Mathf.Min(speed,(distance-slack)*2.4f);
+            float tension=Mathf.Clamp((target-closing)*10f,0,limit);
+            if(tension<=0) return;
+            // A small bias at the torso naturally turns a trailing body.
+            foreach(var part in _parts)
+                if(part && !part.isKinematic)
+                    part.AddForce(direction*(tension*(part==Body ? 1f : .92f)),ForceMode.Acceleration);
+        }
+
+        // Existing prefabs were authored with a fixed 8 cm tolerance even
+        // for a one-metre Compy. Scale the limit and apply solver settings
+        // at runtime because Unity does not serialize per-body iterations.
+        internal void PrepareArticulation()
+        {
+            _parts=GetComponentsInChildren<Rigidbody>();
+            float tolerance=Mathf.Clamp(BodyLengthMetres*.003f,.004f,.018f);
+            foreach(var part in _parts)
+            {
+                part.solverIterations=16;
+                part.solverVelocityIterations=6;
+                if(!part.TryGetComponent<ConfigurableJoint>(out var joint)) continue;
+                joint.projectionDistance=tolerance;
+                joint.projectionAngle=4;
+                // Preserve the animated pivot at handoff. A bind-pose anchor
+                // can pull an offset hip or neck apart when the clip stops.
+                joint.connectedAnchor=joint.connectedBody.transform.InverseTransformPoint(part.transform.position);
+                bool spine=part.name.StartsWith("Spine");
+                bool hinge=part.name.StartsWith("Knee") || part.name.StartsWith("Ankle");
+                bool hip=part.name.StartsWith("Hip");
+                float bend=spine ? 9 : hinge ? 27 : hip ? 19 : 16;
+                float swing=spine ? 8 : hinge ? 12 : hip ? 16 : 17;
+                joint.lowAngularXLimit=new SoftJointLimit {limit=-bend};
+                joint.highAngularXLimit=new SoftJointLimit {limit=bend};
+                joint.angularYLimit=joint.angularZLimit=new SoftJointLimit {limit=swing};
+                joint.rotationDriveMode=RotationDriveMode.Slerp;
+                joint.slerpDrive=new JointDrive { positionSpring=2f*part.mass,
+                    positionDamper=.45f*part.mass, maximumForce=4f*part.mass };
+            }
+        }
         // Only unclaimed corpses can be fed on. Keep the last remains recoverable.
         [SyncVar] private bool naturalKill;
         [SyncVar] private byte meals;

@@ -177,6 +177,7 @@ namespace ClawCanopy.Prototype
                     else if (PathBlocked(_target.Body.worldCenterOfMass, _truck.WinchPoint.position, _target, null)) _status = "Cable obstructed: reposition";
                     else { Pull(_target, _truck.WinchPoint.position); _status = distance <= secureRange ? "Ready to secure" : "Reeling"; }
                 }
+                else _status = distance <= secureRange ? "Ready to secure" : "Hooked";
             }
             for (int i = 0; i < _cargo.Count; i++)
             {
@@ -201,11 +202,12 @@ namespace ClawCanopy.Prototype
 
         private void Pull(PrototypeCarcass body, Vector3 destination)
         {
-            Vector3 delta = destination - body.Body.worldCenterOfMass;
-            if (delta.magnitude < 0.7f) return;
-            Vector3 wantedVelocity = delta.normalized * Mathf.Min(maxPullSpeed, delta.magnitude);
-            Vector3 force = Vector3.ClampMagnitude((wantedVelocity - body.Body.linearVelocity) * 3f, pullAcceleration);
-            body.Body.AddForce(force, ForceMode.Acceleration);
+            // Keep the whole chain under tension. A secured giant trails on
+            // the ground and the cable goes slack when the truck reverses.
+            bool towing=body.IsLarge && body.IsSecured;
+            Vector3 point=towing ? _truck.transform.position : destination;
+            float slack=towing ? Vector3.Distance(point,destination) : .7f;
+            body.PullTowards(point,slack,maxPullSpeed,pullAcceleration,!towing);
         }
 
         private bool HasCargoRoom(PrototypeCarcass candidate)

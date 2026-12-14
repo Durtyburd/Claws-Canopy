@@ -2,6 +2,14 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 01:39 UTC - wildlife and hauling
+
+- RecoveryPrototype built at 01:36:39 UTC. Use the same build on both peers because corpse pose serialization changed. Small-load forest test passed the west gap, exclusivity, hook, secure and deposit. Loaded route crossed both bridges and credited once. Paired development check passed staged death and feeding. Observer hauling and a large tow over rough ground still need visual checks.
+- CrewPreview at 01:38:09 UTC sampled the Pachy head after LateUpdate. It turned 39.44 degrees with zero root yaw and lost sight of the player behind a wall. The 47 degree torso threshold and 2.5 m close threat range are tuning values. A pivot uses the walk clip.
+- Run -csdev -cs-wildlife-check -cs-stride-check -cs-haul-check for an isolated strip. Hand and reel force checks passed for all six species, max joint gap 18 mm. These scripted forces bypass bindings and truck eligibility. Some clipping and deformation remain. Largest measured Iguanodon edge extension was 0.498 m. The render rig uses a one-time baked mesh at death. Profile simultaneous deaths before scaling up. The skin audit in the Editor does not replicate the runtime handoff.
+- Regenerated raw skins need python -B Tools/Art/repair_weights.py --apply once. Preserve original source assets. Test captures in updates use inspection lighting.
+- Archived night 647226642 under prototype-validation/nights. East bridge prevention passed eight staged turns. A pre-existing unsupported pose and repeated underwater approaches remain open.
+
 ## December 14, 01:02 UTC verified recovery
 
 - CrewPreview 01:00:53 UTC passed all four meal cases after correcting the relocation setup. The same frozen carcass became eligible at its new site before cooldown expiry, then lost one serving, 68 to 54. The predator's hunger fell to 0.12. Held expiry verifies timing under controlled conditions. The active forest observation predates this test build.

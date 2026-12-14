@@ -711,6 +711,104 @@ namespace ClawCanopy.Prototype
             Expect(meat.cargo.meals==1,"long approach never fed");
         }
 
+        // Offline experiment only. No connection to Wildlife's live memory.
+        struct RetryFixture
+        {
+            struct Entry
+            {
+                internal uint id;
+                internal Vector3 site;
+                internal float failed, delay;
+
+                internal bool Matches(uint target,Vector3 at,float now)
+                {
+                    if (delay==0 || id!=target) return false;
+                    if (now-failed<120 && (site-at).sqrMagnitude<=1) return true;
+                    this=default;
+                    return false;
+                }
+            }
+            Entry latest, previous;
+
+            internal bool Eligible(uint target,Vector3 at,float now,bool edible=true)
+            {
+                if (latest.Matches(target,at,now)) return edible && now>=latest.failed+latest.delay;
+                if (previous.Matches(target,at,now)) return edible && now>=previous.failed+previous.delay;
+                return edible;
+            }
+
+            internal float Fail(uint target,Vector3 at,float now)
+            {
+                float delay=12;
+                if (latest.Matches(target,at,now))
+                    delay=Mathf.Min(48,latest.delay*2);
+                else
+                {
+                    if (previous.Matches(target,at,now))
+                        delay=Mathf.Min(48,previous.delay*2);
+                    if (latest.delay>0) previous=latest;
+                    else if (previous.id==target) previous=default;
+                }
+                latest=new Entry {id=target,site=at,failed=now,delay=delay};
+                return delay;
+            }
+
+            internal void Consumed(uint target)
+            {
+                if (latest.id==target) latest=default;
+                if (previous.id==target) previous=default;
+            }
+        }
+
+        static void RetryExperiment()
+        {
+            var model=new RetryFixture();
+            var site=new Vector3(53.552f,-2.476f,69.592f);
+            Expect(model.Fail(27,site,436.13f)==12,"initial deferral");
+            Expect(model.Fail(27,site,571.41f)==12,"idle history survived");
+            Expect(model.Fail(23,site,580)==12,"same-site alternative inherited delay");
+            Expect(model.Fail(27,site,588.41f)==24,"previous slot retry lost history");
+            Expect(!model.Eligible(23,site,589),"retry evicted other active slot");
+            Expect(model.Eligible(23,site,592),"retry extended other expiry");
+            Expect(model.Fail(27,site,617.41f)==48,"second escalation");
+            Expect(model.Fail(27,site,670.41f)==48,"delay exceeded cap");
+            Expect(model.Fail(23,site,676)==24,"consecutive retries evicted other slot");
+            Expect(!model.Eligible(27,site+Vector3.up,677),"one metre cleared memory");
+            var moved=site+Vector3.up*1.01f;
+            Expect(!model.Eligible(27,moved,677,false),"carried body eligible");
+            Expect(model.Eligible(27,moved,677),"relocated body still blocked");
+            Expect(model.Eligible(27,site,677),"relocation resurrected old exclusion");
+            Expect(model.Fail(27,moved,682)==12,"relocation kept escalation");
+            Expect(!model.Eligible(23,site,683),"relocation erased other slot");
+            Expect(!model.Eligible(27,moved,693.99f) && model.Eligible(27,moved,694),"deadline");
+            model.Consumed(27);
+            Expect(!model.Eligible(23,site,697),"consumption erased unrelated failure");
+            Expect(model.Fail(27,moved,702)==12,"consumption kept failure");
+            Expect(model.Fail(23,site,709)==48,"empty slot insertion lost other history");
+            Expect(model.Fail(29,site,715)==12 && model.Fail(27,moved,721)==12,"oldest not evicted");
+            Expect(model.Eligible(23,site,722),"evicted target unavailable");
+            var fresh=new RetryFixture();
+            fresh.Fail(27,site,0);
+            Expect(fresh.Eligible(27,moved,1),"active cooldown survived relocation");
+            fresh=new RetryFixture();
+            fresh.Fail(27,site,0);
+            Expect(fresh.Fail(27,site,119.99f)==24,"early idle reset");
+            Expect(fresh.Eligible(27,site,240) && fresh.Fail(27,site,245)==12,"late idle reset");
+            fresh=new RetryFixture();
+            fresh.Fail(27,site,0);
+            Expect(fresh.Fail(27,site,120)==12,"exact idle deadline");
+            fresh=new RetryFixture();
+            int attempts=0;
+            for(int now=0;now<1200;)
+            {
+                if (!fresh.Eligible(27,site,now)) { now++; continue; }
+                attempts++;
+                now+=5;
+                fresh.Fail(27,site,now);
+            }
+            Expect(attempts==24,"continuous retry count");
+        }
+
         static void RunAll()
         {
             foreach (int fps in new[]
@@ -739,6 +837,7 @@ namespace ClawCanopy.Prototype
             }
 
             StalledPoses();
+            RetryExperiment();
             Console.WriteLine($"PASS {checks} offline assertions across four frame rates");
         }
     }

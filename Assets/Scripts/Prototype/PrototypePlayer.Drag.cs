@@ -5,7 +5,7 @@ namespace ClawCanopy.Prototype
 {
     /// <summary>
     /// Server-owned on-foot carcass dragging for PrototypePlayer. V input attempts to claim the
-    /// close, visible body under the aim ray; after turning away, slow walking pulls it behind the
+    /// close, visible body under the aim ray; walking away pulls it toward the
     /// player with bounded acceleration. The existing carcass claim is shared with PrototypeWinch,
     /// so a body cannot be dragged and winched at once. Corpse joints/collisions remain physics-owned.
     /// </summary>
@@ -26,7 +26,6 @@ namespace ClawCanopy.Prototype
         private bool _dragSuppressedUntilRelease;
         private float _nextDragAttempt;
         private PrototypeCarcass _draggedCarcass;
-        private readonly System.Collections.Generic.List<Rigidbody> _dragBodies = new System.Collections.Generic.List<Rigidbody>(16);
         private readonly RaycastHit[] _dragPathHits = new RaycastHit[24];
         /// <summary>True on the server while this player's exclusive cargo claim is actively dragged.</summary>
         public bool IsDragging => isServer ? _draggedCarcass != null : _draggedCarcassNetId != 0;
@@ -78,7 +77,7 @@ namespace ClawCanopy.Prototype
                     body.Body == null || body.Body.isKinematic)
                     StopDragging("Cargo claim ended");
                 else if (Vector3.Distance(transform.position, body.Body.worldCenterOfMass) > DragMaximumLag)
-                    StopDragging("Cargo too far away");
+                    CancelDragging("Cargo too far away");
                 return;
             }
 
@@ -113,12 +112,11 @@ namespace ClawCanopy.Prototype
                 !HasClearDragPath(origin, body.Body.worldCenterOfMass, body))
                 return false;
 
-            if (!body.TryClaim(DragClaimId))
+            if (Vector3.Distance(transform.position,body.Body.worldCenterOfMass)>DragMaximumLag || !body.TryClaim(DragClaimId))
                 return false;
             _draggedCarcass = body;
-            body.GetComponentsInChildren(false, _dragBodies);
             _draggedCarcassNetId = body.netId;
-            _dragStatus = body.IsLarge ? "Large body claimed; turn away and walk slowly" : "Body claimed; turn away and walk slowly";
+            _dragStatus = body.IsLarge ? "Large body claimed; walk away to pull" : "Body claimed; walk away to pull";
             return true;
         }
 
@@ -138,64 +136,19 @@ namespace ClawCanopy.Prototype
             toCargo = Vector3.ProjectOnPlane(toCargo, Vector3.up);
             if (toCargo.sqrMagnitude < 0.01f)
                 return;
-            // The line of pull stays behind the player; requiring a turn prevents force from
-            // pulling the body through the player's controller immediately after aiming to claim it.
-            if (Vector3.Dot(transform.forward, toCargo.normalized) > -0.15f)
+            // The player can face the load while backing up. Turning the
+            // camera alone must never swing the carcass around the player.
+            Vector3 center=body.Body.worldCenterOfMass;
+            Vector3 hand=transform.position;
+            hand.y=center.y;
+            if(!HasClearDragPath(center,hand,body))
             {
-                _dragStatus = "Turn away from the body to pull";
+                _dragStatus="Blocked; move around the obstruction";
                 return;
             }
-
-            Vector3 anchor = transform.position - transform.forward * DragAnchorDistance;
-            anchor.y = body.Body.worldCenterOfMass.y;
-            Vector3 center = body.Body.worldCenterOfMass;
-            if (Vector3.Distance(transform.position, center) > DragMaximumLag)
-            {
-                StopDragging("Cargo too far away");
-                return;
-            }
-            if (!HasClearDragPath(center, anchor, body))
-            {
-                _dragStatus = "Blocked; move around the obstruction";
-                return;
-            }
-
-            Vector3 delta = Vector3.ProjectOnPlane(anchor - center, Vector3.up);
-            if (delta.sqrMagnitude < 0.04f)
-            {
-                _dragStatus = "Dragging";
-                return;
-            }
-            float maxSpeed = body.IsLarge ? LargeDragMaximumSpeed : SmallDragMaximumSpeed;
-            float maxAcceleration = body.IsLarge ? LargeDragAcceleration : SmallDragAcceleration;
-            // Apply traction across the entire rig. Pulling the pelvis alone leaves
-            // most of the mass resisting motion and stresses the limb joints.
-            Vector3 wantedVelocity = delta.normalized * Mathf.Min(maxSpeed, delta.magnitude * 2f);
-            // Apply a bounded yaw correction through the joints. The longest limb
-            // axis leads or trails, whichever requires the smaller turn. This lets
-            // a broadside carcass line up with a narrow gap without changing pose by teleport.
-            Vector3 longest = Vector3.zero;
-            foreach (var part in _dragBodies)
-            {
-                if (part == null) continue;
-                Vector3 offset = Vector3.ProjectOnPlane(part.worldCenterOfMass - center, Vector3.up);
-                if (offset.sqrMagnitude > longest.sqrMagnitude) longest = offset;
-            }
-            float turn = 0;
-            if (longest.sqrMagnitude > 0.25f)
-            {
-                Vector3 heading = Vector3.Dot(longest, delta) < 0 ? -delta : delta;
-                float angle = Vector3.SignedAngle(longest, heading, Vector3.up);
-                turn = Mathf.Clamp(angle * Mathf.Deg2Rad * 2.8f, -1.45f, 1.45f);
-            }
-            foreach (var part in _dragBodies)
-            {
-                if (part == null || part.isKinematic) continue;
-                var horizontal = Vector3.ProjectOnPlane(part.linearVelocity, Vector3.up);
-                var spin = Vector3.Cross(Vector3.up * turn, part.worldCenterOfMass - center);
-                var acceleration = Vector3.ClampMagnitude((wantedVelocity + Vector3.ClampMagnitude(spin, 2f) - horizontal) * 16f, maxAcceleration);
-                part.AddForce(acceleration, ForceMode.Acceleration);
-            }
+            body.PullTowards(hand,DragAnchorDistance,
+                body.IsLarge ? LargeDragMaximumSpeed : SmallDragMaximumSpeed,
+                body.IsLarge ? LargeDragAcceleration : SmallDragAcceleration,false);
             _dragStatus = body.IsLarge ? "Dragging large body slowly" : "Dragging";
         }
 
@@ -252,7 +205,6 @@ namespace ClawCanopy.Prototype
                 return;
             PrototypeCarcass body = _draggedCarcass;
             _draggedCarcass = null;
-            _dragBodies.Clear();
             _draggedCarcassNetId = 0;
             _dragStatus = status;
             if (body != null && body.IsClaimedBy(DragClaimId) && !body.IsSecured && !body.IsDelivered)

@@ -62,9 +62,79 @@ namespace ClawCanopy.Prototype
     {
         RecoveryHost recovery;
 
+        // Each frame is 10 ms apart, well inside the 50 ms periodic send window.
+        // Record the packet order and simulated claim release, not a successful raycast.
+        void CheckFastRelease(string mode)
+        {
+            Time.deltaTime = .01f;
+            var drag = Key.V;
+            var reel = Key.R;
+            var use = Key.E;
+            if (mode == "remapped")
+            {
+                drag = Key.X;
+                reel = Key.Z;
+                use = Key.Q;
+                Check(FieldKeys.Assign(FieldAction.Drag,drag) && FieldKeys.Assign(FieldAction.Reel,reel)
+                    && FieldKeys.Assign(FieldAction.Use,use),"remap failed");
+            }
+            bool hadDrag = mode != "reel-use";
+            bool hadReel = mode != "drag-use" && mode != "release-g";
+            var start = hadDrag && hadReel ? new Keyboard(drag,reel) : new Keyboard(hadDrag ? drag : reel);
+            Frame(start,null,"input");
+            Check(recovery._dragHeld == hadDrag && recovery._reel == hadReel,"wrong initial sample");
+            if (hadDrag) recovery._draggedCarcass = new object();
+
+            var idle = new Keyboard();
+            var interact = new Keyboard(use);
+            switch (mode)
+            {
+                case "field":
+                case "debug":
+                    DevelopmentCheatsEnabled = mode=="debug";
+                    Frame(new Keyboard(drag,reel,use,DevelopmentCheatsEnabled ? Key.F5 : Key.Escape),
+                          null,"neutral");
+                    break;
+                case "still-held":
+                    Frame(new Keyboard(drag,reel,use),null,"action0");
+                    Check(recovery._dragHeld && recovery._reel && recovery.Drops==0,"Use forced a drop");
+                    return;
+                case "release-first":
+                    Frame(idle,null,"input");
+                    Check(Math.Abs(_sendTimer-.04f)<.00001f,"release postponed regular send");
+                    Frame(interact,null,"action0");
+                    break;
+                case "keep-reel":
+                case "keep-drag":
+                    bool keepDrag = mode=="keep-drag";
+                    Frame(new Keyboard(keepDrag ? drag : reel,use),null,"input","action0");
+                    Check(recovery._dragHeld == keepDrag && recovery._reel != keepDrag,"lost other hold");
+                    Frame(idle,null,"input");
+                    break;
+                case "release-g":
+                    var cargo = new PrototypeCarcass { Secured=true };
+                    recovery.nearby._cargo.Add(cargo);
+                    Frame(new Keyboard(Key.G),null,"input","action2");
+                    Check(cargo.Released && recovery._dragSuppressedUntilRelease,"G routing changed");
+                    break;
+                default:
+                    if (mode=="due") _sendTimer=0;
+                    Frame(interact,null,"input","action0");
+                    break;
+            }
+            Check(!recovery._dragHeld && !recovery._reel && recovery.Drops==(hadDrag ? 1 : 0),
+                  "release did not clear exactly the active holds");
+            Frame(idle,null);
+        }
+
         void CheckRecovery(string mode)
         {
             recovery = new RecoveryHost();
+            if (mode.StartsWith("fast-"))
+            {
+                CheckFastRelease(mode.Substring(5));
+                return;
+            }
             var host = recovery;
             var winch = host.nearby;
             var body = new PrototypeCarcass();

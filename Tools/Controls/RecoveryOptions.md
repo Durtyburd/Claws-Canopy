@@ -10,11 +10,10 @@ Assume a reachable, eligible winch and an accepted action. With a hook attached,
 | --- | --- | --- | --- |
 | Intentional G with no drag or cancellation request | Winch | Winch | Winch |
 | Active drag and G | Cancel and winch | Cancel only | Cancel only |
-| Release V and press G between movement sends, client observed drag | Cancel and winch | Cancel only | Cancel only |
-| Same gesture on a movement send, client observed drag | Drop then winch | Drop then winch | Drop only |
+| Release V and press G together after a transmitted drag, client observed drag | Drop then winch | Drop then winch | Drop only |
 | Drag already ended, stale client still requests cancellation | Winch | Winch | Winch skipped |
 
-The player samples movement nominally every 50 ms. On a due frame, the drag=false sample can release the body before G reaches the action handler. A server-only early return therefore depends on packet order. A distinct cancellation request captured before sending movement would preserve intent across those two orders. It could also swallow an intended unload while the client still displays a stale drag. If neither side knows about the drag at action time, the extra hint cannot help. The model leaves the shared cooldown intact. A deliberate second press can reach the winch at 120 ms after the accepted cancellation, assuming no other action and no stale hint.
+The player samples movement nominally every 50 ms. Ending a transmitted drag or reel now forces an immediate sample before action dispatch. With V up and G down on the same frame, the drag=false sample can release the body before G reaches the action handler. A server-only guard can still see an active drag if G comes first while V remains down. A distinct cancellation request could preserve intent across both orders. It could also swallow an intended unload while the client still displays a stale drag. If neither side knows about the drag at action time, the extra hint cannot help. The model leaves the shared cooldown intact. A deliberate second press can reach the winch at 120 ms after the accepted cancellation, assuming no other action and no stale hint.
 
 ## Reel timing after opening a menu
 

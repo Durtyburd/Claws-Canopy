@@ -61,6 +61,8 @@ namespace ClawCanopy.Prototype
         [SyncVar] private float viewPitch;
         private Vector2 _move;
         private bool _sprint, _reel, _brake;
+        // Local send history is independent of the host's recovery state.
+        private bool _sentDrag, _sentReel;
         private float _yaw, _pitch, _serverYaw, _serverPitch, _sendTimer, _lastInput, _actionTime;
         private Vector3 _impact;
         private float _vertical;
@@ -203,15 +205,23 @@ namespace ClawCanopy.Prototype
             bool Held(FieldAction action) => kb[FieldKeys.For(action)].isPressed;
             bool Pressed(FieldAction action) => kb[FieldKeys.For(action)].wasPressedThisFrame;
 
+            // Release the hand claim before a same-frame Use can try to hook it.
+            // Opening either menu already forces this packet with both holds false.
+            bool drag = _cursorLocked && Held(FieldAction.Drag);
+            bool reel = _cursorLocked && Held(FieldAction.Reel);
+            bool releasedRecovery = (_sentDrag && !drag) || (_sentReel && !reel);
             _sendTimer -= Time.deltaTime;
-            if (_sendTimer <= 0)
+            if (_sendTimer <= 0 || releasedRecovery)
             {
-                _sendTimer = 0.05f;
+                // An early release must not postpone the regular movement sample.
+                if (_sendTimer <= 0) _sendTimer = 0.05f;
+                _sentDrag = drag;
+                _sentReel = reel;
                 Vector2 movement = _cursorLocked ? new Vector2((Held(FieldAction.Right) ? 1 : 0) - (Held(FieldAction.Left) ? 1 : 0),
                     (Held(FieldAction.Forward) ? 1 : 0) - (Held(FieldAction.Back) ? 1 : 0)) : Vector2.zero;
                 CmdInput(movement, _yaw, _pitch, _cursorLocked && Held(FieldAction.Sprint),
-                    _cursorLocked && Held(FieldAction.Crouch), _cursorLocked && Held(FieldAction.Reel),
-                    _cursorLocked && Held(FieldAction.Drag), !_cursorLocked || Held(FieldAction.Brake), _cursorLocked && Held(FieldAction.Use));
+                    _cursorLocked && Held(FieldAction.Crouch), reel, drag,
+                    !_cursorLocked || Held(FieldAction.Brake), _cursorLocked && Held(FieldAction.Use));
                 if (DevelopmentCheatsEnabled && debugFlight && !Seated)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }

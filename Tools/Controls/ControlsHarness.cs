@@ -122,6 +122,7 @@ namespace ClawCanopy.Prototype
         int truckId = 0;
         float _lastSpaceTap = -10;
         float _sendTimer, _yaw, _pitch, _nextStandRequest, _localFocus = .5f;
+        bool _sentDrag, _sentReel;
         void SetWildlifeInspection(bool open) => inspecting = open;
         void CmdDevelopmentAction(int action) => events.Add("development" + action);
         void SetFieldCursor() => _cursorLocked = !_menu.Open;

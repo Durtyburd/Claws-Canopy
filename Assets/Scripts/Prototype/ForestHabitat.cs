@@ -181,6 +181,13 @@ namespace ClawCanopy.Prototype
         internal static bool NearWater(Vector3 feet) =>
             Mathf.Abs(feet.z-RiverCentre)<=9.5f && feet.y<WaterLevel+.45f;
 
+        // Bridge shoulders sit above the bank recovery threshold. Constrain
+        // turns before the controller can coast off a supported deck edge.
+        internal static bool RequiresCheckedHeading(Vector3 feet) =>
+            // Only the central gap lacks bank support. Include a fast stride
+            // of lead-in on either side and keep ordinary outcrop steering.
+            NearWater(feet) || (Mathf.Abs(feet.z-RiverCentre)<=2f && feet.y<=1f);
+
         private static bool TryGround(Vector3 p,Transform self,out RaycastHit ground,bool allowSteep=false,
             float lift=1.5f)
         {

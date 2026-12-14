@@ -203,6 +203,21 @@ namespace ClawCanopy.Prototype
             _think=15;
         }
 
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        // Start at full flee speed to exercise momentum during a sudden turn.
+        internal void ReplayBridgeTurn(Vector3 delta,int side,float dt,bool reset)
+        {
+            if(reset)
+            {
+                StageRoam(Feet+delta,side,true);
+                State=Activity.Flee;
+                _speed=5.6f;
+                _steer=_descentLeft=_bankStrideLeft=0;
+            }
+            Walk(delta,dt);
+        }
+#endif
+
         // Thresholds latch until the animal has actually eaten or drunk. A starving
         // animal cannot replenish itself just by selecting a destination.
         internal void ProbeNeeds(float hunger,float thirst)
@@ -466,7 +481,7 @@ namespace ClawCanopy.Prototype
         {
             _steer-=dt;
             bool fast=State==Activity.Flee || State==Activity.Hunt;
-            bool nearWater=ForestHabitat.NearWater(Feet);
+            bool nearWater=ForestHabitat.RequiresCheckedHeading(Feet);
             if (_descentLeft<=0 && (_steer<=0 || ((nearWater || _underOverhang) && _heading!=Vector3.zero && _bankStrideLeft<=0)))
             {
                 _steer=.16f;

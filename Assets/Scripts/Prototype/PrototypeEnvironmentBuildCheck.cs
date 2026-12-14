@@ -33,7 +33,7 @@ namespace ClawCanopy.Prototype
             check._wildlife=wildlife;
             bool observer=wildlife && Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-observe");
             if (wildlife) HideInspectionHud=true;
-            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife && WildlifeCheck.StrideOnly ? "StrideChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
+            check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife && WildlifeCheck.StrideOnly && Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-haul-check")>=0 ? "HaulChecks" : wildlife && WildlifeCheck.StrideOnly ? "StrideChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
             if (wildlife && WildlifeCheck.MealCase!=null)
                 check._output=Path.Combine(Directory.GetParent(Application.dataPath).FullName,"MealChecks",WildlifeCheck.MealCase);
             else if (wildlife) check._output = WildlifePairEvidence.Route(check._output);
@@ -58,7 +58,7 @@ namespace ClawCanopy.Prototype
                 Finish(true,"Meal check " + WildlifeCheck.MealCase);
                 yield break;
             }
-            Finish(true, _output.EndsWith("ObserverChecks") ? "Remote death, feeding, release and salvage 90 -> 68 -> 54" : _wildlife && WildlifeCheck.StrideOnly ? "Compy controller cleared both riverbanks and redwood 032 test poses" : _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
+            Finish(true, _output.EndsWith("HaulChecks") ? "Six species, hand and reel traction, joint gaps and forward travel" : _output.EndsWith("ObserverChecks") ? "Remote death, feeding, release and salvage 90 -> 68 -> 54" : _wildlife && WildlifeCheck.StrideOnly ? "Compy controller cleared both riverbanks and redwood 032 test poses" : _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
         }
 
         private IEnumerator Execute()

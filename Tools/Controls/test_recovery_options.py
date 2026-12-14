@@ -139,21 +139,21 @@ class RecoveryOptions(unittest.TestCase):
                     self.assertEqual(op.release(COOLDOWN, option), expected)
 
     def test_release_packet_order(self):
-        # CmdInput precedes CmdAction when the send timer is due. Otherwise G
-        # reaches the server before the next drag=false sample.
+        # Compare G while still holding drag with G on a drag release frame.
+        # A transmitted drag now sends its release before G even between periodic sends.
         self.assertLess(PLAYER.index("CmdInput(movement,"), PLAYER.index("CmdAction(2)"))
-        for due in (False, True):
+        for released_first in (False, True):
             for option in OPTIONS:
                 op = Operator(dragging=True)
-                if due:
+                if released_first:
                     op.sample(False)
                 result = op.release(0, option, cancel_intent=True)
-                if not due:
+                if not released_first:
                     op.sample(False)
-                protected = option == "cancel-intent" or (option == "server-drag" and not due)
+                protected = option == "cancel-intent" or (option == "server-drag" and not released_first)
                 self.assertEqual(result, "cancel only" if protected else "unload")
                 self.assertFalse(op.dragging)
-                self.assertEqual(op.suppressed, due)
+                self.assertEqual(op.suppressed, released_first)
 
     def test_stale_or_missing_client_hint(self):
         # A stale client view can suppress an intended unload. A missed drag on

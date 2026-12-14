@@ -33,12 +33,19 @@ def label_code():
     hud = read("PrototypePlayer.Hud.cs")
     art = read("OrbitalArt.cs")
     key_name, = re.findall(r"private static string KeyName\([^\n]+", hud)
-    prompts = re.findall(r'\$"[^"\n]*"', hud)
+    # RecoveryHint also says "Exit truck to reel". Only the driving prompt
+    # in DrawFieldPrompts displays the brake and exit key combination.
+    field = block(hud, "private void DrawFieldPrompts(")
+    aimed = block(hud, "private string AimedPrompt(")
     methods = [key_name]
     for name, marker in (("Pod", "to stand"), ("Shop", "to land in the forest"),
                          ("Seat", "Sit in pod"), ("Truck", "Exit truck"),
                          ("Health", "Buy 25 health"), ("Power", "Recharge    {healthHint}")):
-        expression, = [p for p in prompts if marker in p]
+        source = aimed if name == "Seat" else field
+        matches = [p for p in re.findall(r'\$"[^"\n]*"', source) if marker in p]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one {name} HUD expression for {marker!r}, got {matches}")
+        expression = matches[0]
         methods.append(f"static string {name}() => {expression};")
     # Keep the actual action, caption and panel dimensions, including both kiosk branches.
     calls = re.findall(r"ActionLabel\(root,.*?\);", art, re.S)
@@ -235,6 +242,12 @@ class ControlsTests(unittest.TestCase):
                      "two-holds", "cancel-restart", "accepted-boards"):
             with self.subTest(case=case):
                 self.run_case("pod/" + case)
+
+    def test_immediate_recovery_release(self):
+        for case in ("drag-use", "reel-use", "both", "remapped", "field", "debug",
+                     "release-first", "keep-reel", "keep-drag", "still-held", "due", "release-g"):
+            with self.subTest(case=case):
+                self.run_case("recovery/fast-" + case)
 
 
 if __name__ == "__main__":

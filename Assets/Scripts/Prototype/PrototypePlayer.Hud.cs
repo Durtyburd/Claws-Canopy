@@ -119,25 +119,29 @@ namespace ClawCanopy.Prototype
             }
             // Check aim even when a drag or flight hint takes priority over the Use hint.
             Collider aimed=null;
+            Collider dragHit=null;
             if (truckId==0 && !InShip && _camera && Physics.Raycast(_camera.transform.position,
-                _camera.transform.forward,out var hit,4,~0,QueryTriggerInteraction.Ignore))
-                aimed=hit.collider;
+                _camera.transform.forward,out var hit,DragAcquireRange,~0,QueryTriggerInteraction.Ignore))
+            {
+                dragHit=hit.collider;
+                if (hit.distance<=4f) aimed=hit.collider;
+            }
             if (inField)
             {
                 if (OnCargoPad()) Prompt(503,"Leave the cargo pad now. Launch kills everyone on it.",true);
                 else if (aimed && aimed.name=="OrbitalButton" && aimed.GetComponentInParent<PrototypeDeliveryBay>())
                     Prompt(503,"Cargo launch kills everyone on the pad. Check it first.",true);
             }
-            // The shared delivery notice originates on the host. Show the local release key.
+            // The truck interlock can also trigger with an empty bed.
             if (!string.IsNullOrEmpty(_launchNotice))
                 Prompt(542,_launchNotice == "Unload with G and move the truck clear"
-                    ? $"{KeyName(FieldAction.Release)}  Unload and move the truck clear" : _launchNotice);
-            var winch=_winch;
-            if (!winch && winchId!=0 && NetworkClient.spawned.TryGetValue(winchId,out var identity))
-                winch=identity.GetComponent<PrototypeWinch>();
-            if (winch && winch.Status!="Hook ready") Prompt(581,"WINCH   /   "+winch.Status);
-            if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Use)} Exit truck   {KeyName(FieldAction.Release)} Unload");
-            else if (IsDragging || _dragHeld || Keyboard.current?[FieldKeys.For(FieldAction.Drag)].isPressed==true)
+                    ? "Move the truck completely clear of the cargo pad" : _launchNotice);
+            var winch=InShip ? null : NearestHudWinch();
+            bool dragging=!InShip && truckId==0 && (IsDragging || _dragHeld ||
+                Keyboard.current?[FieldKeys.For(FieldAction.Drag)].isPressed==true);
+            string recovery=RecoveryHint(winch,dragging);
+            if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Use)} Exit truck");
+            else if (dragging)
                 Prompt(620,$"{KeyName(FieldAction.Drag)} Drag  /  {DragStatus}");
             else if (InShip)
             {
@@ -148,37 +152,109 @@ namespace ClawCanopy.Prototype
             else if (debugFlight) Prompt(620,$"Space  Rise    Left Ctrl  Descend    {KeyName(FieldAction.Sprint)}  Fast");
             else
             {
-                string hint=AimedPrompt(aimed);
+                string hint=AimedPrompt(aimed,dragHit,winch);
                 if (hint!=null) Prompt(620,hint);
                 else if (Mathf.Abs(transform.position.x-PrototypeDeliveryBay.Pod.x)<3.3f &&
                     Mathf.Abs(transform.position.z-PrototypeDeliveryBay.Pod.z)<3.1f)
                     Prompt(620,$"{KeyName(FieldAction.Forward)}  Walk out through the open hatch");
                 else if (IsAtBase && run && run.IsNightActive)
-                    Prompt(620,transform.position.x>3 ? $"{KeyName(FieldAction.Release)} Unload   Clear pad   {KeyName(FieldAction.Use)} Red switch" :
+                    Prompt(620,transform.position.x>3 ? $"Place loose cargo on pad   Clear pad   {KeyName(FieldAction.Use)} Red switch" :
                         $"{KeyName(FieldAction.Use)} Board pod chair   {KeyName(FieldAction.Service)} Service");
             }
-            if (winch && winch.Target && truckId==0) Prompt(659,$"Hold {KeyName(FieldAction.Reel)} Reel   {KeyName(FieldAction.Secure)} Secure   {KeyName(FieldAction.Release)} Release");
+            if (recovery!=null) Prompt(659,recovery);
             else if (!InShip && truckId==0 && charge<=20) Prompt(659,$"Low flashlight power   /   {KeyName(FieldAction.Service)}  Recharge at base",true);
             else if (truckId==0 && !InShip && (Mouse.current!=null && Mouse.current.scroll.ReadValue().y!=0 ||
                 Keyboard.current?[FieldKeys.For(FieldAction.Light)].wasPressedThisFrame==true || Mouse.current?.middleButton.wasPressedThisFrame==true))
                 _lightHintUntil=Time.unscaledTime+3;
-            if (Time.unscaledTime<_lightHintUntil && (!winch || !winch.Target) && !InShip && truckId==0 && charge>20)
+            if (Time.unscaledTime<_lightHintUntil && recovery==null && !InShip && truckId==0 && charge>20)
                 Prompt(659,$"{KeyName(FieldAction.Light)}  Light    Middle click  Lens    Scroll  Focus {_focus:P0}");
         }
 
-        // Reflect the server interaction ray. The server still resolves range and ownership.
-        private string AimedPrompt(Collider part)
+        // Mirror CmdAction and the current PrototypeWinch scene tuning. Server
+        // validation still owns motion, path, load compatibility and claim races.
+        private const float HudCableRange=30f, HudHookReach=4f, HudSecureRange=3.5f;
+
+        private string RecoveryHint(PrototypeWinch winch,bool dragging)
+        {
+            if (dragging)
+                return IsDragging ? $"Walk away to pull   Let go of {KeyName(FieldAction.Drag)} to drop" : null;
+            if (!winch) return null;
+            var target=winch.Target;
+            if (!target && winch.SecuredCount==0) return null;
+            if (Vector3.Distance(transform.position,winch.transform.position)>=5f)
+                return target ? "Hook attached   Move within 5 m of truck to operate" :
+                    "Cargo secured   Move within 5 m of truck to unload";
+
+            string release=KeyName(FieldAction.Release);
+            if (!target) return $"{winch.SecuredCount} secured   {release} Unload one";
+
+            // An active hook takes priority over unloading, including for a driver.
+            var truck=winch.GetComponent<PrototypeTruck>();
+            string unhook=$"{release} Release hook";
+            if (!truck || !target.Body) return unhook;
+            float gap=Vector3.Distance(truck.WinchPoint.position,target.Body.worldCenterOfMass);
+            if (isServer && truck.SpeedMetresPerSecond>1f)
+                return $"Stop truck to operate winch   {unhook}";
+            Prompt(581,"WINCH   /   "+winch.Status);
+            if (gap<=HudSecureRange)
+                return $"{KeyName(FieldAction.Secure)} Secure when stopped   {unhook}";
+            if (truckId!=0) return $"Exit truck to reel   {unhook}";
+            return $"Hold {KeyName(FieldAction.Reel)} Reel when stopped   {unhook}";
+        }
+
+        private string BodyHint(Collider part,bool useInReach,PrototypeWinch winch)
         {
             if (!part) return null;
+            var body=part.GetComponentInParent<PrototypeCarcass>();
+            if (!body || !body.Body || body.IsDelivered || body.IsSecured || body.IsAttached) return null;
+            var animal=part.GetComponentInParent<PrototypeHuntTarget>();
+            if (animal && !animal.IsDead) return null;
+            var center=body.Body.worldCenterOfMass;
+            float distance=Vector3.Distance(transform.position,center);
+            if (distance>DragMaximumLag) return "Move closer to the center of the body";
+            // Remote rigidbodies are kinematic proxies. Only the host knows the physical state.
+            if (isServer && body.Body.isKinematic) return null;
+            string drag=$"Hold {KeyName(FieldAction.Drag)} Drag";
+            if (!winch) return drag+"   Bring truck within 30 m to hook";
+            if (winch.Target) return drag+"   Hook in use";
+            if (!useInReach || distance>HudHookReach) return drag+"   Move within 4 m of body to hook";
+            var truck=winch.GetComponent<PrototypeTruck>();
+            if (!truck) return drag;
+            if (Vector3.Distance(truck.WinchPoint.position,center)>HudCableRange)
+                return drag+"   Beyond 30 m cable";
+            if (winch.SecuredCount>=3 || (body.IsLarge && winch.SecuredCount>0))
+                return drag+"   Unload truck before hooking";
+            if (isServer && truck.SpeedMetresPerSecond>1f) return drag+"   Stop truck to hook";
+            return $"{drag}   {KeyName(FieldAction.Use)} Try hook to stopped truck";
+        }
+
+        // Match NearestWinch without allocating a scene search on each repaint.
+        // A teammate can operate the truck without ever having acquired winchId.
+        private PrototypeWinch NearestHudWinch()
+        {
+            PrototypeWinch closest=null;
+            float range=HudCableRange;
+            var feet=transform.position;
+            foreach (var identity in NetworkClient.spawned.Values)
+            {
+                if (!identity || !identity.TryGetComponent<PrototypeWinch>(out var candidate)) continue;
+                float distance=Vector3.Distance(feet,candidate.transform.position);
+                if (distance>=range) continue;
+                closest=candidate;
+                range=distance;
+            }
+            return closest;
+        }
+
+        // Reflect the server interaction ray. The server still resolves range and ownership.
+        private string AimedPrompt(Collider part,Collider dragHit,PrototypeWinch winch)
+        {
+            if (!part) return BodyHint(dragHit,false,winch);
             if (part.name.StartsWith("OrbitalSeat",System.StringComparison.Ordinal)) return $"{KeyName(FieldAction.Use)}  Sit in pod";
             if (part.name=="OrbitalButton") return $"{KeyName(FieldAction.Use)}  Launch cargo";
             var vehicle=part.GetComponentInParent<PrototypeTruck>();
             if (vehicle) return vehicle.IsDriven ? "Truck occupied" : $"{KeyName(FieldAction.Use)}  Drive truck";
-            var body=part.GetComponentInParent<PrototypeCarcass>();
-            var animal=part.GetComponentInParent<PrototypeHuntTarget>();
-            if (body && (!animal || animal.IsDead) && !body.IsDelivered && !body.IsAttached)
-                return $"Hold {KeyName(FieldAction.Drag)} Drag body   {KeyName(FieldAction.Use)} Hook to nearby truck";
-            return null;
+            return BodyHint(part,true,winch);
         }
     }
 }

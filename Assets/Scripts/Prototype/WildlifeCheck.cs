@@ -249,6 +249,177 @@ namespace ClawCanopy.Prototype
 
         // Repeated north-bank stall. Test the live shaped bank and outcrops,
         // which are not all present in the editor's serialized scene.
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        // Local-only diagnostic on a flat strip. Isolate skin and joint behaviour
+        // from foliage, random spawn terrain, input routing and cable obstruction.
+        private static IEnumerator<object> CheckTraction(Dictionary<string,PrototypeHuntTarget> roster,
+            PrototypePlayer viewer,string folder)
+        {
+            Check(!NetworkServer.listen && viewer.ApplyDevelopmentAction(0),"Expected isolated flight camera");
+            viewer.SetDevelopmentFlashlight(false,false);
+            RenderSettings.fog=false;
+            RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight=new Color(.62f,.65f,.70f);
+            var light=new GameObject("Haul key light").AddComponent<Light>();
+            light.type=LightType.Directional;
+            light.intensity=1.2f;
+            light.transform.rotation=Quaternion.Euler(48,24,0);
+            var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.GetComponent<Renderer>().sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit"))
+            { color=new Color(.24f,.28f,.31f) };
+            floor.transform.position=new Vector3(0,149.5f,0);
+            floor.transform.localScale=new Vector3(180,1,100);
+            int lane=0;
+            foreach(var pair in roster)
+            {
+                var actor=pair.Value;
+                var cargo=actor.GetComponent<PrototypeCarcass>();
+                var motor=actor.GetComponent<CharacterController>();
+                motor.enabled=false;
+                var origin=new Vector3(-62+lane++*24,150.07f,0);
+                actor.transform.SetPositionAndRotation(origin,Quaternion.Euler(0,90,0));
+                Physics.SyncTransforms();
+                motor.enabled=true;
+                float length=cargo.BodyLengthMetres;
+                void Frame(Vector3 focus)
+                {
+                    Check(viewer.StageDevelopmentView(focus+new Vector3(.1f,.58f,-1.05f)*length-Vector3.up*viewer.EyeHeight,focus),"View");
+                }
+                Frame(origin+Vector3.up*cargo.FittedDimensionsMetres.y*.5f);
+                yield return new WaitForSeconds(.45f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(folder,pair.Key+"-standing.png"));
+                yield return new WaitForSeconds(.15f);
+                if(pair.Key=="Pachycephalosaurus")
+                {
+                    // Force a side-on encounter while the player is in clear sight.
+                    // The neck must turn first, then release behind a solid wall.
+                    var gaze=Quaternion.Euler(0,-34,0)*Vector3.right;
+                    var aim=origin+Vector3.up*1.25f;
+                    Check(viewer.StageDevelopmentView(origin+gaze*6,aim),"Watch viewer");
+                    var head=Array.Find(actor.GetComponentsInChildren<Transform>(),b=>b.name=="Head_M");
+                    yield return new WaitForEndOfFrame();
+                    Quaternion neutral=head.rotation;
+                    actor.Animal.ProbeNeeds(.1f,.1f);
+                    actor.enabled=true;
+                    float watchDeadline=Time.time+.75f;
+                    while(!actor.Watching && Time.time<watchDeadline) yield return null;
+                    Check(actor.Watching,"No watch response in clear sight");
+                    var baseYaw=actor.transform.rotation;
+                    var planted=actor.transform.position;
+                    yield return new WaitForSeconds(.6f);
+                    // Update restores the clean clip; sample the final rendered pose
+                    // after LateUpdate has distributed gaze across the neck.
+                    yield return new WaitForEndOfFrame();
+                    Debug.Log($"Watch fixture active={actor.Watching} yaw={Quaternion.Angle(baseYaw,actor.transform.rotation)} head={Quaternion.Angle(neutral,head.rotation)}");
+                    Check(actor.Watching && Vector3.Distance(planted,actor.transform.position)<.01f && Quaternion.Angle(baseYaw,actor.transform.rotation)<.5f &&
+                        Quaternion.Angle(neutral,head.rotation)>10,"Head turn without body rotation");
+                    ScreenCapture.CaptureScreenshot(Path.Combine(folder,"Pachy-watch.png"));
+                    yield return new WaitForSeconds(.15f);
+                    var wall=new GameObject("Watch occluder");
+                    wall.transform.position=aim+gaze*3;
+                    wall.AddComponent<BoxCollider>().size=Vector3.one*2;
+                    Physics.SyncTransforms();
+                    yield return new WaitForSeconds(.35f);
+                    Check(!actor.Watching,"Stare leaked through cover");
+                    actor.enabled=false;
+                    UnityEngine.Object.Destroy(wall);
+                    Frame(aim);
+                    yield return new WaitForSeconds(.35f);
+                }
+                var skin=Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(),s=>s.enabled);
+                var baked=new Mesh();
+                skin.BakeMesh(baked);
+                var reference=baked.vertices;
+                var indices=baked.triangles;
+                actor.TakeDamage(10000);
+                yield return new WaitForSeconds(1.8f);
+                var joints=actor.GetComponentsInChildren<ConfigurableJoint>();
+                Check(joints.Length>=8 && cargo.TryClaim(viewer.netId),"No claimed articulation "+pair.Key);
+                for(int phase=0;phase<2;phase++)
+                {
+                    bool reel=phase==1;
+                    var start=cargo.Body.worldCenterOfMass;
+                    var end=start+(reel ? Vector3.forward : Vector3.right)*6;
+                    float gap=0;
+                    for(int i=0;i<70;i++)
+                    {
+                        cargo.PullTowards(end,reel ? .7f : 1.15f,reel ? 4 : cargo.IsLarge ? .95f : 1.8f,
+                            reel || cargo.IsLarge ? 12 : 17,reel);
+                        yield return new WaitForFixedUpdate();
+                        foreach(var joint in joints)
+                            gap=Mathf.Max(gap,Vector3.Distance(joint.transform.TransformPoint(joint.anchor),
+                                joint.connectedBody.transform.TransformPoint(joint.connectedAnchor)));
+                    }
+                    var center=cargo.Body.worldCenterOfMass;
+                    float travel=Vector3.Dot(center-start,(end-start).normalized);
+                    Debug.Log($"Traction {pair.Key} reel={reel} travel={travel:F3} maxGap={gap:F4}");
+                    Frame(center);
+                    yield return new WaitForSeconds(.1f);
+                    skin.BakeMesh(baked);
+                    var vertices=baked.vertices;
+                    float worst=0;
+                    int left=0,right=0;
+                    foreach(var vertex in vertices) Check(float.IsFinite(vertex.sqrMagnitude),"Invalid skin");
+                    for(int j=0;j<indices.Length;j++)
+                    {
+                        int l=indices[j], r=indices[j%3==2 ? j-2 : j+1];
+                        float error=Vector3.Distance(vertices[l],vertices[r])-Vector3.Distance(reference[l],reference[r]);
+                        if(error>worst) { worst=error; left=l; right=r; }
+                    }
+                    Check(worst<length*.10f,"Excessive skin stretch "+pair.Key+" "+worst);
+                    Debug.Log($"SkinEdge {pair.Key} {skin.name} {skin.rootBone.name} max={worst:F4} at={left},{right} start={reference[left]:F3},{reference[right]:F3} end={vertices[left]:F3},{vertices[right]:F3} bounds={baked.bounds.size:F3}");
+                    ScreenCapture.CaptureScreenshot(Path.Combine(folder,pair.Key+(reel ? "-reel.png" : "-drag.png")));
+                    yield return new WaitForSeconds(.22f);
+                    Check(travel>.1f && gap<.08f,"Traction failed "+pair.Key+" travel="+travel+" gap="+gap);
+                }
+                UnityEngine.Object.Destroy(baked);
+            }
+        }
+
+        // Translate the recorded outward facing to the last supported strip.
+        // This tests prevention, not recovery from an already unsupported pose.
+        private static void CheckBridgeTurn(PrototypeHuntTarget actor)
+        {
+            var motor=actor.GetComponent<CharacterController>();
+            var root=actor.transform;
+            var previous=root.position;
+            var facing=root.rotation;
+            var outward=new Vector3(-.0183221f,0,.01855439f);
+            var safe=new Vector3(.110656f,0,-.993859f).normalized;
+            try
+            {
+                foreach(int hz in new[]{30,60,120,200})
+                foreach(int side in new[]{-1,1})
+                {
+                    motor.enabled=false;
+                    var start=new Vector3(57.01f,1,70.16512f);
+                    Check(Physics.Raycast(start,Vector3.down,out var floor,2,Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore),"Missing east bridge shoulder");
+                    start.y=floor.point.y+motor.skinWidth;
+                    root.SetPositionAndRotation(start,Quaternion.LookRotation(outward));
+                    motor.enabled=true;
+                    Physics.SyncTransforms();
+                    Check(!ForestHabitat.CanStep(start,start+outward,motor) &&
+                        ForestHabitat.CanStep(start,start+safe*outward.magnitude,motor),"Bridge hazard control");
+                    for(int i=0;i<hz+hz/2;i++)
+                    {
+                        actor.Animal.ReplayBridgeTurn(safe*3,side,1f/hz,i==0);
+                        Check(root.position.x>=57 && root.position.y>-.17f,
+                            $"Bridge drift at {hz} Hz frame {i}: {root.position:F4}");
+                    }
+                    Check(start.z-root.position.z>.35f,$"Bridge turn did not advance at {hz} Hz: {root.position:F4}");
+                    Debug.Log($"Bridge turn {hz} Hz side={side} final={root.position:F4}");
+                }
+            }
+            finally
+            {
+                motor.enabled=false;
+                root.SetPositionAndRotation(previous,facing);
+                Physics.SyncTransforms();
+            }
+        }
+
+#endif
         private static void InspectOutcrop(PrototypeHuntTarget actor,Vector3 feet)
         {
             var motor=actor.GetComponent<CharacterController>();
@@ -278,7 +449,7 @@ namespace ClawCanopy.Prototype
                 counts.TryGetValue(reason,out var n);
                 counts[reason]=n+1;
             }
-            Debug.Log($"North outcrop {actor.name} at {feet:F3} accepted={clear}/360 probes={string.Join(", ",counts)}");
+            Debug.Log($"River support {actor.name} at {feet:F3} accepted={clear}/360 probes={string.Join(", ",counts)}");
         }
 
         // Replay the recorded approach and subsequent sampled goal changes.
@@ -545,6 +716,14 @@ namespace ClawCanopy.Prototype
             if(StrideOnly)
             {
                 foreach(var actor in animals) actor.enabled=false;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                if(Array.IndexOf(launchArgs,"-cs-haul-check")>=0)
+                {
+                    using var hauling=CheckTraction(roster,viewer,folder);
+                    while(hauling.MoveNext()) yield return hauling.Current;
+                    yield break;
+                }
+#endif
                 var strideActor=roster["Compsognathus"];
                 CheckStrides(strideActor);
                 // Disabled targets remain in the host index. Remove other animals
@@ -559,6 +738,18 @@ namespace ClawCanopy.Prototype
                 {
                     InspectOutcrop(roster["Parasaurolophus"],new Vector3(12.316f,.121f,75.665f));
                     InspectOutcrop(roster["Raptor"],new Vector3(12.314f,.121f,75.693f));
+                    // East bridge run 647226642. A perch without valid support
+                    // under the root cannot be diagnosed by endpoint counts alone.
+                    var edge=new Vector3(56.628f,-.187f,70.221f);
+                    foreach(var hit in Physics.RaycastAll(edge+Vector3.up*2,Vector3.down,6,
+                        Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        Debug.Log($"East support {hit.collider.name} y={hit.point.y:F4} normal={hit.normal:F3} bounds={hit.collider.bounds}");
+                    foreach(var c in Physics.OverlapSphere(edge,.6f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+                        Debug.Log($"East contact candidate {c.name} bounds={c.bounds}");
+                    InspectOutcrop(roster["Pachycephalosaurus"],edge);
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    CheckBridgeTurn(roster["Pachycephalosaurus"]);
+#endif
                     if(Array.IndexOf(launchArgs,"-cs-rock-verify")>=0)
                     {
                         var correction=new Vector3(.04f,0,.14f);

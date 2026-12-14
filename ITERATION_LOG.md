@@ -164,3 +164,8 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 2026-12-14 UTC | A 360-bearing probe found rock exits that nine steering directions missed. Replay actual starts, goal changes and both avoidance preferences before accepting geometry.
 
 2026-12-14 UTC | A staged carcass relocation failed before AI selection because the Transform stayed at the old position. Verify both Transform and Rigidbody after moving a frozen hierarchy. All four isolated cases passed on rerun.
+
+## December 13 - recovery and animal attention
+
+- A joint-distance pass missed badly stretched skin. Measure rendered triangle edges too, under both pull directions, and inspect the frames. Use a lit test floor to avoid error-pink inspection backgrounds.
+- Read gaze after LateUpdate. A sample between clip restoration and the final pose can miss the entire turn.

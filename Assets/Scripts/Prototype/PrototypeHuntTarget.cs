@@ -22,6 +22,13 @@ namespace ClawCanopy.Prototype
         [SyncVar] private Wildlife.Activity _meal;
         internal Wildlife.Activity Meal => _meal;
         internal Wildlife Animal { get; private set; }
+        // Only the authority can start a warning. Observers receive the last
+        // visible eye point, never a handle to a concealed player's transform.
+        [SyncVar] private Vector3 _watchPoint;
+        [SyncVar] private bool _watching;
+        private float _watchUntil, _watchAgain;
+        internal bool Watching => _watching && !dead;
+        internal Vector3 WatchPoint => _watchPoint;
         private float _coverUntil;
         private PrototypeGrass _previousPatch;
         private bool _provoked;
@@ -74,6 +81,7 @@ namespace ClawCanopy.Prototype
         public void TakeDamage(float damage)
         {
             if (!CanMutate || dead || damage <= 0 || !float.IsFinite(damage)) return;
+            _watching=false;
             WaitingInCover = false;
             _breakCoverUntil = Time.time + 5;
             // Death stops Update, so clear both the local decision and observer pose here.
@@ -90,6 +98,7 @@ namespace ClawCanopy.Prototype
             var ragdoll = GetComponent<PrototypeCreatureRagdoll>();
             if (ragdoll != null)
             {
+                _cargo.PrepareArticulation();
                 ragdoll.Activate();
                 // A small roll starts collapse out of an otherwise perfectly balanced idle pose;
                 // articulated limbs and terrain contacts determine the resulting fall.
@@ -125,6 +134,26 @@ namespace ClawCanopy.Prototype
                     if (!player.IsAlive || range >= nearest || !HasSight(player)) continue;
                     nearest = range; seen = player;
                 }
+                // A grazer or Pachy may freeze before defending its space.
+                // Avoid trapping an animal in an endless stare or stopping flight.
+                bool defensive=_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "Pachycephalosaurus";
+                if(defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
+                {
+                    if(nearest<=2.5f)
+                    {
+                        _provoked=true;
+                        _breakCoverUntil=Time.time+5;
+                    }
+                    else if(Time.time>=_watchAgain)
+                    {
+                        _watchUntil=Time.time+(_cargo.IsLarge ? 3.6f : 2.4f);
+                        _watchAgain=_watchUntil+6;
+                        Animal?.Interrupt();
+                    }
+                    _watching=!_provoked && Time.time<_watchUntil;
+                    if(_watching) _watchPoint=seen.transform.position+Vector3.up*seen.EyeHeight;
+                }
+                else _watching=false;
                 // Stalk inside real foliage. Approach within five metres or direct
                 // damage flushes the animal. Foliage never disables its mesh or hitbox.
                 _shelter = Time.time >= _breakCoverUntil ? PrototypeGrass.FindAmbushPatch(_cargo) : null;
@@ -136,7 +165,7 @@ namespace ClawCanopy.Prototype
                 // A short ambush can interrupt foraging. No patch holds an animal forever.
                 WaitingInCover = _shelter != null && (seen || Time.time<_coverUntil) &&
                     (Animal==null || !Animal.NeedsAttention || seen || Time.time<_coverUntil-7);
-                if (WaitingInCover && seen != null && nearest <= 5f)
+                if (WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
                 {
                     _provoked = true;
                     WaitingInCover = false;
@@ -151,6 +180,24 @@ namespace ClawCanopy.Prototype
                     _target = seen; _seesTarget = true;
                     _memory.SetSight(seen.transform.position, Time.time);
                 }
+            }
+            if(Watching && !_provoked)
+            {
+                RecordMovementMode("Watch");
+                _meal=Wildlife.Activity.Rest;
+                Vector3 toEye=Vector3.ProjectOnPlane(_watchPoint-transform.position,Vector3.up);
+                if(toEye.sqrMagnitude>.001f)
+                {
+                    float yaw=Vector3.SignedAngle(transform.forward,toEye,Vector3.up);
+                    float step=Mathf.Clamp(yaw-Mathf.Clamp(yaw,-47f,47f),-42f*Time.deltaTime,42f*Time.deltaTime);
+                    if(Mathf.Abs(step)>.001f)
+                    {
+                        Quaternion next=Quaternion.AngleAxis(step,Vector3.up)*transform.rotation;
+                        if(!WaitingInCover || _shelter.ContainsPose(_cargo,transform.position,next*Vector3.forward))
+                            transform.rotation=next;
+                    }
+                }
+                return;
             }
             if (WaitingInCover)
             {

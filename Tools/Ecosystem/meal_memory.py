@@ -28,6 +28,9 @@ class MealMemory:
         return meal.edible and not any(now < until and old.matches(meal)
                                        for old, until in self.failed)
 
+    def remember(self, now, meal):
+        self.failed.append((meal, now + 12))
+
     def nearest(self, now, feet, perceived):
         """Caller supplies candidates that already passed sensing and bank checks."""
         return min((m for m in perceived if self.available(now, m)),
@@ -49,7 +52,7 @@ class MealMemory:
             self.effort = 0
         self.effort += dt
         if self.effort >= 5 - 1e-9:
-            self.failed.append((meal, now + 12))
+            self.remember(now, meal)
             self.reset()
             return "defer"
         return "out of reach" if horizontal <= stop else "walking"

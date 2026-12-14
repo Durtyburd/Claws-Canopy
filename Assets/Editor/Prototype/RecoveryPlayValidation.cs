@@ -58,6 +58,8 @@ namespace ClawCanopy.EditorTools
             string failure = null;
             var manager = UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
             if (manager == null) { Finish("Missing session manager"); yield break; }
+            // These checks have one local player. Leave the game port free for the standalone build.
+            NetworkServer.listen=false;
             try { manager.StartHost(); }
             catch (Exception error) { failure = "Host startup failed: " + error.Message; }
             if (failure != null) { Finish(failure); yield break; }

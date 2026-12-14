@@ -182,6 +182,7 @@ public class DragFeedbackProbe {
     void Route() {
         bool inField=true;
         Collider dragHit=aimed;
+        bool hasSwitchAction=false;
         string switchHint=null;
         $route
     }

@@ -104,10 +104,11 @@ def drive_code(player):
 
 
 def mapped_drive_code(player):
-    """Actual movement receiver, driver dispatch and voluntary exit on a clear site."""
+    """Production delivery actions with scripted first hits and clear exits."""
     truck = read("../Vehicles/PrototypeTruck.cs")
     fixed = block(player, "private void FixedUpdate()")
     action = block(player, "private void CmdAction(")
+    station = block(player, "private bool UseStation(")
     axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
     fresh, = re.findall(r"bool fresh = Time\.time - _lastInput [^;]+;", fixed)
     dispatch, = re.findall(r"_truck\.SetDriverInput\([^;]+;", fixed)
@@ -116,11 +117,18 @@ def mapped_drive_code(player):
         block(truck, "public void SetDriverInput("), "}",
         "partial class MappedDriver {", generation_field(player), axes,
         block(player, "private void CmdFieldInput("), block(player, "private void ReceiveMovement("),
-        "internal void Tick() {", fresh, "if (_truck != null)", dispatch, "}",
+        "internal void Tick() {", fresh, "if (_truck != null) {",
+        fixed[fixed.index("_controller.enabled = false;"):fixed.index("transform.position = _truck.Seat.position;")],
+        dispatch, "} }",
+        block(player, "private void RequestWinchAction(").replace("PrototypeWinch", "TestWinch"),
+        block(player, "private void CmdWinchAction(").replace("PrototypeWinch", "TestWinch"),
         "void CmdAction(int action) {",
         action[action.index("if (action == 8 || Time.time"):action.index("if (action == 4)")],
         action[action.index("if (action == 0 && TryCrewUse()"):action.index("Vector3 origin =")],
-        "}", block(player, "private void LeaveTruck("), "}",
+        "var hit = scriptedHit;",
+        action[action.index("if (action != 0) return;"):].replace("PrototypeTruck", "MappedTruck"),
+        station[:station.index("if (!part.name.StartsWith")], "return false; }",
+        block(player, "private void LeaveTruck("), "}",
     ])
 
 
@@ -642,6 +650,11 @@ class ControlsTests(unittest.TestCase):
 
     def test_mapped_drive_exit(self):
         for case in ("braked", "simultaneous", "remap-braked", "remap-simultaneous"):
+            with self.subTest(case=case):
+                self.run_case("mapped-drive/" + case)
+
+    def test_mapped_delivery_transitions(self):
+        for case in ("delivery", "remap-delivery"):
             with self.subTest(case=case):
                 self.run_case("mapped-drive/" + case)
 

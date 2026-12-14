@@ -1,5 +1,43 @@
 # Rex return skin and hull comparison
 
+## Offline alignment controls on the measured death pose
+
+Run `python -B Tools/Art/RexReturn/alignment.py Builds/CrewPreview/RexReturnChecks/20261214-134715-442-UTC`. No game changes. This tests global registration, regional offsets and the extent of individual shapes. It uses a single frozen pose. Held-out points share the pose with the fit and do not test generalization to another animation or fall.
+
+The script groups the 4,322 vertices by authored position rounded to 0.1 mm, averaging coincident samples in the frozen pose. It assigns entire 25 cm authored-space cells to evaluation when the SHA-256 of the cell tuple modulo three is zero. This leaves 872 of 2,467 groups for evaluation. The regional probes are geometric proxies in cargo axes, independent of the skin weights. Feet are below Y 0.6 split at X 0, head Z ≥4 and Y ≥2, tail Z ≤−4, torso |Z| ≤1.5 and Y ≥2. All other points only contribute to overall metrics.
+
+Each fit uses five equally weighted pairs. Head_M, Root_M, Tail5_M and the two ankle shape centers correspond to the five training patch centroids. A proper 3D rigid least-squares fit rotated by 8.985° and translated by (−0.054, +0.063, −0.006) m. Allowing uniform scale gave 1.04864× and translation (−0.046, −0.052, −0.022) m. Both transform all 15 primitives and all 48 donor pivots together, leaving the captured mesh fixed. Uniform scale also scales radii. This minimizes center error only. The training RMS fell from 1.288 to 1.183 and 1.171 m.
+
+| Held patch | Groups | Original p95 | Rigid p95 | Rigid + scale p95 | Original nearest donor pivot p95 |
+|---|---:|---:|---:|---:|---:|
+| Head | 159 | 2.005 | 1.528 | 1.376 | 1.550 |
+| Torso | 168 | 1.634 | 1.569 | 1.511 | 2.015 |
+| Tail | 34 | 0.639 | 0.983 | 1.031 | 0.801 |
+| Left foot | 49 | 2.195 | 2.074 | 2.027 | 2.465 |
+| Right foot | 62 | 2.074 | 2.138 | 2.079 | 1.944 |
+| Other | 400 | 1.625 | 1.660 | 1.637 | 1.550 |
+| All | 872 | 1.913 | 1.782 | 1.745 | — |
+
+The first three distance columns give the 95th percentile in metres to the nearest of all 15 shapes. Pivot distances are to points without radii. Counts over one metre were 379, 333 and 308. Median gaps were 0.907, 0.840 and 0.790 m. Tail and right-foot coverage worsened under the scaled control.
+
+### Distinguishing position from extent
+
+Head-to-tail center distance was 9.121 m on the shapes and 9.845 m on the training patches, a 1.08 ratio. The ankle centers were 1.137 m apart versus 4.231 m between foot patches, a 3.72 ratio. Measured Toes_L and Toes_R donor pivots were offset from the corresponding patch centroids by −1.830 and +1.292 m along Z respectively (mesh minus pivot). The opposite offsets indicate a different stance. Surface centroids need not coincide with anatomical pivots.
+
+| Single named shape | Original p95 | Centered on training patch p95 | Best possible lower bound on worst gap |
+|---|---:|---:|---:|
+| Head_M | 2.005 | 1.125 | 1.021 |
+| Root_M | 1.760 | 1.657 | 1.447 |
+| Tail5_M | 0.639 | 0.533 | 0.203 |
+| Ankle_L | 2.401 | 0.707 | 0.535 |
+| Ankle_R | 2.074 | 0.853 | 0.595 |
+
+These are separate single-shape measurements. Independently translating each primitive without changing its size or orientation particularly helps the feet. Residuals remain large even there. For any rigid placement of a single shape, at least one of the two most separated held points must be outside by at least half the excess of their separation over the shape diameter. This bound applies only to that primitive. Several collaborating shapes can cover a patch differently. The root comparison is especially conservative because the spine also supports the torso.
+
+### Gameplay implications
+
+Keep the existing rig as the control. The uniform fit lowers the bottom from local Y −0.06954 to −0.16803 m. With unchanged root height on the observed Y 0.1156 road plane this would put the bottom about 48 mm below that plane if the same surface extends under the new point. This is a plane comparison only. No collision simulation ran. Moving or enlarging shapes can change initial contacts, resting roll, clearance on bridge rails, tow snags, pad placement and interaction with the truck when collision suppression ends. PrototypeCorpseHull.Activate recalculates mass center and inertia, so even unchanged mass does not preserve the haul pivot or angular response. The donor pivots also influence skin motion. A rigid realignment or uniform resize alone has poor support from these results. Future comparisons should keep the visible pose fixed and check contact, anchor position, clearance and shape-to-skin gaps on multiple independent death poses before any adoption.
+
 ## Measured full death pose, 20261214-134715-442-UTC
 
 From the repository root rerun the checks with

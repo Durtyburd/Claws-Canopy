@@ -229,7 +229,8 @@ namespace ClawCanopy.Prototype
                     ? "Move the truck completely clear of the cargo pad" : _launchNotice);
             string switchHint=null;
             // UseStation accepts any bay parent and sends the request to Current.
-            if (aimedSwitch && PrototypeDeliveryBay.Current)
+            bool hasSwitchAction=aimedSwitch && PrototypeDeliveryBay.Current;
+            if (hasSwitchAction)
             {
                 if (!launchLocked) switchHint=$"{KeyName(FieldAction.Use)}  Launch cargo";
                 else if (!cachedLaunch) switchHint=launching;
@@ -261,7 +262,8 @@ namespace ClawCanopy.Prototype
             if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Light)} Lights   {KeyName(FieldAction.Use)} Exit truck");
             else if (!InShip && !debugFlight && HookAimHint(dragHit) is string correction)
                 Prompt(620,correction);
-            else if (dragging)
+            // An empty drag attempt leaves Use available at the launch switch.
+            else if (dragging && (IsDragging || !hasSwitchAction || debugFlight))
                 Prompt(620,IsDragging ? BodyHint(aimed,true,winch) ?? DragStatus : DragAttemptHint());
             else if (InShip)
             {

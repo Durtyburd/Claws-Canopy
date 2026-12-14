@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:14 AM Eastern
+
+Main Windows 87F1C508 passed environment-package. Empty drag attempts no longer hide the cargo switch action. Real grips, pending body gestures and crew retain priority. Extracted pod checks 99, recovery 100 and hook 13 passed. Live held-Drag switch rendering remains unverified.
+
+PlayerDeliveryChecks 141044-407 and 141136-343 passed mapped solo pickup to switch including re-entry, truck clearance, second exit and walk. Two distinct Raptor IDs, each paid $90 and 90 quota once. Empty attempts 4.074 and 4.069 seconds later left totals unchanged. Staged pickup, paused wildlife, virtual keys and no contract. A full hunt and remote trip remain open. Offline Rex global alignment left 308 of 872 held-out samples over 1 m from the shapes. No rig change. Native allocator failure seen in one of 155 retained role logs, cause unresolved.
+
+## December 14, 9:08 AM Eastern
+
+Published acd1f49. Lead replayed 140041-781 and 4bc62836 successfully. Ecosystem owns the opt-in player delivery extension through re-entry, truck clearance, walk to switch and one payout with empty retry. Controls checks action timing and HUD checks prompt priority. Online investigates the 9a1e66fa startup failure with Sound checking initialization order only. Animator evaluates alignment against the full Rex capture offline. Lead holds serial previews until readiness. No changes to production policy.
+
 ## December 14, 9:03 AM Eastern
 
 Windows preview 140041-781 passed mapped Raptor pickup, 1,278 drive samples through both bends, braking, supported voluntary exit and unload. Peak path error .4165 m. Loose root stayed eligible 100/100 ticks. Parked truck, no switch or launch. Dock code lives in PlayerReturnCheck after Unity omitted a separate new source. Next gate is re-entry, drive clear and walk to the console.

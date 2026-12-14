@@ -84,6 +84,7 @@ namespace ClawCanopy.Prototype
         {
             events.Add(secure ? "secure" : "release");
             recovery?.Request(secure);
+            mappedDriver?.Request(secure);
         }
 
         // Each frame is 10 ms apart, well inside the 50 ms periodic send window.

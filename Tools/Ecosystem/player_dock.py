@@ -27,8 +27,8 @@ def inside(a):
     return (6 <= a["rootX"] <= 16 and abs(a["rootZ"]) <= 5 and -.34 <= a["rootY"] < 5.16)
 
 
-def audit_dock(r, motion, inputs):
-    result = audit(r, motion, inputs, dock=True)
+def audit_dock(r, motion, inputs, *, delivery=False):
+    result = audit(r, motion, inputs, dock=True, delivery=delivery)
     drive = [(a, b) for a, b in zip(motion, inputs) if b["phase"] == "drive"]
     if drive:
         print("Drive samples", len(drive), "last segment", drive[-1][0]["segment"],
@@ -66,7 +66,8 @@ def audit_dock(r, motion, inputs):
             "lost load before release")
     loose = groups["loose"]
     require(len(loose) == 100 and all(b["request"] == "Neutral" for _, b in loose) and
-            r["loose"] and not r["first"] and not r["destroyed"] and not r["duplicateTested"], "loose scope")
+            r["loose"] and (delivery or (not r["first"] and not r["destroyed"])) and not r["duplicateTested"],
+            "loose scope")
     for a, b in unload[-1:] + loose:
         require(b["range"] < 5 and b["driver"] == 0 and b["foot"] and b["target"] == 0 and
                 b["winchActions"] == 2 and b["actions"] == 2 and b["bodyUses"] == 1 and
@@ -77,7 +78,7 @@ def audit_dock(r, motion, inputs):
     for label, row in (("released", unload[-1][0]), ("settled", loose[-1][0])):
         require(math.dist([r[label][k] for k in "xyz"], [row["root"+k] for k in "XYZ"]) < .001, label)
     final = inside(loose[-1][0])
-    require(final == r["onPad"] == (r["outcome"] == "docked-unloaded"), "pad classification")
+    require(final == r["onPad"] == (delivery or r["outcome"] == "docked-unloaded"), "pad classification")
     print("Loose root eligible ticks", sum(inside(a) for a, b in loose), "of 100, final", final,
           "minimum XYZ margins", [min(b[k+"Margin"] for a, b in loose) for k in "xyz"])
     return 0 if final else 1

@@ -66,3 +66,24 @@ The first loose-window root at tick 1575 was (11.012, 0.698, −0.057), 0.053 m 
 | Z | −5 to 5 inclusive | 4.943 m |
 
 This verifies one local mapped return and placement. It does not establish skin clearance, remote replication, truck departure, switch interaction or launch credit. The parked truck must still clear the pad before a delivery attempt.
+
+## Player delivery through the orbital switch
+
+The packaged `-csdev -cs-player-delivery-check` capture completed as `player-delivered`. Replay from the project root with
+
+```powershell
+python -B Tools/Ecosystem/player_delivery.py Builds/CrewPreview/PlayerDeliveryChecks/20261214-141044-407-UTC
+```
+
+The verifier returned 0. This run repeated the mapped pickup, drive, supported exit and unload in its own first 1,670 ticks. The next 1,652 ticks in `delivery.csv` continued without a gap. The same Raptor ID `3e744e63ee004dd38d742f4ce44080f9` remained loose on the pad until launch.
+
+| Event | Observed result |
+|---|---|
+| Re-entry and departure | The first hit for mapped Use was Chassis at 2.199 m. The operator drove clear, braked to a stop at truck XZ (20.906, 3.510), then used the voluntary exit. |
+| Landing and walk | Ten supported samples confirmed the landing at (21.980, 0.030, 6.887), 0.020 m below the predicted foot height. The operator walked around the pad via XZ (3.981, 7.000) and (4.000, −6.040) to (5.120, −6.006). |
+| First Use at tick 2413 | With truck and crew clear, the eye ray first hit OrbitalButton at 2.260 m. “Launched 1 specimen” accompanied a cash change from $100 to $190 and quota credit from 0 to 90. The body despawned from both local registries. No contract bonus applied. |
+| Empty retry | After 895 wait ticks the notice had cleared and the four-second lockout had expired. A fresh Use at tick 3309 dispatched at 3312, 4.074 s of real time after the first dispatch. OrbitalButton was again first at 2.260 m. “Place a loose carcass or fallen crewmate on the pad” appeared. Cash stayed at $190 and quota at 90 through ten confirmation ticks. |
+
+The verifier rejected 24 individually altered in-memory copies, including broken tick continuity, wrong identity, missing landing support, wrong first hit, premature retry, missing despawn and duplicate payment. The archived files were unchanged.
+
+This was one focused Windows development run with mapped virtual keys, staged pickup, paused wildlife and a slotless solo host with its listener off. The fixture used ordinary player controls after staging. The run leaves physical keyboard input, remote replication, active wildlife interference, contract bonuses and visible cargo clipping unverified.

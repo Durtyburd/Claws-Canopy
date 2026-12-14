@@ -62,9 +62,9 @@ public class PodHints {
     bool OnCargoPad()=>onPad;
     bool AimedCrewBody()=>false;
     bool InShip=>false; bool isServer; bool debugFlight=>false;
-    bool IsDragging=>false; bool _dragHeld=>false;
+    bool IsDragging, _dragHeld, pending;
     float _gripLostUntil=>0;
-    string DragAttemptHint()=>throw new Exception("Unexpected drag attempt");
+    string DragAttemptHint()=>"Attempt";
     int truckId;
     bool ExitBlockedNotice;
     float charge=100, health=100, _boarding=.5f, _focus=.5f, _lightHintUntil=0;
@@ -74,16 +74,16 @@ public class PodHints {
     Manager Session=>null;
     PrototypeWinch NearestHudWinch()=>null;
     string RecoveryHint(PrototypeWinch w,bool d)=>null;
-    string HookAimHint(Collider c)=>null;
+    string HookAimHint(Collider c)=>pending?"Re-aim":null;
     string BodyHint(Collider c,bool near,PrototypeWinch w)=>null;
     enum FieldAction { Use,Brake,Drag,Light,Deploy,Buy,Service,Sprint,Forward }
     string KeyName(FieldAction a)=>"["+a+"]";
     static class FieldKeys {public static FieldAction For(FieldAction a)=>a;}
     class Input {
         public Input this[FieldAction a]=>this;
-        public bool isPressed=>false; public bool wasPressedThisFrame=>false;
+        public bool isPressed; public bool wasPressedThisFrame=>false;
         public Input scroll=>this; public Input middleButton=>this; public Input ReadValue()=>this;
-        public float y=>0; public Input current=>null;
+        public float y=>0; public Input current=>this;
     }
     Input Keyboard=new Input(), Mouse=new Input();
     static class Time {public static float unscaledTime=>1;}
@@ -135,6 +135,33 @@ public class PodHints {
             run.LaunchTime=0;
             Frame("OrbitalButton");
             Check(Has(620,"[Use]") && Has(503,"kills"),peer+" initial zero timestamp");
+            foreach (bool raw in new[]{true,false}) {
+                Keyboard.isPressed=raw;
+                _dragHeld=!raw;
+                Frame("OrbitalButton");
+                Check(Has(503,"kills") && Has(620,"[Use]  Launch cargo"),peer+" switch while attempting drag");
+                Frame("OrbitalButton",4.01f);
+                Check(Has(620,"Attempt"),peer+" distant switch retains drag attempt");
+                IsDragging=true;
+                DragStatus="Holding cargo";
+                Frame("OrbitalButton");
+                Check(Has(620,"Holding cargo"),peer+" held cargo priority");
+                IsDragging=false;
+                pending=true;
+                Frame("OrbitalButton");
+                Check(Has(620,"Re-aim"),peer+" pending interaction priority");
+                pending=false;
+                run.LaunchTime=10;
+                NetworkTime.time=11;
+                Frame("OrbitalButton");
+                Check(Has(620,"Launch in progress"),peer+" busy switch during drag attempt");
+                _launchNotice="Launch in progress";
+                Frame("OrbitalButton");
+                Check(Has(542,"Launch in progress") && !rows.ContainsKey(620),peer+" busy shown once");
+                _launchNotice=null;
+                run.LaunchTime=0;
+                Keyboard.isPressed=_dragHeld=false;
+            }
             run.LaunchTime=12345.25;
             foreach (double elapsed in new[]{-.01,0,3.999999,4,4.000001}) {
                 NetworkTime.time=run.LaunchTime+elapsed;

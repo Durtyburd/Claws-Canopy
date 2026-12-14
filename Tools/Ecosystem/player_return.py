@@ -28,7 +28,7 @@ def read_csv(path):
     return rows
 
 
-def audit(r, motion, inputs, *, dock=False):
+def audit(r, motion, inputs, *, dock=False, delivery=False):
     require(len(inputs) == len(motion) == r["ticks"] > 0 and r["cargoId"] and r["netId"] > 0, "counts or ID")
     player, truck = inputs[0]["operator"], inputs[0]["truck"]
     require(player > 0 and truck > 0 and len({player, truck, r["netId"]}) == 3, "invalid identities")
@@ -49,12 +49,13 @@ def audit(r, motion, inputs, *, dock=False):
         a = motion[int(b["tick"])-1]
         print(name, len(seq), "truck X", a["x"], "speed", a["speed"], "range", b["range"],
               "driver", b["driver"], "status", a["status"])
-    if r["outcome"] not in (("docked-unloaded", "placement-miss") if dock else ("supported-exit",)):
+    outcomes = ("docked-unloaded", "placement-miss") if dock else ("supported-exit",)
+    if r["outcome"] not in (("player-delivered",) if delivery else outcomes):
         return 1
     groups = dict(phases)
     require(len(groups) == len(expected) and all(r[k] for k in
             ("setup", "hookClear", "cableClear", "hooked", "secured")), "missing milestone")
-    require(r["parts"] == r["joints"]+1 > 1 and r["unloaded"] is dock and not r["credited"], "unexpected scope")
+    require(r["parts"] == r["joints"]+1 > 1 and r["unloaded"] is dock and r["credited"] is delivery, "unexpected scope")
     for a in motion:
         require(a["cash"] == r["cash"] and a["quota"] == r["quota"] and a["speed"] <= 5 and
                 (dock or (abs(a["z"]-40) <= 1 and a["x"] >= 12)), "route or balance changed")

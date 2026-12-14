@@ -83,6 +83,7 @@ public class HookTargetProbe {
     Dictionary<int,string> rows=new Dictionary<int,string>();
     void Prompt(int y,string text,bool warning=false)=>rows.Add(y,text);
     void Draw(Collider aimed,Collider dragHit) {
+        bool hasSwitchAction=false;
         string switchHint=null;
         $route
     }

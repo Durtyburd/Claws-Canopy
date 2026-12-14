@@ -43,7 +43,7 @@ namespace ClawCanopy.Prototype
 
         private void BeginPlayerCapture(Vector3 center)
         {
-            _report.scope=_playerDock ?
+            _report.scope=_playerDelivery ? "Mapped solo Raptor delivery and empty retry. Staged pickup, paused wildlife." : _playerDock ?
                 "Mapped local Raptor pickup, return, exit and unload. Staged start, paused wildlife, no launch." :
                 "Mapped local Raptor pickup, straight drive and voluntary exit. Staged start, paused wildlife, no delivery.";
             Require(Application.isFocused && _operator.isOwned && _operator.ReturnInputReady &&
@@ -69,6 +69,7 @@ namespace ClawCanopy.Prototype
             if (_keyboard!=null && _keyboard.added) InputSystem.RemoveDevice(_keyboard);
             if (_pointer!=null && _pointer.added) InputSystem.RemoveDevice(_pointer);
             _inputs?.Dispose();
+            _deliveryLog?.Dispose();
         }
 
         private void PlayerCommand(NetworkDiagnostics.MessageInfo info)
@@ -79,7 +80,11 @@ namespace ClawCanopy.Prototype
             if (name==null) return;
             if (name.StartsWith("InvokeUserCode_CmdBodyUse__",StringComparison.Ordinal)) _bodyUses++;
             if (name.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal)) _winchActions++;
-            if (name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal)) _actions++;
+            if (name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal))
+            {
+                _actions++;
+                if (_playerDelivery && _deliveryLog!=null) ObserveDeliveryUse(info,cmd);
+            }
             if (name.StartsWith("InvokeUserCode_CmdFieldInput__",StringComparison.Ordinal)) _fieldInputs++;
         }
 
@@ -411,7 +416,316 @@ namespace ClawCanopy.Prototype
             _report.settled=_cargo.transform.position;
             _report.onPad=OnPad(_report.settled);
             if (!_report.onPad) Outcome("placement-miss","Loose root outside pad after two seconds");
+            else if (_playerDelivery)
+            {
+                var finish=PlayerDelivery();
+                while (finish.MoveNext()) yield return finish.Current;
+            }
             else Outcome("docked-unloaded","Loose root on pad, truck parked, launch excluded");
+        }
+    }
+
+    // -csdev -cs-player-delivery-check. Continue the verified dock trace without
+    // changing ownership of movement. Only the mapped Use command can launch.
+    internal sealed partial class ReturnHaulCheck
+    {
+        [Serializable] private sealed class DeliveryTrace
+        {
+            public int samples;
+            public Vector3 landing, exitQuery, button;
+            public System.Collections.Generic.List<DeliveryUse> receipts=new System.Collections.Generic.List<DeliveryUse>();
+        }
+
+        [Serializable] private sealed class DeliveryUse
+        {
+            public int action, frame;
+            public double network, real;
+            public string hit, notice;
+            public float distance;
+            public bool ready, grounded, clear, offPad, sameLoose, absent, correctTarget;
+            public Vector3 eye, direction, point;
+        }
+
+        private const string EmptyNotice="Place a loose carcass or fallen crewmate on the pad";
+        private bool _playerDelivery;
+        private readonly DeliveryTrace _delivery=new DeliveryTrace();
+        private StreamWriter _deliveryLog;
+        private Collider _button;
+        private string _dispatchFailure;
+
+        private bool CargoGone() => !_cargo && !NetworkServer.spawned.ContainsKey(_report.netId) &&
+            !NetworkClient.spawned.ContainsKey(_report.netId);
+
+        private bool SameLoose() => _cargo && _cargo.CargoId==_report.cargoId && _cargo.netId==_report.netId &&
+            NetworkServer.spawned.TryGetValue(_report.netId,out var id) && id==_cargo.netIdentity &&
+            NetworkClient.spawned.TryGetValue(_report.netId,out var local) && local==id &&
+            _target.IsDead && !_cargo.IsDelivered && Loose() && OnPad(_cargo.transform.position);
+
+        private bool OtherCargo() => FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None).Any(c=>
+            c!=_cargo && !c.IsAttached && !c.IsSecured && OnPad(c.transform.position) &&
+            c.TryGetComponent<PrototypeHuntTarget>(out var target) && target.IsDead);
+
+        private Collider DeliveryHit(out RaycastHit hit)
+        {
+            return _operator.InteractionRay(_operator.ViewPosition,_operator.LookDirection,out hit,4,~0,Ignore)
+                ? hit.collider : null;
+        }
+
+        // Mirror diagnostics precede the command delegate. Repeat the server's
+        // non-self first-hit query without dispatching, substituting or aiming.
+        private void ObserveDeliveryUse(NetworkDiagnostics.MessageInfo info,CommandMessage cmd)
+        {
+            try
+            {
+                var reader=new NetworkReader(cmd.payload);
+                Require(info.channel==Channels.Reliable && reader.ReadVarInt()==0 && reader.Remaining==0,
+                    "Unexpected action payload");
+                var collider=DeliveryHit(out var hit);
+                bool truck=collider && collider.GetComponentInParent<PrototypeTruck>()==_truck;
+                var entry=new DeliveryUse {
+                    action=_actions, frame=Time.frameCount, network=NetworkTime.time, real=Time.realtimeSinceStartupAsDouble,
+                    hit=collider ? collider.name : "", distance=hit.distance, eye=_operator.ViewPosition,
+                    direction=_operator.LookDirection, point=hit.point, ready=_operator.DeliveryReady,
+                    notice=_operator.DeliveryNotice, grounded=_operator.GripFoot && _operator.GripGrounded,
+                    offPad=!OnPad(_operator.transform.position), clear=ClearPad(), sameLoose=SameLoose(),
+                    absent=CargoGone(), correctTarget=_actions==3 ? truck : _actions==4 ?
+                        _operator.ReturnDriver==_truckId : collider==_button
+                };
+                _delivery.receipts.Add(entry);
+                if (!entry.ready || !entry.correctTarget || (_actions!=4 && !entry.grounded) ||
+                    (_actions<6 ? !entry.sameLoose : !entry.absent) || _actions>6 ||
+                    (_actions>=5 && (!entry.clear || !entry.offPad || entry.notice!="" || OtherCargo())))
+                    _dispatchFailure="Unexpected Use state or first hit at action "+_actions;
+            }
+            catch (Exception e) { _dispatchFailure=e.ToString(); }
+        }
+
+        private void RecordDelivery(string phase)
+        {
+            CheckNight();
+            Require(!_lostFocus && Application.isFocused && _operator.ReturnInputReady && _operator.isOwned &&
+                _operator.netId==_personId && _truck.netId==_truckId && _winch.netId==_truckId &&
+                Keyboard.current==_keyboard && _keyboard.enabled,"Delivery input or identity lost");
+            Require(Mathf.Abs(Time.fixedTime-_lastTime-Step)<.0001f,"Delivery physics gap");
+            _lastTime=Time.fixedTime;
+            string key="None", turn="None";
+            if (_requested!="Neutral")
+            {
+                var mapped=FieldKeys.For((FieldAction)Enum.Parse(typeof(FieldAction),_requested));
+                Require(_keyboard[mapped].isPressed,"Delivery control lost");
+                key=mapped.ToString();
+            }
+            if (_turn.HasValue)
+            {
+                var mapped=FieldKeys.For(_turn.Value);
+                Require(_keyboard[mapped].isPressed,"Clearance steering lost");
+                turn=mapped.ToString();
+            }
+            if (phase=="leave")
+            {
+                Require(_keyboard[FieldKeys.For(FieldAction.Brake)].isPressed,"Brake lost before landing");
+                if (_requested=="Use") key+="+"+FieldKeys.For(FieldAction.Brake);
+            }
+            var p=_operator.transform.position;
+            bool support=_operator.GripFoot && _operator.GripGrounded &&
+                Physics.Raycast(p+Vector3.up*.2f,Vector3.down,out var floor,.45f,~0,Ignore) &&
+                !floor.rigidbody && !(floor.collider is CharacterController) && floor.normal.y>=.707107f;
+            var ray=DeliveryHit(out var hit);
+            var root=_cargo ? _cargo.transform.position : Vector3.zero;
+            int tick=_report.ticks+(++_delivery.samples);
+            _deliveryLog.WriteLine(F($"{tick},{Time.fixedTime:R},{NetworkTime.time:R},{Time.realtimeSinceStartupAsDouble:R},{phase},{_requested},{key},{turn},{_personId},{_truckId},{_operator.ReturnDriver},{V(p)},{support},{V(_truck.Body.position)},")+
+                F($"{_truck.transform.eulerAngles.y:R},{_truck.SpeedMetresPerSecond:R},{_operator.ReturnMove.x:R},{_operator.ReturnMove.y:R},{_operator.ReturnBrake},{ClearPad()},{!OnPad(p)},{_actions},{_bodyUses},{_winchActions},")+
+                F($"{(_cargo ? _cargo.netId : 0u)},{(_cargo ? _cargo.CargoId : "")},{V(root)},{SameLoose()},{CargoGone()},{Clean(ray ? ray.name : "")},{hit.distance:R},")+
+                F($"{_run.Cash},{_run.QuotaCredit},{_run.LaunchTime:R},{Clean(_operator.DeliveryNotice)}"));
+            if (phase=="landing")
+                _stable=support && Flat(p-_delivery.exitQuery).magnitude<.25f &&
+                    Mathf.Abs(p.y-_delivery.exitQuery.y)<.25f ? _stable+1 : 0;
+        }
+
+        private bool ButtonReady()
+        {
+            return _operator.GripFoot && _operator.GripGrounded && _operator.DeliveryReady &&
+                _operator.ReturnMove.sqrMagnitude==0 && !OnPad(_operator.transform.position) && ClearPad() &&
+                DeliveryHit(out _)==_button && string.IsNullOrEmpty(_operator.DeliveryNotice);
+        }
+
+        private IEnumerator PlayerDelivery()
+        {
+            var r=_report;
+            _button=GameObject.Find("OrbitalButton")?.GetComponent<Collider>();
+            Require(_button && _button.enabled && _button.GetComponentInParent<PrototypeDeliveryBay>()==_bay,
+                "Missing launch switch");
+            _delivery.button=_button.bounds.center;
+            _deliveryLog=new StreamWriter(Path.Combine(_folder,"delivery.csv"));
+            _deliveryLog.WriteLine("tick,time,network,real,phase,request,key,turnKey,operator,truck,driver,px,py,pz,support,x,y,z,yaw,speed,steer,move,brake,clear,offPad,actions,bodyUses,winchActions,net,id,rootX,rootY,rootZ,sameLoose,absent,hit,range,cash,quota,lock,notice");
+            var waypoints=new[]{new Vector3(4,0,7),new Vector3(4,0,-6),new Vector3(5.3f,0,-6)};
+            int leg=0, age=0;
+            string phase="recab";
+            double waitUntil=0;
+            bool released=false;
+            _stable=0;
+            for (int step=0;step<12000;step++)
+            {
+                if (age>=(phase=="depart" ? 750 : phase=="walk" ? 400 :
+                    phase=="wait" ? 8000 : 180) || (phase=="wait" && Time.realtimeSinceStartupAsDouble>waitUntil))
+                { Outcome(phase+"-timeout","Delivery leg "+leg); yield break; }
+                FieldAction? key=null;
+                Vector3? aim=null;
+                _turn=null;
+                switch (phase)
+                {
+                    case "recab":
+                        aim=_truck.transform.TransformPoint(new Vector3(0,1.3f,0))-_operator.ViewPosition;
+                        break;
+                    case "reenter": if (age==0) key=FieldAction.Use; break;
+                    case "depart":
+                        var p=Flat(_truck.Body.position);
+                        var target=RouteAim(Route,12,p,ref _segment,out _routeError);
+                        if (_routeError>3) { Outcome("clear-departure","Left exit lane"); yield break; }
+                        _aimError=Vector3.SignedAngle(Flat(_truck.transform.forward),target-p,Vector3.up);
+                        key=DockPedal();
+                        break;
+                    case "stop": key=FieldAction.Brake; break;
+                    case "leave": key=age==0 ? FieldAction.Use : FieldAction.Brake; break;
+                    case "face": case "walk":
+                        aim=waypoints[leg]-Flat(_operator.transform.position);
+                        if (aim.Value.sqrMagnitude<.001f) aim=null;
+                        if (phase=="walk") key=FieldAction.Forward;
+                        break;
+                    case "aim": case "launch": case "wait": case "retry":
+                        aim=_button.bounds.center-_operator.ViewPosition;
+                        if ((phase=="launch" || phase=="retry") && age==0) key=FieldAction.Use;
+                        break;
+                }
+                QueueControls(key,aim,phase=="leave" && age==0);
+                yield return _end;
+                RecordDelivery(phase);
+                age++;
+                if (_dispatchFailure!=null) { Outcome("dispatch",_dispatchFailure); yield break; }
+                if (_bodyUses!=1 || _winchActions!=2 || _truck.SpeedMetresPerSecond>5)
+                { Outcome("unexpected-control",phase); yield break; }
+                if (_actions<5 && (!SameLoose() || _run.Cash!=r.cash || _run.QuotaCredit!=r.quota ||
+                    _run.LaunchTime!=0))
+                { Outcome("prelaunch-state","Cargo, pad or balance changed during "+phase); yield break; }
+                if ((phase=="depart" || phase=="stop") &&
+                    (_operator.ReturnDriver!=_truckId || !_truck.IsDriven || Mathf.Abs(_truck.Body.position.z-3.5f)>3))
+                { Outcome("clear-drive","Lost driver or lane"); yield break; }
+                if (phase!="recab" && phase!="reenter" && phase!="depart" && phase!="stop" &&
+                    (!ClearPad() || OnPad(_operator.transform.position) || _truck.SpeedMetresPerSecond>=.15f))
+                { Outcome("pad-incursion",phase); yield break; }
+                if (released && (!CargoGone() || _run.Cash!=r.firstCash || _run.QuotaCredit!=r.firstQuota ||
+                    _run.LaunchTime!=r.firstLock))
+                { Outcome("repeat-credit","Post-launch state changed"); yield break; }
+
+                string next=phase;
+                switch (phase)
+                {
+                    case "recab":
+                        if (age>=10 && _operator.GripFoot && _operator.GripGrounded &&
+                            _operator.DeliveryReady && RayTarget()==_truckId) next="reenter";
+                        break;
+                    case "reenter":
+                        if (_actions==3 && _truck.IsDriven && _operator.ReturnDriver==_truckId) next="depart";
+                        break;
+                    case "depart":
+                        float speed=_truck.SpeedMetresPerSecond;
+                        if (21-_truck.Body.position.x<=.20f+speed*.06f+speed*speed/32.4f) next="stop";
+                        break;
+                    case "stop":
+                        _stable=_operator.ReturnBrake && _operator.ReturnMove.sqrMagnitude==0 &&
+                            _truck.SpeedMetresPerSecond<.15f ? _stable+1 : 0;
+                        if (_stable<15) break;
+                        r.clearPosition=_truck.Body.position;
+                        r.clear=ClearPad();
+                        if (!r.clear || Flat(r.clearPosition-Route[12]).magnitude>1 ||
+                            Mathf.Abs(Mathf.DeltaAngle(_truck.transform.eulerAngles.y,90))>15)
+                        { Outcome("clear-stop","Truck clearance or stop pose"); yield break; }
+                        if (!_truck.TryDriverExit(out _delivery.exitQuery))
+                        { Outcome("clear-exit","No supported exit"); yield break; }
+                        next="leave";
+                        break;
+                    case "leave":
+                        if (_actions==4 && _operator.GripFoot && !_truck.IsDriven)
+                        { _stable=0; next="landing"; }
+                        break;
+                    case "landing":
+                        if (_stable>=10)
+                        {
+                            _delivery.landing=_operator.transform.position;
+                            next="face";
+                        }
+                        break;
+                    case "face":
+                        if (age>=5 && aim.HasValue && Vector3.Dot(_operator.LookDirection,aim.Value.normalized)>.999f)
+                            next="walk";
+                        break;
+                    case "walk":
+                        if ((Flat(_operator.transform.position)-waypoints[leg]).magnitude<.32f) next="pause";
+                        break;
+                    case "pause":
+                        if (age>=8 && _operator.GripFoot && _operator.GripGrounded &&
+                            _operator.ReturnMove.sqrMagnitude==0)
+                        {
+                            if ((Flat(_operator.transform.position)-waypoints[leg]).magnitude>.45f)
+                            { Outcome("walk-miss","Waypoint "+leg); yield break; }
+                            next=++leg==waypoints.Length ? "aim" : "face";
+                        }
+                        break;
+                    case "aim":
+                        if (age<10 || !ButtonReady()) break;
+                        if (OtherCargo()) { Outcome("occupied","Additional loose cargo on pad"); yield break; }
+                        r.value=_cargo.Value;
+                        r.contract=_run.MatchesContract(_cargo.SpeciesKey);
+                        r.bonusPercent=_run.BonusPercent;
+                        r.expected=checked(r.value+(r.contract ? r.value*r.bonusPercent/100 : 0));
+                        next="launch";
+                        break;
+                    case "launch":
+                        if (_actions!=5 || string.IsNullOrEmpty(_operator.DeliveryNotice)) break;
+                        r.firstTime=_delivery.receipts[2].network;
+                        r.first=_operator.DeliveryNotice;
+                        r.firstLock=_run.LaunchTime;
+                        r.firstCash=_run.Cash;
+                        r.firstQuota=_run.QuotaCredit;
+                        r.credited=r.firstCash-r.cash==r.expected && r.firstQuota-r.quota==r.expected;
+                        if (r.first!="Launched 1 specimen" || r.firstLock<=0 || !r.credited)
+                        { Outcome("first-launch",r.first); yield break; }
+                        r.destroyed=CargoGone();
+                        if (!r.destroyed) break;
+                        released=true;
+                        waitUntil=Time.realtimeSinceStartupAsDouble+12;
+                        next="wait";
+                        break;
+                    case "wait":
+                        if (NetworkTime.time-r.firstLock>=4.05 &&
+                            Time.realtimeSinceStartupAsDouble-_delivery.receipts[2].real>=4.05 &&
+                            ButtonReady() && !OtherCargo()) next="retry";
+                        break;
+                    case "retry":
+                        if (_actions!=6 || string.IsNullOrEmpty(_operator.DeliveryNotice)) break;
+                        r.secondTime=_delivery.receipts[3].network;
+                        r.realDelay=_delivery.receipts[3].real-_delivery.receipts[2].real;
+                        r.second=_operator.DeliveryNotice;
+                        r.secondLock=_run.LaunchTime;
+                        r.secondCash=_run.Cash;
+                        r.secondQuota=_run.QuotaCredit;
+                        r.secondClean=r.second==EmptyNotice && r.realDelay>=4 && r.secondTime-r.firstLock>=4 &&
+                            r.secondLock==r.firstLock && r.secondCash==r.firstCash && r.secondQuota==r.firstQuota;
+                        if (!r.secondClean) { Outcome("empty-retry",r.second); yield break; }
+                        next="confirm";
+                        break;
+                    case "confirm":
+                        if (age<10) break;
+                        r.finalCash=_run.Cash;
+                        r.finalQuota=_run.QuotaCredit;
+                        if (_actions!=6 || _delivery.receipts.Count!=4)
+                        { Outcome("action-count","Unexpected command count"); yield break; }
+                        Outcome("player-delivered","Mapped switch paid once and empty retry gave no credit");
+                        yield break;
+                }
+                if (next!=phase) { phase=next; age=0; }
+            }
+            Outcome("delivery-timeout",phase);
         }
     }
 }

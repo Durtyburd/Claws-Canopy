@@ -157,9 +157,10 @@ namespace ClawCanopy.Prototype
         {
             var args=Environment.GetCommandLineArgs();
             bool rex=args.Contains("-cs-rex-return-check");
-            bool dock=args.Contains("-cs-player-dock-check");
+            bool delivery=args.Contains("-cs-player-delivery-check");
+            bool dock=delivery || args.Contains("-cs-player-dock-check");
             bool player=dock || args.Contains("-cs-player-return-check");
-            string flag=dock ? "-cs-player-dock-check" : player ? "-cs-player-return-check" :
+            string flag=delivery ? "-cs-player-delivery-check" : dock ? "-cs-player-dock-check" : player ? "-cs-player-return-check" :
                 rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
             int rexBind=args.Count(x=>x=="-cs-rex-bind");
@@ -171,6 +172,7 @@ namespace ClawCanopy.Prototype
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
             check._playerRoute=player;
             check._playerDock=dock;
+            check._playerDelivery=delivery;
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
@@ -195,7 +197,7 @@ namespace ClawCanopy.Prototype
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
             _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,
-                _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
+                _playerDelivery ? "PlayerDeliveryChecks" : _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
                 Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
             while (!_done)
@@ -257,6 +259,7 @@ namespace ClawCanopy.Prototype
             {
                 _report.error=error??"";
                 _report.complete=error==null;
+                if (_playerDelivery) File.WriteAllText(Path.Combine(_folder,"delivery.json"),JsonUtility.ToJson(_delivery,true));
                 if (Rex) File.WriteAllText(Path.Combine(_folder,"tow.json"),JsonUtility.ToJson(_tow,true));
                 File.WriteAllText(Path.Combine(_folder,"result.json"),JsonUtility.ToJson(_report,true));
                 File.WriteAllText(Path.Combine(_folder,"result.txt"),error==null ?

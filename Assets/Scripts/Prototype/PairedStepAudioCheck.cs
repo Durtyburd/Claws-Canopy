@@ -19,6 +19,7 @@ namespace ClawCanopy.Prototype
         private sealed class Event
         {
             public uint actor, sequence;
+            public uint epoch;
             public double eventTime;
             public int contact;
             public string species, mode, gait;
@@ -30,12 +31,22 @@ namespace ClawCanopy.Prototype
         private sealed class Receipt
         {
             public uint actor, sequence;
+            public uint localEpoch;
+            public double realtime;
             public double eventTime, receivedAt, playedAt;
             public int contact, plays;
             public string species, clip, decision;
             public bool active;
             public float distance;
             public Vector3 listener, position;
+        }
+
+        [Serializable]
+        private sealed class Change
+        {
+            public uint actor, previous, current, sequence;
+            public int before, after, starts;
+            public double time, realtime;
         }
 
         [Serializable]
@@ -54,6 +65,10 @@ namespace ClawCanopy.Prototype
         {
             public string schema = "gait-audio-v1", scenario = "fog-rex", run, role, phase, error, species;
             public bool complete, despawned, stagedGoal;
+            public bool transition, rested, resumed;
+            public int latencyMs, quietFrames;
+            public List<Change> changes = new List<Change>();
+            public List<Receipt> echoes = new List<Receipt>();
             public uint host, client, actor, sends;
             public int received, plays;
             public double started, ended;
@@ -69,6 +84,11 @@ namespace ClawCanopy.Prototype
         private AudioListener listener;
         private Quiet quiet;
         private string fault;
+        private int startCount;
+        private double lastStart;
+        private uint lastPlayed;
+        private Change muted, resumed;
+        private LatencySimulation delay;
         private Vector3 Feet => actor.transform.position;
         private readonly WaitForEndOfFrame rendered = new WaitForEndOfFrame();
 
@@ -102,6 +122,7 @@ namespace ClawCanopy.Prototype
             }
             Application.runInBackground = true;
             var check = new GameObject("Paired step audio check").AddComponent<PairedStepAudioCheck>();
+            check.report.transition = args.Contains("-cs-step-transition");
             check.folder = path;
             check.report.role = role;
             check.report.run = run;
@@ -130,10 +151,33 @@ namespace ClawCanopy.Prototype
                 yield return wait;
             }
             Observer = null;
+            // LatencySimulation.OnDisable touches wrap.enabled unconditionally.
+            // Run it before Unity begins destroying the separate KCP object.
+            // Leave Mirror's own quit path responsible for network shutdown.
+            try { DisableDelay(); }
+            catch (Exception error)
+            {
+                report.error = (report.error ?? "") + "\nTransport cleanup failed: " + error;
+                Debug.LogError(report.error);
+            }
             report.complete = report.error == null;
             try { File.WriteAllText(FileAt(report.role + ".audio.json"), JsonUtility.ToJson(report, true)); }
             catch (Exception error) { Debug.LogError(error); report.complete = false; }
             Application.Quit(report.complete ? 0 : 1);
+        }
+
+        private void DisableDelay()
+        {
+            if (!delay || !delay.enabled) return;
+            Require(delay.wrap, "Wrapped transport already gone");
+            delay.enabled = false;
+        }
+
+        private void OnApplicationQuit()
+        {
+            // Also cover an external close before the coroutine finishes.
+            if (Observer == this) Observer = null;
+            if (delay && delay.wrap) DisableDelay();
         }
 
         private static void Require(bool ok, string reason)
@@ -180,7 +224,7 @@ namespace ClawCanopy.Prototype
             if (quiet != null) { fault = "Send during fog control"; return; }
             report.events.Add(new Event
             {
-                actor = source.netId, species = source.GetComponent<PrototypeCarcass>().SpeciesKey,
+                actor = source.netId, species = source.GetComponent<PrototypeCarcass>().SpeciesKey, epoch = source.AudioEpoch,
                 sequence = sequence, eventTime = stamp, contact = contact, position = Feet,
                 mode = source.SampleMovementMode, gait = contact <= 2 ? "walk" : "run",
                 ordinary = ordinary, grounded = grounded, hide = hide, stalk = stalk,
@@ -195,20 +239,54 @@ namespace ClawCanopy.Prototype
         {
             if (source != actor) { fault = "Unexpected step receiver"; return; }
             if (quiet != null) { quiet.receipts++; fault = "Receipt during fog control"; return; }
-            if (Hosting) return; // Mirror's local host echo is not a guest delivery.
+            if (Hosting && !report.transition) return;
             bool listening = listener && listener.isActiveAndEnabled && !AudioListener.pause;
             Vector3 ear = listening ? listener.transform.position : Vector3.zero;
             float distance = listening ? Vector3.Distance(ear, Feet) : -1;
-            report.received++;
-            report.receipts.Add(new Receipt
+            if (!Hosting) report.received++;
+            var row = new Receipt
             {
+                localEpoch = source.AudioEpoch, realtime = Time.realtimeSinceStartupAsDouble,
                 actor = source.netId, species = source.GetComponent<PrototypeCarcass>().SpeciesKey,
                 sequence = sequence, eventTime = stamp, contact = contact, receivedAt = received,
                 playedAt = starts > 0 ? NetworkTime.time : 0, plays = starts, decision = decision,
                 clip = starts > 0 ? DinosaurSteps.LastClip : "", active = starts > 0,
                 listener = ear, position = Feet, distance = distance
-            });
+            };
+            (Hosting ? report.echoes : report.receipts).Add(row);
+            if (report.transition && starts > 0)
+            {
+                if (starts != 1 || sequence <= lastPlayed || (row.localEpoch & 1) == 0 ||
+                    (muted != null && (resumed == null || sequence <= muted.sequence)))
+                    fault = "Unexpected restart or duplicate";
+                lastStart = row.realtime;
+                lastPlayed = sequence;
+            }
             if (!(distance >= 0 && distance < 30)) fault = "Guest listener unavailable or out of range";
+        }
+
+        internal void EpochChanged(PrototypeHuntTarget source, uint previous, uint current, int before, int after)
+        {
+            if (!report.transition || quiet != null || source != actor) return;
+            var change = new Change
+            {
+                actor = source.netId, previous = previous, current = current, sequence = lastPlayed,
+                before = before, after = after, time = NetworkTime.time,
+                realtime = Time.realtimeSinceStartupAsDouble, starts = DinosaurSteps.PlaybackStarts - startCount
+            };
+            report.changes.Add(change);
+            if (after != 0) fault = "Voice survived epoch change";
+            if ((current & 1) == 0)
+            {
+                if (muted != null || lastPlayed == 0 || before <= 0 || change.realtime - lastStart >= .5)
+                    fault = $"No unique live stop during clip, sequence={lastPlayed} before={before} age={change.realtime-lastStart:F4}";
+                muted = change;
+            }
+            else if (muted != null)
+            {
+                if (resumed != null || change.starts != muted.starts || before != 0) fault = "Restart during quiet";
+                resumed = change;
+            }
         }
 
         private IEnumerator Bind(string species)
@@ -326,6 +404,51 @@ namespace ClawCanopy.Prototype
             yield return Barrier("removed");
             quiet = null;
         }
+        private IEnumerator Transition()
+        {
+            // The guest signals only a live voice. No step, sequence or audio
+            // is injected. A natural clip end cannot satisfy the hook proof.
+            report.phase = "same Rex live entry";
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (true)
+            {
+                yield return rendered;
+                CheckTrial();
+                Require(Time.realtimeSinceStartup < deadline, "No common active Rex contact");
+                if (lastPlayed == 0 || DinosaurSteps.ActiveCount(report.actor) == 0) continue;
+                string live = Marker("live-" + lastPlayed, "client");
+                if (!Hosting) File.WriteAllText(live, report.run);
+                else
+                {
+                    if (!File.Exists(live)) continue;
+                    actor.Animal.StageStepRest();
+                    report.rested = actor.Animal.State == Wildlife.Activity.Rest;
+                    Require(report.rested, "Rest staging failed");
+                }
+                break;
+            }
+            report.phase = "replicated Rex mute";
+            deadline = Time.realtimeSinceStartup + 5;
+            while (muted == null || Time.realtimeSinceStartupAsDouble - muted.realtime < .5)
+            {
+                yield return rendered;
+                CheckTrial();
+                Require(Time.realtimeSinceStartup < deadline, "No replicated mute");
+                if (muted == null) continue;
+                Require(actor.AudioEpoch == muted.current && DinosaurSteps.ActiveCount(report.actor) == 0 &&
+                    DinosaurSteps.PlaybackStarts - startCount == muted.starts &&
+                    (!Hosting || (actor.Animal.State == Wildlife.Activity.Rest && actor.AudioSendCount == muted.sequence)),
+                    "Unexpected activity during staged rest");
+                report.quietFrames++;
+            }
+            yield return Barrier("silent-" + report.actor);
+            CheckTrial();
+            if (Hosting) actor.Animal.StageRoam(report.goal, 1, true);
+            yield return Until("same Rex resumed", () => resumed != null || fault != null, 5);
+            CheckTrial();
+            report.resumed = true;
+        }
+
         private IEnumerator Positive()
         {
             yield return Bind("TRex");
@@ -341,15 +464,17 @@ namespace ClawCanopy.Prototype
                 report.stagedGoal = actor.Animal.State == Wildlife.Activity.Roam;
                 Require(report.stagedGoal, "Roam staging unavailable");
             }
-            else
+            if (!Hosting || report.transition)
             {
-                listener = client.GetComponentsInChildren<AudioListener>().Single(l => l.isActiveAndEnabled);
-                Require(!AudioListener.pause, "Paused guest listener");
+                listener = (Hosting ? host : client).GetComponentsInChildren<AudioListener>().Single(l => l.isActiveAndEnabled);
+                Require(!AudioListener.pause, "Paused local listener");
             }
             int before = DinosaurSteps.PlaybackStarts;
+            startCount = before;
             Observer = this;
             yield return Barrier("rex-" + report.actor);
             if (Hosting) actor.enabled = true;
+            if (report.transition) yield return Transition();
             report.phase = "ordinary travel";
             float until = Time.realtimeSinceStartup + 15;
             string heard = Marker("heard", "client");
@@ -362,6 +487,7 @@ namespace ClawCanopy.Prototype
                 report.sends = actor.AudioSendCount;
                 Require(Time.realtimeSinceStartup < until,
                     $"Travel timeout position={Feet} mode={actor.SampleMovementMode} sends={report.sends} received={report.received} plays={report.plays}");
+                if (report.transition && lastPlayed <= muted.sequence) continue;
                 if (Hosting)
                 {
                     if (report.sends >= 2 && File.Exists(heard)) break;
@@ -374,6 +500,9 @@ namespace ClawCanopy.Prototype
             }
             Require(DinosaurSteps.ActiveCount(report.actor) > 0,
                 "No active voice to test at the despawn barrier");
+            if (report.transition)
+                Require(delay && delay.isActiveAndEnabled && Transport.active == delay &&
+                    delay.latency == report.latencyMs, "Latency wrapper lost");
             double tailStart = Time.realtimeSinceStartupAsDouble;
             // Stop the trial only after the guest observed live starts. Keep
             // recording through despawn so the final delivery is accounted for.
@@ -402,6 +531,22 @@ namespace ClawCanopy.Prototype
             Require(manager && manager.mode == NetworkManagerMode.Offline && manager.transport is PortTransport,
                 "Expected offline session with port transport");
             ((PortTransport)manager.transport).Port = 17985;
+            if (report.transition)
+            {
+                // LatencySimulation.Awake validates wrap, so configure it while
+                // inactive. The manager singleton has already assigned active.
+                Require(!(manager.transport is LatencySimulation), "Already simulating delay");
+                var go = new GameObject("Local step latency");
+                go.SetActive(false);
+                delay = go.AddComponent<LatencySimulation>();
+                delay.wrap = manager.transport;
+                report.latencyMs = 60;
+                delay.latency = report.latencyMs;
+                delay.jitter = delay.unreliableLoss = delay.unreliableScramble = 0;
+                go.SetActive(true);
+                manager.transport = delay;
+                Transport.active = delay;
+            }
             if (Hosting) manager.StartHost();
             else { manager.networkAddress = "127.0.0.1"; manager.StartClient(); }
             yield return Until("owner", () => NetworkClient.localPlayer && RunState, 35);

@@ -233,10 +233,16 @@ def crew_priority(player, drag):
     action = block(player, "private void CmdAction(")
     hud = read("PrototypePlayer.Hud.cs")
     prompts = block(hud, "private void DrawFieldPrompts(")
+    late = block(player, "private void LateUpdate()")
+    camera, = re.findall(r"_camera\.transform\.rotation = [^;]+;", late)
+    server, = re.findall(r"_serverYaw = yaw[^;]+; _serverPitch = [^;]+;",
+                         block(player, "private void ReceiveMovement("))
     def section(source, start, end):
         i = source.index(start)
         return source[i:source.index(end, i)]
     return "\n".join([
+        "internal void MovementPose(float yaw,float pitch) { " + server + " }",
+        "void DisplayPose() { " + camera + " }",
         section(drag, "private const float DragAcquireRange", "private const float DragAcquireInterval"),
         section(drag, "private const float HookHoldSeconds", "internal bool InteractionRay("),
         block(drag, "private bool HandleBodyUse("), block(drag, "private void CmdBodyUse("),
@@ -371,6 +377,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
                         HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs", HERE / "CrewPriorityChecks.cs",
+                        HERE / "UseTurnChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -489,6 +496,17 @@ class ControlsTests(unittest.TestCase):
                      "drop-button", "drop-seat", "seated", "dead", "revived"):
             with self.subTest(case=case):
                 self.run_case("priority/" + case)
+
+    def test_same_frame_use_turn(self):
+        for mode in ("seat", "unlocked", "field", "debug", "remap"):
+            with self.subTest(gate=mode):
+                self.run_case("use-turn/gate-" + mode)
+        for target in ("crew", "dino"):
+            for timing in ("early", "due", "rendered", "synced"):
+                for gesture in ("tap", "hold"):
+                    case = f"{target}-{timing}-{gesture}"
+                    with self.subTest(case=case):
+                        self.run_case("use-turn/" + case)
 
     def test_crew_carry(self):
         for case in ("collider", "fallback", "aim", "blocked", "eligibility", "claim",

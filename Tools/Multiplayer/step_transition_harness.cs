@@ -42,6 +42,7 @@ namespace ClawCanopy.Prototype
         public static PairedStepAudioCheck Observer;
         public void Sent(params object[] fields) { }
         public void Received(params object[] fields) { }
+        public void EpochChanged(PrototypeHuntTarget target, uint previous, uint current, int before, int after) { }
     }
 
     public class DinosaurSteps
@@ -50,6 +51,7 @@ namespace ClawCanopy.Prototype
         public byte Sample(Animator rig, Vector3 position, bool ordinary) => 0;
         private static readonly Dictionary<uint, int> voices = new Dictionary<uint, int>();
         public static int Count(uint owner) => voices.TryGetValue(owner, out int count) ? count : 0;
+        public static int ActiveCount(uint owner) => Count(owner);
         public static void Play(uint owner, string species, Vector3 position, byte contact)
         {
             PlaybackStarts++;

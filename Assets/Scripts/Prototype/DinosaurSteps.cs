@@ -6,8 +6,7 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     /// <summary>
-    /// Opt-in Windows prototype. The caller gates both entry points with -csdev and
-    /// -cs-dino-steps. Keep one sampler per animal and pass false on every excluded
+    /// Windows prototype. Keep one sampler per animal and pass false on every excluded
     /// frame. Only the caller can establish grounded, ordinary travel eligibility.
     /// </summary>
     internal sealed class DinosaurSteps

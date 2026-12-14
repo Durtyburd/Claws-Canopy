@@ -2,6 +2,22 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 1:49 AM Eastern
+
+RecoveryPrototype 17928802 built 1:48 AM Eastern. Both shortcuts now include ordinary spatial dinosaur steps in the Windows development player. Detailed per-contact logging alone uses -cs-dino-steps. The actual packaged listener matched three T. rex contacts above the canopy at 8.12–11.39 m without that flag. Environment and six highlight checks passed. Paired preview qjqnlzp9 passed at configured 60 ms each way, including clean shutdown logs. It verified active to staged rest to active, plus a separate silent fog approach, with no stale packet observed. No dedicated server or Steam test.
+
+Crew pickup now uses current aim when turning and pressing Use in one frame. All 45 Controls groups passed with 16 simulated turn cases. Live grip and co-op rescue passed separately. Compy long descent remains diagnostic only. The same 649 searches failed on both routes and no extra descent executed. Investigate steering before the animal reaches the steep bank.
+
+## December 14, 1:45 AM Eastern
+
+Controls reproduced a separate rapid-turn issue. A fresh Use press now sends aim before the interaction and crew selection reads current look angles. Pending 16 timing cases and live preview before promotion. HUD owns matching guide corrections. Online is fixing the delayed fixture cleanup. The two night runs released the build slot.
+
+## December 14, 1:44 AM Eastern
+
+Both isolated forest nights completed and the build slot is free. Baseline 063327 and trial 063819 each logged five Compys over 59,972 frames, all at 0.0199999921 seconds. Direct CSV review found 649 short searches each, zero accepted, plus 649 trial extensions with zero accepted. Actor 29 repeated 436 attempts at the same position near z=55.05. Keep the longer search disabled. Ecosystem owns comparison and origin analysis, including a fix for the offline verifier’s exact decimal equality check.
+
+Correction to the 1:33 entry. The delayed playback assertions passed, but the host logged an exception during teardown of the test latency wrapper. Online owns disposal and the post-run log check. Rerun before treating that fixture as clean. Sound is reviewing playback defaults. Animator is testing shoulder folds offline. HUD is auditing control text and Controls is checking simultaneous turn and Use. Main build still 73CA3627.
+
 ## December 14, 1:33 AM Eastern
 
 CrewPreview only. If the prompt offers crew recovery and a dinosaur is behind the crewmate, E now gives the server the crew pickup request. Existing grip drops retain priority. The 44 Controls groups include 18 scripted priority cases. Live grip and two-player rescue passed separately. Shop HUD reference checks matched all five frames and rejected 11 altered controls.

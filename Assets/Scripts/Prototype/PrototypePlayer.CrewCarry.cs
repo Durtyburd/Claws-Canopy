@@ -67,7 +67,8 @@ namespace ClawCanopy.Prototype
         internal PrototypePlayer AimedCrewBody()
         {
             if (!_camera || !isLocalPlayer || CarryingCrew || !CanCarryCrew) return null;
-            return FindCrewBody(_camera.transform.position, _camera.transform.forward, ViewRoster);
+            // Camera rotation is updated in LateUpdate, after Use has already been routed.
+            return FindCrewBody(_camera.transform.position, Quaternion.Euler(_pitch, _yaw, 0) * Vector3.forward, ViewRoster);
         }
 
         private PrototypePlayer FindCrewBody(Vector3 eye, Vector3 aim, System.Collections.Generic.List<PrototypePlayer> roster)

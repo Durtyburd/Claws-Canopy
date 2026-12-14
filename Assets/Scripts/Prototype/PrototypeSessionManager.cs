@@ -172,7 +172,11 @@ namespace ClawCanopy.Prototype
                 ClearExpeditionCargo();
                 foreach (PrototypePlayer player in PrototypePlayer.Active)
                     if (player != null) player.PrepareForNight(true);
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                int seed=WildlifeCheck.ObservationSeed ?? System.Guid.NewGuid().GetHashCode();
+#else
                 int seed=System.Guid.NewGuid().GetHashCode();
+#endif
                 _nightRandom=new System.Random(seed);
                 Wildlife.BeginNight(seed);
                 SpawnHuntTargets();

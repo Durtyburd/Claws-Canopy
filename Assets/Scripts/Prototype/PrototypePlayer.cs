@@ -370,10 +370,12 @@ namespace ClawCanopy.Prototype
             // Opening either menu already forces this packet with both holds false.
             bool drag = _cursorLocked && !_waitDragRelease && Held(FieldAction.Drag);
             bool reel = _cursorLocked && !_waitReelRelease && Held(FieldAction.Reel);
+            bool usePressed = _cursorLocked && !Seated && !_waitUseRelease && Pressed(FieldAction.Use);
             bool useHeld = _cursorLocked && !_waitUseRelease && Held(FieldAction.Use);
             bool releasedRecovery = (_sentDrag && !drag) || (_sentReel && !reel);
             _sendTimer -= Time.deltaTime;
-            if (_sendTimer <= 0 || releasedRecovery)
+            // Send the new aim before a same-frame Use command on the reliable channel.
+            if (_sendTimer <= 0 || releasedRecovery || usePressed)
             {
                 // An early release must not postpone the regular movement sample.
                 if (_sendTimer <= 0) _sendTimer = 0.05f;
@@ -398,7 +400,6 @@ namespace ClawCanopy.Prototype
                 }
                 return;
             }
-            bool usePressed = !_waitUseRelease && Pressed(FieldAction.Use);
             if (!HandleBodyUse(usePressed, useHeld) && usePressed) CmdAction(0);
             if (!usePressed && truckId==0 && !wasFlying && !debugFlight && Pressed(FieldAction.Brake)) CmdAction(9);
             if (Pressed(FieldAction.Secure)) CmdAction(1);

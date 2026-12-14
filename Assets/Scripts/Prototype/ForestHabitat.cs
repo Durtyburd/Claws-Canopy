@@ -168,6 +168,10 @@ namespace ClawCanopy.Prototype
             // generic probe above a short animal when checking its own stride.
             float top=motor ? motor.height-radius+motor.skinWidth : radius*1.28f+.85f;
             float bottom=Mathf.Min(top,radius*1.28f+(motor ? motor.skinWidth : .13f));
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if (MaroonCheck.TrialActor!=null) MaroonCheck.Overlaps++;
+            if (Wildlife.QueryScope!=null) Wildlife.QueryScope.tick.overlaps++;
+#endif
             int count = Physics.OverlapCapsuleNonAlloc(feet+Vector3.up*bottom,feet+Vector3.up*top,radius,Obstacles,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if (count == Obstacles.Length) return false;
@@ -192,6 +196,10 @@ namespace ClawCanopy.Prototype
             float lift=1.5f)
         {
             ground=default;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if (MaroonCheck.TrialActor!=null) MaroonCheck.Rays++;
+            if (Wildlife.QueryScope!=null) Wildlife.QueryScope.tick.rays++;
+#endif
             int count=Physics.RaycastNonAlloc(p+Vector3.up*lift,Vector3.down,GroundHits,lift+1.5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if (count==GroundHits.Length) return false;
@@ -247,6 +255,35 @@ namespace ClawCanopy.Prototype
             }
             return false;
         }
+
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        // Only the isolated trial owns this additional pass. Keep the ordinary
+        // range guard intact and reuse the complete existing corridor validator.
+        internal const float TrialRange=1.64f;
+        internal static bool TrialDescent(Wildlife actor,Vector3 feet,CharacterController motor,
+            float remaining,ref Vector3 direction,out float firstDrop)
+        {
+            firstDrop=0;
+            if (actor==null || (actor!=MaroonCheck.TrialActor && !actor.CohortExtension) || !(motor.radius>0 &&
+                remaining>DescentRange && remaining<=TrialRange && remaining>motor.radius) ||
+                !TryGround(feet,motor.transform,out var start,true) ||
+                start.normal.y>=MinimumUp || start.point.y<=WaterLevel ||
+                Mathf.Abs(start.point.y-feet.y)>motor.radius ||
+                !StandingRoom(start.point,motor.radius,motor.transform,motor)) return false;
+            if (direction!=Vector3.zero)
+                return ClearDescent(start,motor,remaining,direction,out firstDrop);
+            if (remaining!=TrialRange) return false;
+            var downhill=new Vector3(start.normal.x,0,start.normal.z).normalized;
+            for(int i=0;i<2;i++)
+            {
+                var d=Quaternion.Euler(0,i==0 ? 32 : -32,0)*downhill;
+                if (!ClearDescent(start,motor,remaining,d,out firstDrop)) continue;
+                direction=d;
+                return true;
+            }
+            return false;
+        }
+#endif
 
         private static bool ClearDescent(RaycastHit start,CharacterController motor,
             float remaining,Vector3 d,out float firstDrop)

@@ -12,6 +12,30 @@ namespace ClawCanopy.Prototype
     /// animal interactions, death handoffs, and the next night's player reset.</summary>
     internal static class WildlifeCheck
     {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        internal static int? ObservationSeed { get; private set; }
+        private const int PairedSeed=180158199;
+        private static bool _cohortStarted;
+        private static bool? CohortArm(string[] args)
+        {
+            bool baseline=Array.IndexOf(args,"-cs-maroon-baseline")>=0;
+            bool trial=Array.IndexOf(args,"-cs-maroon-cohort")>=0;
+            if(!baseline && !trial) return null;
+            Check(!_cohortStarted && baseline!=trial && Debug.isDebugBuild &&
+                PrototypePlayer.DevelopmentCheatsEnabled && Array.IndexOf(args,"-csdev")>=0 &&
+                Array.IndexOf(args,"-cs-wildlife-check")>=0 && Array.IndexOf(args,"-cs-wildlife-night")>=0 &&
+                !NetworkServer.active && !NetworkClient.active && MaroonCheck.TrialActor==null &&
+                ObservationSeed==null,"Expected a fresh solo development night");
+            foreach(var arg in args)
+                if(arg.StartsWith("-cs-",StringComparison.OrdinalIgnoreCase))
+                    Check((arg=="-cs-wildlife-check" || arg=="-cs-wildlife-night" ||
+                        arg==(trial?"-cs-maroon-cohort":"-cs-maroon-baseline")) &&
+                        Array.IndexOf(args,arg)==Array.LastIndexOf(args,arg),"Conflicting cohort argument "+arg);
+            _cohortStarted=true;
+            NetworkServer.listen=false;
+            return trial;
+        }
+#endif
         private static void Check(bool ok,string reason)
         {
             if (!ok) throw new InvalidOperationException(reason);
@@ -621,6 +645,9 @@ namespace ClawCanopy.Prototype
         internal static IEnumerator Run(string folder)
         {
             var launchArgs=Environment.GetCommandLineArgs();
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            bool? cohortArm=CohortArm(launchArgs);
+#endif
             string mealCase=MealCase;
             if(mealCase!=null)
             {
@@ -1016,6 +1043,28 @@ namespace ClawCanopy.Prototype
             Check(viewer.IsAlive && viewer.InShip && !viewer.Fall.Active,"Crew reset");
             if (observeNight)
             {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                if(cohortArm.HasValue)
+                {
+                    Check(!NetworkServer.listen && PrototypePlayer.Active.Count==1 &&
+                        !manager.Run.IsNightActive,"Expected isolated new observation");
+                    string armFolder=Path.Combine(folder,"MaroonNight-"+PairedSeed,
+                        cohortArm.Value?"trial":"baseline",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC");
+                    Directory.CreateDirectory(armFolder);
+                    Debug.Log("Compy observation "+armFolder);
+                    float previousDelta=Time.captureDeltaTime;
+                    try
+                    {
+                        Time.captureDeltaTime=.02f;
+                        yield return null;
+                        var run=ObserveNight(manager,viewer,armFolder,false,false,cohortArm);
+                        using var job=(IDisposable)run;
+                        while(run.MoveNext()) yield return run.Current;
+                    }
+                    finally { Time.captureDeltaTime=previousDelta; }
+                    yield break;
+                }
+#endif
                 // Forward each wait so the outer packaged check catches exceptions.
                 bool captureMoves=captureContacts && Array.IndexOf(launchArgs,"-cs-wildlife-moves")>=0;
                 var observation=ObserveNight(manager,viewer,folder,captureContacts,captureMoves);
@@ -1036,17 +1085,135 @@ namespace ClawCanopy.Prototype
             return FormattableString.Invariant($"{position.x:F3},{position.y:F3},{position.z:F3},{target},{goal?.x:F3},{goal?.y:F3},{goal?.z:F3},{bank},{heading?.x:F3},{heading?.z:F3}");
         }
 
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        // Observation only. Buffer until expiry so no per-frame CSV formatting
+        // enters the sampled interval. A release is not proof of a safe landing.
+        private sealed class CohortSeries : IDisposable
+        {
+            private readonly string folder;
+            private readonly bool extended;
+            private readonly List<(uint id,Wildlife brain,PrototypeHuntTarget actor,CharacterController motor)> group=new();
+            private readonly List<(int frame,float dt,long wall)> frames=new(60100);
+            private readonly List<(Wildlife.CohortTick tick,Vector3 feet,float remaining,float credit,
+                Wildlife.Activity state,bool grounded,bool alive)> samples=new();
+            private long previous;
+            private int startFrame;
+            private static double Us(long ticks) => ticks*(1000000.0/System.Diagnostics.Stopwatch.Frequency);
+            internal CohortSeries(string path,bool trial) { folder=path; extended=trial; }
+
+            internal void Attach(PrototypeHuntTarget[] animals)
+            {
+                using var roster=new StreamWriter(Path.Combine(folder,"roster.csv"),false);
+                roster.WriteLine("id,species,x,y,z,yaw,hunger,thirst");
+                foreach(var a in animals)
+                {
+                    string key=a.GetComponent<PrototypeCarcass>().SpeciesKey;
+                    var brain=a.Animal;
+                    var p=a.transform.position;
+                    Check(a.isServer && !a.IsDead && brain!=null,"Invalid cohort roster");
+                    roster.WriteLine(FormattableString.Invariant($"{a.netId},{key},{p.x:R},{p.y:R},{p.z:R},{a.transform.eulerAngles.y:R},{brain.Hunger:R},{brain.Thirst:R}"));
+                    if(key!="Compsognathus") continue;
+                    var motor=a.GetComponent<CharacterController>();
+                    Check(motor && motor.enabled && motor.detectCollisions && brain.NightProbe==null,"Invalid cohort motor or duplicate");
+                    group.Add((a.netId,brain,a,motor));
+                    brain.SetNightProbe(new Wildlife.CohortProbe(extended));
+                }
+                Check(group.Count>=2,"Need multiple spawned Compys");
+                samples.Capacity=60100*group.Count;
+            }
+
+            internal void Start()
+            {
+                startFrame=Time.frameCount;
+                previous=System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+
+            internal void Collect()
+            {
+                if(Time.frameCount==startFrame) return;
+                long now=System.Diagnostics.Stopwatch.GetTimestamp();
+                Check(Time.frameCount-startFrame==frames.Count+1 && Mathf.Abs(Time.deltaTime-.02f)<.00001f,
+                    "Cohort frame gap or simulation timing mismatch");
+                Check(!NetworkServer.listen && PrototypePlayer.Active.Count==1 && Wildlife.QueryScope==null,
+                    "Lost local isolation or leaked query scope");
+                frames.Add((Time.frameCount-startFrame,Time.deltaTime,now-previous));
+                previous=now;
+                foreach(var member in group)
+                {
+                    var a=member.actor;
+                    var b=member.brain;
+                    Check(a && a.Animal==b && b.NightProbe!=null,"Lost cohort actor");
+                    var tick=b.NightProbe.tick;
+                    Check(tick.moves<=1 && tick.longSearch==(extended ? tick.shortSearch-tick.shortAccepted : 0),
+                        "Duplicate movement or incorrect fallback order");
+                    samples.Add((tick,a.transform.position,b.TrialRemaining,b.TrialCredit,b.State,member.motor.isGrounded,!a.IsDead));
+                    b.NightProbe.tick=default;
+                }
+            }
+
+            internal void Complete(float duration)
+            {
+                int expiry=Time.frameCount-startFrame;
+                Check(expiry==frames.Count+1 && Mathf.Abs(Time.deltaTime-.02f)<.00001f,"Unexpected expiry frame");
+                using var clock=new StreamWriter(Path.Combine(folder,"frames.csv"),false);
+                using var rows=new StreamWriter(Path.Combine(folder,"compys.csv"),false);
+                clock.WriteLine("frame,dt,wallUs");
+                rows.WriteLine("frame,id,alive,state,moves,moveUs,rays,overlaps,shortSearch,shortAccepted,longSearch,longAccepted,steps,releases,cancels,remaining,credit,grounded,x,y,z");
+                int index=0;
+                foreach(var f in frames)
+                {
+                    clock.WriteLine(FormattableString.Invariant($"{f.frame},{f.dt:R},{Us(f.wall):F3}"));
+                    foreach(var member in group)
+                    {
+                        var s=samples[index++];
+                        var t=s.tick;
+                        rows.WriteLine(FormattableString.Invariant($"{f.frame},{member.id},{s.alive},{s.state},{t.moves},{Us(t.elapsed):F3},{t.rays},{t.overlaps},{t.shortSearch},{t.shortAccepted},{t.longSearch},{t.longAccepted},{t.steps},{t.releases},{t.cancels},{s.remaining:R},{s.credit:R},{s.grounded},{s.feet.x:R},{s.feet.y:R},{s.feet.z:R}"));
+                    }
+                }
+                clock.Flush();
+                rows.Flush();
+                string summary=FormattableString.Invariant($"seed={PairedSeed} extended={extended} compys={group.Count} seconds={duration:R} expiryFrame={expiry} observedFrames={frames.Count} interval=.02");
+                File.WriteAllText(Path.Combine(folder,"expiry.txt"),summary);
+                Debug.Log(summary);
+            }
+
+            public void Dispose()
+            {
+                foreach(var member in group) member.brain.SetNightProbe(null);
+            }
+        }
+#endif
+
         // Run only after the normal development host fixtures. Start a fresh night
         // so no staged needs, disabled brains, walls or test kills enter the sample.
-        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder,bool captureContacts,bool captureMoves)
+        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder,bool captureContacts,bool captureMoves,bool? arm=null)
         {
             Check(NetworkServer.active && Debug.isDebugBuild && PrototypePlayer.DevelopmentCheatsEnabled,"Host probe only");
-            manager.BeginOrEndNight(viewer);
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if(arm.HasValue)
+            {
+                Check(ObservationSeed==null && !NetworkServer.listen && !manager.Run.IsNightActive,
+                    "Unexpected seed override or live session");
+                try
+                {
+                    ObservationSeed=PairedSeed;
+                    manager.BeginOrEndNight(viewer);
+                }
+                finally { ObservationSeed=null; }
+                Check(Wildlife.NightSeed==PairedSeed && manager.Run.SecondsRemaining==1200f,"Unexpected seed or duration");
+            }
+            else
+#endif
+                manager.BeginOrEndNight(viewer);
             Check(manager.Run.IsNightActive,"Unable to begin observation night");
             bool expired=false;
             void RecordExpiry() => expired=true;
             var animals=UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
             Check(animals.Length>0,"Empty observation roster");
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            using var series=arm.HasValue ? new CohortSeries(folder,arm.Value) : null;
+            series?.Attach(animals);
+#endif
             var killed=new HashSet<Wildlife>();
             void RecordKill(Wildlife victim) => killed.Add(victim);
             var anchors=new Vector3[animals.Length];
@@ -1068,8 +1235,14 @@ namespace ClawCanopy.Prototype
             try
             {
                 float next=start;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                series?.Start();
+#endif
                 while (manager.Run.IsNightActive)
                 {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    series?.Collect();
+#endif
                     if (Time.time<next) { yield return null; continue; }
                     next=Time.time+1;
                     survivors.Clear();
@@ -1101,6 +1274,9 @@ namespace ClawCanopy.Prototype
                     Debug.Log($"Last night sample {pair.Key}: {pair.Value} alive");
                 Debug.Log($"Night seed {Wildlife.NightSeed}, {Time.time-start:F1}s, {killed.Count} predation deaths");
                 Check(expired,"Observation ended before the night deadline");
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                series?.Complete(Time.time-start);
+#endif
             }
             finally
             {

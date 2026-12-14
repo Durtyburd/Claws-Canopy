@@ -2,13 +2,14 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import uuid
 
-from paired_gait_audio import FUTURE, report, require, seconds, uint, verify as verify_records
+from paired_gait_audio import FUTURE, identity, report, require, rows, seconds, uint, verify as verify_records
 from rescue_pair import ROLES, cleanup, wait_for
 
 
@@ -33,12 +34,98 @@ def check_hold(q, role):
     return start
 
 
-def verify(folder, run=None):
+def verify_transition(host, client):
+    actor = host["actor"]
+    events = {e["sequence"]: e for e in host["events"]}
+    require(host.get("rested") is True, "Missing staged Rest")
+    evidence = {}
+    boundary = None
+    for peer in (host, client):
+        role = peer["role"]
+        require(peer.get("transition") is True and uint(peer, "latencyMs") == 60
+                and peer.get("resumed") is True and uint(peer, "quietFrames", 1), "Missing transition setup")
+        changes = rows(peer, "changes")
+        require(len(changes) == 3, "Expected active, quiet, active")
+        for n, change in enumerate(changes):
+            require(uint(change, "actor") == actor and uint(change, "previous") == n
+                    and uint(change, "current") == n + 1 and uint(change, "after") == 0,
+                    f"Wrong epoch or surviving voice on {role}")
+        active, mute, resume = changes
+        seq = uint(mute, "sequence", 1)
+        require(seq in events and boundary in (None, seq), "Peers stopped different contacts")
+        boundary = seq
+        require(uint(active, "starts") == uint(active, "before") == uint(active, "sequence") == 0
+                and uint(mute, "before", 1) and uint(resume, "before") == 0
+                and uint(resume, "starts") == uint(mute, "starts", 1)
+                and uint(resume, "sequence") == seq, "Restart during mute or no active stop")
+        begin, stop, restart = (seconds(c, "realtime") for c in changes)
+        require(begin <= stop and restart - stop >= .5, "Short quiet interval")
+        deliveries = rows(peer, "echoes" if peer is host else "receipts")
+        played = []
+        old = 0
+        for r in deliveries:
+            event = events.get(uint(r, "sequence", 1))
+            require(event and identity(r, peer) == identity(event, host), "Unmatched actor contact")
+            epoch = uint(event, "epoch", 1)
+            now = seconds(r, "realtime")
+            require(now >= begin and uint(r, "localEpoch") == (1 if now < stop else 2 if now < restart else 3),
+                    "Wrong local epoch")
+            if now >= stop and r["sequence"] <= seq:
+                old += 1
+            if not uint(r, "plays"):
+                require(peer is client, "Suppressed local echo")
+                continue
+            require(r["plays"] == 1 and epoch == r["localEpoch"] and r.get("active") is True
+                    and r.get("decision") == "accepted" and (now < stop or now >= restart),
+                    "Unexpected transition playback")
+            expected = "TRex_" + ("walk_" if r["contact"] <= 2 else "run_") + str(1 if r["contact"] % 2 else 2)
+            require(r.get("clip") == expected and seconds(r, "distance") < 30, "Wrong active trial voice")
+            played.append(r)
+        numbers = [r["sequence"] for r in played]
+        require(numbers == sorted(set(numbers)) and len(numbers) == uint(peer, "plays")
+                and (peer is client or numbers == list(events)), "Duplicate or missing transition starts")
+        prior = [r for r in played if r["realtime"] < stop]
+        require(len(prior) == mute["starts"] and prior[-1]["sequence"] == seq
+                and any(r["sequence"] > seq and r["realtime"] >= restart for r in played),
+                "Missing live entry or fresh playback")
+        age = stop - prior[-1]["realtime"]
+        require(0 <= age < .5, "Natural clip expiry cannot prove cancellation")
+        evidence[role] = dict(stopAge=age, quietSeconds=restart-stop, oldReceiptsAfterMute=old)
+    require(all(uint(e, "epoch") == (1 if n <= boundary else 3) for n, e in events.items()),
+            "Wrong event epoch")
+    return dict(sequence=boundary, latencyMs=60, **evidence)
+
+
+EXCEPTION = re.compile(
+    r"^\s*(?:\[[^\]]+\]\s*)*(?:Unhandled [Ee]xception\s*:?\s*)?"
+    r"(?:[\w.]*Exception\b|Assertion failed\b|MissingReferenceException\b)", re.IGNORECASE)
+
+
+def check_logs(folder):
+    # JSON completion precedes Unity teardown. Read both entire per-run logs
+    # after process exit, including lines after the last successful assertion.
+    failures = []
+    for role in ROLES:
+        path = folder / f"{role}.log"
+        if not path.is_file() or not path.stat().st_size:
+            failures.append(f"{role}.log missing or empty")
+            continue
+        with path.open(encoding="utf-8-sig", errors="replace") as stream:
+            for number, line in enumerate(stream, 1):
+                if EXCEPTION.match(line):
+                    failures.append(f"{role}.log:{number} {line.strip()[:300]}")
+    require(not failures, "Player log validation failed: " + " | ".join(failures))
+
+
+def verify(folder, run=None, transition=False):
     folder = Path(folder)
     result = verify_records(folder, run)
     token = result["run"]
     host, ids = report(folder, token, "host")
     client, _ = report(folder, token, "client")
+    enabled = host.get("transition", False)
+    require(type(enabled) is bool and client.get("transition", False) is enabled and (enabled or not transition),
+            "Transition opt-in mismatch")
     require(ids[3] == "TRex" and host.get("stagedGoal") is True, "Expected staged Rex goal")
     require(vector(host, "goal")[2] == 110, "Unexpected staged goal")
     # This isolated listen server counts local starts over the entire Rex trial.
@@ -56,8 +143,10 @@ def verify(folder, run=None):
         require(q["id"] == "fog" and q.get("species") == "Iguanodon" and ident not in ids[:3]
                 and q.get("fogHiding") is True and uint(q, "receipts") == 0
                 and uint(q, "plays") == uint(q, "sends") == 0, "Wrong or audible fog actor")
-        require(peer.get("checks") == ["isolated", f"fog-{ident}", "held", "removed",
-                                      f"rex-{ids[2]}", "complete"], "Missing lifecycle barrier")
+        checks = ["isolated", f"fog-{ident}", "held", "removed", f"rex-{ids[2]}"]
+        if enabled:
+            checks.append(f"silent-{ids[2]}")
+        require(peer.get("checks") == checks + ["complete"], "Missing lifecycle barrier")
         start = check_hold(q, peer["role"])
         require(abs(seconds(q, "startZ") - 100.5) < .05 and abs(seconds(q, "endZ") - 104) < .15,
                 "Incomplete NW fog approach or hold")
@@ -85,14 +174,19 @@ def verify(folder, run=None):
         else:
             require(r.get("decision") in ("future", "stale", "repeat"), "Unexplained suppression")
     result.update(fogActor=fog[0], listenerMetres=[min(ranges), max(ranges)], stagedGoal=host["goal"])
+    if enabled:
+        result["transition"] = verify_transition(host, client)
+    check_logs(folder)
     return result
 
 
-def run_pair(build):
+def run_pair(build, transition=False):
     build = Path(build).resolve()
     exe = build / "ClawCanopyPrototype.exe"
     dll = build / "ClawCanopyPrototype_Data/Managed/Assembly-CSharp.dll"
-    if not exe.is_file() or not dll.is_file() or "-cs-paired-step-audio-check".encode("utf-16le") not in dll.read_bytes():
+    flags = ["-cs-paired-step-audio-check"] + (["-cs-step-transition"] if transition else [])
+    assembly = dll.read_bytes() if dll.is_file() else b""
+    if not exe.is_file() or any(flag.encode("utf-16le") not in assembly for flag in flags):
         raise RuntimeError("Development pair hook unavailable. No players launched.")
     folder = Path(tempfile.mkdtemp(prefix="paired-step-audio-")).resolve()
     token = uuid.uuid4().hex
@@ -102,15 +196,28 @@ def run_pair(build):
     try:
         for role in ROLES:
             players[role] = subprocess.Popen([
-                str(exe), "-csdev", "-cs-dino-steps", "-cs-paired-step-audio-check",
+                str(exe), "-csdev", "-cs-dino-steps", *flags,
                 "-cs-paired-step-audio-role", role, "-cs-paired-step-audio-dir", str(folder),
                 "-cs-paired-step-audio-run", token, "-logFile", str(folder / f"{role}.log")], cwd=build)
             if role == "host":
                 wait_for(players, folder, folder / f"{token}.ready.host", 45)
         wait_for(players, folder)
-        return verify(folder, token)
+        return verify(folder, token, transition)
     except Exception as exc:
         details = [str(exc)]
+        # Let a surviving peer finish its own bounded assertion and write its
+        # evidence on a failed run. Never wait for unrelated processes.
+        for child in players.values():
+            if child.poll() is None:
+                try:
+                    child.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    details.append("Peer did not exit during failure grace period")
+        try:
+            check_logs(folder)
+        except (OSError, ValueError) as error:
+            if str(error) != str(exc):
+                details.append(str(error))
         for role in ROLES:
             path = folder / f"{role}.audio.json"
             if path.is_file():
@@ -126,9 +233,10 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--build", type=Path)
     mode.add_argument("--verify", type=Path)
+    parser.add_argument("--transition", action="store_true", help="Require same-Rex stop and resume with 60 ms Mirror delay each way")
     args = parser.parse_args()
     try:
-        result = verify(args.verify) if args.verify else run_pair(args.build)
+        result = verify(args.verify, transition=args.transition) if args.verify else run_pair(args.build, args.transition)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print("FAIL", exc, file=sys.stderr)
         return 1

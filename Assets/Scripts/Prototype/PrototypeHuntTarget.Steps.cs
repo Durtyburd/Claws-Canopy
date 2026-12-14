@@ -6,13 +6,9 @@ namespace ClawCanopy.Prototype
 {
     public sealed partial class PrototypeHuntTarget
     {
-        private static readonly bool PreviewSteps = HasStepFlags();
-        private static bool HasStepFlags()
-        {
-            var args = System.Environment.GetCommandLineArgs();
-            return System.Array.IndexOf(args, "-csdev") >= 0 &&
-                System.Array.IndexOf(args, "-cs-dino-steps") >= 0;
-        }
+        // Both prototype shortcuts share playback. Only detailed diagnostics need a flag.
+        private static readonly bool TraceSteps = System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(), "-cs-dino-steps") >= 0;
 
         private DinosaurSteps _stepTrack;
         private Animator _stepAnimator;
@@ -23,9 +19,15 @@ namespace ClawCanopy.Prototype
         // stays invalid after travel resumes, even if sync skipped the quiet frame.
         [SyncVar(hook = nameof(StepEpochChanged))] private uint _stepEpoch;
 
+        internal uint AudioEpoch => _stepEpoch;
+
         private void StepEpochChanged(uint previous, uint current)
         {
-            if (PreviewSteps && netId != 0) DinosaurSteps.Stop(netId);
+            if (netId == 0) return;
+            var observer = PairedStepAudioCheck.Observer;
+            int before = observer ? DinosaurSteps.ActiveCount(netId) : 0;
+            DinosaurSteps.Stop(netId);
+            if (observer) observer.EpochChanged(this, previous, current, before, DinosaurSteps.ActiveCount(netId));
         }
 
         private void SetStepTravel(bool audible)
@@ -35,7 +37,7 @@ namespace ClawCanopy.Prototype
 
         public override void OnStopClient()
         {
-            if (PreviewSteps && netId != 0) DinosaurSteps.Stop(netId);
+            if (netId != 0) DinosaurSteps.Stop(netId);
             base.OnStopClient();
         }
 
@@ -46,7 +48,7 @@ namespace ClawCanopy.Prototype
 
         private void SampleTravelSteps()
         {
-            if (!PreviewSteps || !isServer || netId == 0) return;
+            if (!isServer || netId == 0) return;
             if (dead) { SetStepTravel(false); return; }
             if (!_stepAnimator) _stepAnimator = GetComponentInChildren<Animator>();
             if (!_stepAnimator) { SetStepTravel(false); return; }
@@ -62,7 +64,7 @@ namespace ClawCanopy.Prototype
             if (contact == 0 || !ordinary) return;
             double stamp = NetworkTime.time;
             uint sequence = ++_stepSequence;
-            Debug.Log($"DinoStep send {netId} {_cargo.SpeciesKey} {sequence} {stamp:R} {contact}");
+            if (TraceSteps) Debug.Log($"DinoStep send {netId} {_cargo.SpeciesKey} {sequence} {stamp:R} {contact}");
             PairedStepAudioCheck.Observer?.Sent(this, sequence, stamp, contact, ordinary,
                 _controller.isGrounded, Concealing || TreeGoal.HasValue || WaitingInCover,
                 _raptorAction != RaptorAction.None || Watching, AmbushActive, _strikeVictim != null,
@@ -73,7 +75,6 @@ namespace ClawCanopy.Prototype
         [ClientRpc(channel = Channels.Unreliable)]
         private void RpcTravelStep(uint sequence, double stamp, byte contact, uint epoch)
         {
-            if (!PreviewSteps) return;
             var observer = PairedStepAudioCheck.Observer;
             if (unchecked((int)(sequence - _lastStepSequence)) <= 0)
             {

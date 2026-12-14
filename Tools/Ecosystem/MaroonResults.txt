@@ -1,0 +1,32 @@
+origin-1719103292 slope=46.408 supportGap=0.05459 clearance=-0.00257 ordinary=0/0
+  0.82 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+  1.64 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+  2.46 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+shelf180158199 slope=38.454 supportGap=0.04489 clearance=0.01201 ordinary=0/0
+  0.82 nine=[] extra=0 all=0 queries=122/122 idealSteps=0 repeat=0/0
+  1.64 nine=[32] extra=2 all=57 queries=64/64 idealSteps=27 repeat=486/486
+  1.64 single+32=31/31
+  1.64 landed=(-124.4342,0.7350,56.0801)
+  2.46 nine=[0,32,64,77] extra=3 all=114 queries=35/35 idealSteps=31 repeat=620/620
+  2.46 single+32=31/31
+  2.46 landed=(-125.0799,0.4137,56.5891)
+origin647226642 slope=49.865 supportGap=0.06677 clearance=-0.00957 ordinary=0/0
+  0.82 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+  1.64 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+  2.46 nine=[] extra=0 all=0 queries=1/1 idealSteps=0 repeat=0/0
+origin726492957 slope=63.459 supportGap=0.15138 clearance=-0.04038 ordinary=0/0
+  0.82 nine=[] extra=0 all=0 queries=1/0 idealSteps=0 repeat=0/0
+  1.64 nine=[] extra=0 all=0 queries=1/0 idealSteps=0 repeat=0/0
+  2.46 nine=[] extra=0 all=0 queries=1/0 idealSteps=0 repeat=0/0
+control24 slope=38.291 supportGap=0.04507 clearance=0.01228 ordinary=0/0
+  0.82 nine=[-32,-64,-77] extra=1 all=57 queries=52/52 idealSteps=14 repeat=161/161
+  1.64 nine=[0,32,-32,64,-64,-77] extra=3 all=151 queries=29/29 idealSteps=25 repeat=425/425
+  2.46 nine=[0,32,-32,64,-64,-77] extra=4 all=167 queries=29/29 idealSteps=25 repeat=425/425
+control25 slope=41.593 supportGap=0.05192 clearance=0.00652 ordinary=0/0
+  0.82 nine=[0,32,-32,64,-64,-77] extra=4 all=162 queries=7/7 idealSteps=3 repeat=18/18
+  1.64 nine=[0,32,-32,64,-64,77,-77] extra=4 all=167 queries=7/7 idealSteps=3 repeat=18/18
+  2.46 nine=[0,32,-32,64,-64,77,-77] extra=4 all=168 queries=7/7 idealSteps=3 repeat=18/18
+controlOutcrop slope=41.553 supportGap=0.05209 clearance=0.00659 ordinary=0/0
+  0.82 nine=[77] extra=0 all=21 queries=99/99 idealSteps=8 repeat=68/68
+  1.64 nine=[0,32,-32,64,77] extra=3 all=125 queries=26/26 idealSteps=22 repeat=341/341
+  2.46 nine=[0,32,-32,64,-64,77,-77] extra=4 all=174 queries=26/26 idealSteps=22 repeat=341/341

@@ -97,7 +97,12 @@ namespace ClawCanopy.Prototype.CrewFixture
         string BodyHint(Collider part,bool close,PrototypeWinch winch) =>
             part && part.GetComponentInParent<PrototypeCarcass>() ? "dinosaur" : null;
         internal uint Pending { set => _pendingBody=value; }
-        internal bool Gesture(bool pressed,bool held) => HandleBodyUse(pressed,held);
+        internal bool Gesture(bool pressed,bool held,float yaw,float pitch)
+        {
+            _yaw=yaw;
+            _pitch=pitch;
+            return HandleBodyUse(pressed,held);
+        }
         internal void Deliver(int action) => CmdAction(action);
         PrototypePlayer crew;
 

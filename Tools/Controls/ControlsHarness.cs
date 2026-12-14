@@ -151,7 +151,7 @@ namespace ClawCanopy.Prototype
             if (priorityActor != null) priorityActor.Pending = value;
         } }
         bool HandleBodyUse(bool pressed, bool held) =>
-            priorityActor?.Gesture(pressed,held) ?? bodyUse?.Use(pressed,held,_yaw,_pitch) ?? false;
+            priorityActor?.Gesture(pressed,held,_yaw,_pitch) ?? bodyUse?.Use(pressed,held,_yaw,_pitch) ?? false;
         void CmdAction(int n)
         {
             events.Add("action" + n);
@@ -166,6 +166,7 @@ namespace ClawCanopy.Prototype
         void CmdInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
                       bool reel, bool drag, bool brake, bool interact)
         {
+            priorityActor?.MovementPose(yaw,pitch);
             recovery?.Receive(reel,drag);
             if (delayFieldPacket)
                 delayed.Enqueue(() => turnHost.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact));
@@ -226,6 +227,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("use-turn/"))
+            {
+                CheckUseTurn(test.Substring("use-turn/".Length));
+                return;
+            }
             if (test.StartsWith("priority/"))
             {
                 CheckPriority(test.Substring("priority/".Length));

@@ -10,7 +10,7 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     /// <summary>
-    /// Windows development check: -csdev -cs-dino-steps -cs-dino-mix-check.
+    /// Windows development check: -csdev -cs-dino-mix-check.
     /// Stage one grounded T. rex behind the same sight boundary as PairedStepAudioCheck.
     /// Only the game listener is sampled. Verify identities separately with verify_dino_mix.py.
     /// </summary>
@@ -29,7 +29,7 @@ namespace ClawCanopy.Prototype
         {
             var args = Environment.GetCommandLineArgs();
             if (!Debug.isDebugBuild || Array.IndexOf(args,"-csdev") < 0 ||
-                Array.IndexOf(args,"-cs-dino-steps") < 0 || Array.IndexOf(args,"-cs-dino-mix-check") < 0) return;
+                Array.IndexOf(args,"-cs-dino-mix-check") < 0) return;
             var fixture = new GameObject("Dinosaur mix check").AddComponent<DinosaurMixCheck>();
             fixture.StartCoroutine(fixture.Guard(args));
         }

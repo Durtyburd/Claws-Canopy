@@ -50,15 +50,24 @@ namespace ClawCanopy.Prototype.CrewFixture
             public float magnitude => MathF.Sqrt(sqrMagnitude);
             public static Vector3 ClampMagnitude(Vector3 v, float max) => v.magnitude > max ? v/v.magnitude*max : v;
         }
-        // Facing +Z throughout. Test targets move relative to the eye, in metres.
-        const float _serverPitch = 0, _serverYaw = 0;
+        // Static checks face +Z. Turn checks keep render and server aim separate.
+        float _serverPitch, _serverYaw;
         static class Quaternion
         {
-            public static QuaternionIdentity Euler(float x,float y,float z) => new();
+            public static Rotation Euler(float x,float y,float z) => new(x,y);
         }
-        struct QuaternionIdentity { public static Vector3 operator *(QuaternionIdentity q, Vector3 v) => v; }
+        record struct Rotation(float pitch,float yaw)
+        {
+            public static Vector3 operator *(Rotation q, Vector3 v)
+            {
+                if (v!=Vector3.forward) throw new Exception("expected forward aim");
+                float p=q.pitch*MathF.PI/180, y=q.yaw*MathF.PI/180;
+                return new(MathF.Sin(y)*MathF.Cos(p),-MathF.Sin(p),MathF.Cos(y)*MathF.Cos(p));
+            }
+        }
         Vector3 _impact, position;
-        Vector3 forward => Vector3.forward;
+        Rotation rotation;
+        Vector3 forward => rotation*Vector3.forward;
         PrototypePlayer transform => this;
         PrototypePlayer _camera;
         internal class Collider
@@ -85,6 +94,7 @@ namespace ClawCanopy.Prototype.CrewFixture
                 return 1;
             }
             int count = 0;
+            if (turnScene && direction.x<.99f) return 0;
             foreach (var hit in hits)
                 if (hit.distance <= range && count < buffer.Length) buffer[count++] = hit;
             return count;

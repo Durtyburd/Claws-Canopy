@@ -97,13 +97,13 @@ namespace ClawCanopy.Prototype
                           null,"neutral");
                     break;
                 case "still-held":
-                    Frame(new Keyboard(drag,reel,use),null,"action0");
+                    Frame(new Keyboard(drag,reel,use),null,"input","action0");
                     Check(recovery._dragHeld && recovery._reel && recovery.Drops==0,"Use forced a drop");
                     return;
                 case "release-first":
                     Frame(idle,null,"input");
                     Check(Math.Abs(_sendTimer-.04f)<.00001f,"release postponed regular send");
-                    Frame(interact,null,"action0");
+                    Frame(interact,null,"input","action0");
                     break;
                 case "keep-reel":
                 case "keep-drag":

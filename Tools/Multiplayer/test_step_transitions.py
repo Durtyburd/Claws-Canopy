@@ -11,7 +11,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1] / "Assets/Scripts/Prototype/PrototypeHuntTarget.Steps.cs"
 
-# Keep the actual method bodies. Supply the two opt-in switches to the isolated
+# Keep the actual method bodies. Supply normal launch arguments to the isolated
 # source, without editing the project or loading any Unity/Mirror assemblies.
 SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
@@ -21,7 +21,7 @@ $flags = 'System.Environment.GetCommandLineArgs()'
 if ($source.Split([string[]]@($flags), [StringSplitOptions]::None).Count -ne 2) {
     throw 'Expected exactly one preview argument reader'
 }
-$source = $source.Replace($flags, 'new string[] { "-csdev", "-cs-dino-steps" }')
+$source = $source.Replace($flags, 'new string[0]')
 $code = "#define UNITY_STANDALONE_WIN`n#define DEVELOPMENT_BUILD`n" + $source + "`n" + $test
 Add-Type -TypeDefinition $code -Language CSharp
 [ClawCanopy.Prototype.PrototypeHuntTarget]::Replay()

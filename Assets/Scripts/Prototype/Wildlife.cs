@@ -204,6 +204,33 @@ namespace ClawCanopy.Prototype
         }
 
 #if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+        internal void StageStepRest() { Interrupt(); _think=15; }
+        internal float TrialRemaining => _descentLeft;
+        internal float TrialCredit => _descentCredit;
+        internal int TrialSearches { get; private set; }
+        internal int TrialSteps { get; private set; }
+        internal struct CohortTick
+        {
+            internal int moves,rays,overlaps,shortSearch,shortAccepted,longSearch,longAccepted,steps,releases,cancels;
+            internal long elapsed;
+        }
+        internal sealed class CohortProbe
+        {
+            internal readonly bool extended;
+            internal CohortTick tick;
+            internal CohortProbe(bool extended) { this.extended=extended; }
+        }
+        internal CohortProbe NightProbe { get; private set; }
+        internal static CohortProbe QueryScope { get; private set; }
+        internal void SetNightProbe(CohortProbe probe)
+        {
+            if(probe!=null && (_species!="Compsognathus" || NightProbe!=null || MaroonCheck.TrialActor!=null))
+                throw new System.InvalidOperationException("Invalid Compy probe assignment");
+            NightProbe=probe;
+        }
+        internal bool CohortExtension => NightProbe?.extended==true && _species=="Compsognathus";
+        private bool InMaroonTrial => (MaroonCheck.TrialActor==this && _species=="Compsognathus") || CohortExtension;
+
         // Start at full flee speed to exercise momentum during a sudden turn.
         internal void ReplayBridgeTurn(Vector3 delta,int side,float dt,bool reset)
         {
@@ -252,6 +279,10 @@ namespace ClawCanopy.Prototype
             SampleInterrupts++;
 #endif
             if (!retryMeal) _mealAttempt=default;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if(NightProbe!=null && _descentLeft>0) NightProbe.tick.cancels++;
+            if(InMaroonTrial) _descentCredit=0;
+#endif
             _descentLeft=0;
             Walking=false;
             _think=0; _steer=0; _speed=0; _mealTime=0; _until=0; _food=null;
@@ -373,6 +404,24 @@ namespace ClawCanopy.Prototype
 
         internal void Move(float dt)
         {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            var probe=NightProbe;
+            if(probe==null) { MoveCore(dt); return; }
+            var previous=QueryScope;
+            QueryScope=probe;
+            long begin=System.Diagnostics.Stopwatch.GetTimestamp();
+            try { MoveCore(dt); }
+            finally
+            {
+                QueryScope=previous;
+                probe.tick.elapsed+=System.Diagnostics.Stopwatch.GetTimestamp()-begin;
+                probe.tick.moves++;
+            }
+        }
+
+        private void MoveCore(float dt)
+        {
+#endif
             Walking=false;
             if (!_motor.enabled) return;
             _think-=dt;
@@ -495,12 +544,32 @@ namespace ClawCanopy.Prototype
                 if (_heading==Vector3.zero && Time.time>=_retryDescent)
                 {
                     _retryDescent=Time.time+1.2f;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    if(NightProbe!=null) NightProbe.tick.shortSearch++;
+#endif
                     if (ForestHabitat.TryDescent(Feet,_motor,ForestHabitat.DescentRange,ref _heading,out _))
                     {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                        if(NightProbe!=null) NightProbe.tick.shortAccepted++;
+#endif
                         _descentLeft=ForestHabitat.DescentRange;
                         _descentCredit=0;
                         _speed=0;
                     }
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    else if (InMaroonTrial)
+                    {
+                        TrialSearches++;
+                        if(NightProbe!=null) NightProbe.tick.longSearch++;
+                        if (ForestHabitat.TrialDescent(this,Feet,_motor,ForestHabitat.TrialRange,ref _heading,out _))
+                        {
+                            if(NightProbe!=null) NightProbe.tick.longAccepted++;
+                            _descentLeft=ForestHabitat.TrialRange;
+                            _descentCredit=0;
+                            _speed=0;
+                        }
+                    }
+#endif
                 }
             }
             if (_heading==Vector3.zero)
@@ -553,12 +622,25 @@ namespace ClawCanopy.Prototype
             while (_descentCredit>=step)
             {
                 var from=Feet;
-                if (_descentLeft<step || !ForestHabitat.TryDescent(from,_motor,_descentLeft,ref _heading,out float drop))
+                if (_descentLeft<step) { EndDescent(); return; }
+                float drop;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                bool safe=InMaroonTrial && _descentLeft>ForestHabitat.DescentRange
+                    ? ForestHabitat.TrialDescent(this,from,_motor,_descentLeft,ref _heading,out drop)
+                    : ForestHabitat.TryDescent(from,_motor,_descentLeft,ref _heading,out drop);
+#else
+                bool safe=ForestHabitat.TryDescent(from,_motor,_descentLeft,ref _heading,out drop);
+#endif
+                if (!safe)
                 {
                     EndDescent();
                     return;
                 }
                 MoveController(_heading*step+Vector3.down*(drop+_motor.skinWidth));
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                if(InMaroonTrial) TrialSteps++;
+                if(NightProbe!=null) NightProbe.tick.steps++;
+#endif
                 _descentCredit-=step;
                 _descentLeft-=step;
                 if (Vector3.Dot(Feet-from,_heading)<=0)
@@ -571,6 +653,10 @@ namespace ClawCanopy.Prototype
 
         private void EndDescent()
         {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if(NightProbe!=null) NightProbe.tick.releases++;
+            if(InMaroonTrial) _descentCredit=0;
+#endif
             _descentLeft=0;
             _heading=Vector3.zero;
             _steer=0;

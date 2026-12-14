@@ -616,7 +616,7 @@ namespace ClawCanopy.Prototype
                 ShowSpectatorState(true,false);
                 health=100;
             }
-            if (!deploy) health = returning && health <= 0 ? 1 : 100;
+            if (!deploy) health = returning && health <= 0 ? RecoveryHealth : 100;
             charge = 100; stamina = 100;
             _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }

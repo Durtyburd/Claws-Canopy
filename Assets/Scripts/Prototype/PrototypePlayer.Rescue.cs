@@ -4,6 +4,9 @@ namespace ClawCanopy.Prototype
 {
     public sealed partial class PrototypePlayer
     {
+        // Both a mid-hunt pad rescue and an unrecovered return after extraction use this floor.
+        private const float RecoveryHealth = 1f;
+
         // A waiting late joiner has no body. A carried crewmate still has one,
         // but must be put down before the cargo pad can recover them.
         internal bool RecoverableBody => !IsSpectator && health <= 0;
@@ -33,7 +36,7 @@ namespace ClawCanopy.Prototype
             _controller.detectCollisions = true;
 
             // Publish life before the next rescue searches the occupied hatch lanes.
-            health = 1; // Provisional pod recovery health.
+            health = RecoveryHealth;
             MoveCrew(HatchPosition(-2.25f + slot * 1.5f));
             FaceHatch();
         }

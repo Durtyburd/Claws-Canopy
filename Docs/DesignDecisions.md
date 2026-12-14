@@ -32,7 +32,7 @@ December 13, 2026. These are user decisions, not claims of implemented gameplay.
 ## Crew and recovery
 
 - Downed rescue window: 30 seconds. Field rescue is reusable, takes time and exposes the rescuer.
-- Dead players spectate surviving teammates. Bodies can be recovered and revived in a powered camp medical station during the same night, requiring time rather than money.
+- Dead players spectate surviving teammates. Crew can launch a fallen teammate on the cargo pad during the same night.
 - Equipment stays recoverable after death; if unrecovered/unrecoverable it returns to camp the next day. This does not imply retaining equipment across a failed quota/run reset.
 - Late joiners spectate until the next night.
 - Any player may start early extraction once living crew returns, using a short cancellable countdown.
@@ -97,4 +97,4 @@ The ship shop replaces the daytime yard. The hunt clock starts on landing. A cre
 - Space jumps on foot and keeps hand grip. The same binding stands from a chair and brakes in the cab. Tap Use on a body to toggle pulling, hold Use to attach the winch.
 - Raptors and Compys can leap. Raptors freeze when spotted and can break into attack or retreat. Compys mob and scratch, so more attackers deplete health faster. T. rex bites. Pachys defend a territory cautiously. Parasaurolophus herds stampede or flee.
 - An Iguanodon approaching from behind gives a brief chance to turn before a lethal grab.
-- All downs immediately enter spectator mode. This supersedes timed field revives. Return a dead crewmate's body via the cargo launch pad to revive at the pod. Unrecovered crew return to the ship with 1 HP after successful extraction and can be healed by the crew.
+- All downs immediately enter spectator mode. This supersedes timed field revives. Return a dead crewmate's body via the cargo launch pad to revive at the pod with 1 HP. Unrecovered crew return to the ship with 1 HP after successful extraction. Players can buy health at the ship shop after the day ends.

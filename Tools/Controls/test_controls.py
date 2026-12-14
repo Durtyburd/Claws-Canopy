@@ -219,7 +219,7 @@ def production():
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
             drive_code(read("PrototypePlayer.cs")) + drag_code() +
-            departure_code(read("PrototypePlayer.cs")) + crew_code() + "\n}")
+            crew_code() + departure_code(read("PrototypePlayer.cs")) + "\n}")
 
 
 class ControlsTests(unittest.TestCase):

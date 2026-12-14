@@ -72,6 +72,8 @@ public class HookTargetProbe {
     PrototypeCarcass DraggedCarcass;
     bool IsDragging=>DraggedCarcass!=null;
     string DragStatus=>"Dragging";
+    float _gripLostUntil=>0;
+    string DragAttemptHint()=>throw new Exception("Unexpected drag attempt");
     PrototypeWinch NearestHudWinch()=>null;
     string HookBlockReason(PrototypeCarcass body,bool near,float d,PrototypeWinch w)=>near?null:"Out of range";
     $hold

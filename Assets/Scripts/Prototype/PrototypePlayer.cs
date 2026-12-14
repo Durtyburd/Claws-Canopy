@@ -326,6 +326,9 @@ namespace ClawCanopy.Prototype
         private void Update()
         {
             if (!isLocalPlayer) return;
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if (_fixtureOwnsMovement) return;
+#endif
             bool wasFlying = debugFlight;
             var kb = Keyboard.current; var mouse = Mouse.current;
             bool focused=!_fieldUnfocused && Application.isFocused;
@@ -509,7 +512,7 @@ namespace ClawCanopy.Prototype
         private void CmdFieldInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake, bool interact, uint generation)
         {
             if (generation != _revivalGeneration || !IsAlive) return;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD)
             // Discard already queued local packets during a scripted physics walk.
             if (_fixtureOwnsMovement) return;
 #endif

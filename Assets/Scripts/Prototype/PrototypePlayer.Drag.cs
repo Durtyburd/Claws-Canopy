@@ -127,11 +127,11 @@ namespace ClawCanopy.Prototype
         public string DragStatus => _dragStatus;
         private bool IsDraggingLarge => _draggedCarcass != null && _draggedCarcass.IsLarge;
 
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD)
         /// <summary>Acquire a staged corpse through the normal proximity and visibility checks.</summary>
         public bool ServerTryBeginDrag(PrototypeCarcass body)
         {
-            if (!isServer || body == null) return false;
+            if (!_fixtureOwnsMovement || !MayUseDevelopmentTools || body == null) return false;
             _sendTimer = 0.4f;
             _lastInput = Time.time;
             _dragSuppressedUntilRelease = false;

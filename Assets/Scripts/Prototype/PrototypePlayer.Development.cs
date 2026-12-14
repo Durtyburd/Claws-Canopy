@@ -32,9 +32,16 @@ namespace ClawCanopy.Prototype
             return false;
         }
         public bool DebugFlightActive => debugFlight;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD)
         private bool _fixtureOwnsMovement;
-        public void SetFixtureMovement(bool active) => _fixtureOwnsMovement = active;
+        /// <summary>Reserve host movement for a scripted physics walk until explicitly released.</summary>
+        public void SetFixtureMovement(bool active)
+        {
+            if (active && !MayUseDevelopmentTools) throw new InvalidOperationException("Host fixture only");
+            _fixtureOwnsMovement = active;
+        }
+#endif
+#if UNITY_EDITOR
         // Exercise the real Mirror command on the local host during validation.
         public void StageLampKey(bool lens) => CmdLamp(lens);
         public void StageCoverPose(bool crouching)
@@ -43,11 +50,13 @@ namespace ClawCanopy.Prototype
             ReceiveMovement(Vector2.zero,0,0,false,crouching,false,false,false);
         }
 
+#endif
+#if UNITY_EDITOR || (UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD)
         /// <summary>Feed each simulated physics step to the server input handler.
         /// The local Mirror queue only flushes on rendered frames, which can span many physics ticks.</summary>
         public void StageDragWalk(bool held, float movement)
         {
-            if (!MayUseDevelopmentTools) throw new InvalidOperationException("Host fixture only");
+            if (!_fixtureOwnsMovement || !MayUseDevelopmentTools) throw new InvalidOperationException("Host fixture only");
             _sendTimer = held ? 0.4f : 0;
             ReceiveMovement(new Vector2(0, movement), 90, 0, false, false, false, held, false);
         }

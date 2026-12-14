@@ -56,6 +56,8 @@ namespace ClawCanopy.Prototype
             try
             {
                 BeginView();
+                ObserveDragFeedback(run && run.IsNightActive && IsAlive && !InShip && !Seated &&
+                    truckId==0 && !debugFlight && !CarryingCrew);
                 bool following=run && run.IsNightActive && SpectatingCrew;
                 DrawSaveWarning();
                 if (run)
@@ -120,6 +122,54 @@ namespace ClawCanopy.Prototype
         }
 
         private float _lightHintUntil;
+
+        // DragStatus persists after a release. Only a witnessed loss can start a notice.
+        private bool _sawGrip;
+        private float _gripLostUntil;
+        private int _dragHudFrame;
+        private UnityEngine.InputSystem.Controls.KeyControl _dragControl;
+
+        private void ObserveDragFeedback(bool eligible)
+        {
+            int frame=Time.frameCount;
+            if (!eligible || frame-_dragHudFrame>1)
+            {
+                _sawGrip=false;
+                _gripLostUntil=0;
+                _dragControl=null;
+            }
+            _dragHudFrame=frame;
+            if (!eligible) return;
+
+            var key=Keyboard.current?[FieldKeys.For(FieldAction.Drag)];
+            // Only the original continuous hold can need a release. Repressing
+            // while the previous claim still replicates must not rearm this hint.
+            if (key!=_dragControl || key==null || !key.isPressed || key.wasPressedThisFrame)
+                _dragControl=null;
+            if (IsDragging)
+            {
+                if (!_sawGrip && !GripLatched && key?.isPressed==true) _dragControl=key;
+                _sawGrip=true;
+                _gripLostUntil=0;
+                return;
+            }
+            if (DragStatus!="Cargo too far away")
+            {
+                _dragControl=null;
+                _gripLostUntil=0;
+            }
+            else if (key?.isPressed==true) _gripLostUntil=0;
+            else if (_sawGrip) _gripLostUntil=Time.unscaledTime+2.5f;
+            _sawGrip=false;
+        }
+
+        private string DragAttemptHint()
+        {
+            string key=KeyName(FieldAction.Drag);
+            if (_dragControl!=null) return $"Grip lost   Release {key}, move closer and re-aim";
+            string status=DragStatus=="Cargo too far away" ? "Aim at a close, downed body" : DragStatus;
+            return $"{key} Drag  /  {status}";
+        }
 
         // Mirror PrototypeDeliveryBay.OnPad for the local root only. The server
         // determines casualties at activation, including anyone who presses the switch.
@@ -208,8 +258,7 @@ namespace ClawCanopy.Prototype
             else if (!InShip && !debugFlight && HookAimHint(dragHit) is string correction)
                 Prompt(620,correction);
             else if (dragging)
-                Prompt(620,IsDragging ? BodyHint(aimed,true,winch) ?? DragStatus :
-                    $"{KeyName(FieldAction.Drag)} Drag  /  {DragStatus}");
+                Prompt(620,IsDragging ? BodyHint(aimed,true,winch) ?? DragStatus : DragAttemptHint());
             else if (InShip)
             {
                 Prompt(510,$"ORBITAL SHOP    /    Press {KeyName(FieldAction.Deploy)} to land in the forest");
@@ -227,6 +276,8 @@ namespace ClawCanopy.Prototype
                     Prompt(620,$"{KeyName(FieldAction.Forward)}  Walk out through the open hatch");
                 else if (IsAtBase && charge<=20 && run && run.IsNightActive)
                     Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge");
+                else if (Time.unscaledTime<_gripLostUntil)
+                    Prompt(620,"Grip lost   Move closer and re-aim",true);
             }
             if (recovery!=null) Prompt(659,recovery);
             else if (!IsAtBase && truckId==0 && charge<=20) Prompt(659,$"Low flashlight power   /   {KeyName(FieldAction.Service)}  Recharge at base",true);
@@ -246,8 +297,9 @@ namespace ClawCanopy.Prototype
             if (dragging)
             {
                 if (!IsDragging) return null;
-                return GripLatched ? $"Walk away to pull   Tap {KeyName(FieldAction.Use)} to drop" :
-                    $"Walk away to pull   Let go of {KeyName(FieldAction.Drag)} to drop";
+                string pull=DragStatus=="Blocked; move around the obstruction" ? "Move closer" : "Walk away to pull";
+                return GripLatched ? $"{pull}   Tap {KeyName(FieldAction.Use)} to drop" :
+                    $"{pull}   Let go of {KeyName(FieldAction.Drag)} to drop";
             }
             if (!winch) return null;
             var target=winch.Target;

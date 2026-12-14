@@ -2,6 +2,12 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 5:57 AM Eastern
+
+RecoveryPrototype 609A02D4 includes mapped guidance after grip loss and closer positioning advice during a blocked pull. All eight prior offline feedback mismatches resolved. Environment, highlights and package label passed. Trail HUD visually checked. No live blocked prompt capture yet.
+
+CrewPreview 1D669839 west drag 105543-513 exited 0 independently after correcting a background shutdown stall in 105321-657. Both runs passed six matched pulls with release, reacquisition and timeout. Peak separation 3.643 m. Tail contact with the upper log did not stop progress. One idle fall pose only. Earlier uncontrolled drops remain unexplained. Inspect actual failed contact history and other collapse poses before changing physics.
+
 ## December 14, 5:52 AM Eastern
 
 Reverified same-host run 5d677d2e with nine tests including reused IDs, retained view, early activation and false motion. Sound's 38 silent drag checks passed. Actual movement permitted steps despite a blocked pull. No movement produced no starts. Ecosystem confirmed the dirt road surface at y .108. The west control will use that same road, temporarily disabling only the two gate colliders in a separate development process. Awaiting instrumented fixture and HUD guidance tests before the next serial build.

@@ -63,6 +63,8 @@ public class PodHints {
     bool AimedCrewBody()=>false;
     bool InShip=>false; bool isServer; bool debugFlight=>false;
     bool IsDragging=>false; bool _dragHeld=>false;
+    float _gripLostUntil=>0;
+    string DragAttemptHint()=>throw new Exception("Unexpected drag attempt");
     int truckId=>0; float charge=100, health=100, _boarding=.5f, _focus=.5f, _lightHintUntil=0;
     string _launchNotice, DragStatus="";
     Node transform=new Node(), _camera=new Node();

@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 1:59 AM Eastern
+
+RecoveryPrototype 62A1C71C includes the forward-step check for turning Compys. All 77 ecosystem tests and 3,969 offline wildlife assertions passed. The five other species keep previous movement. In one matched full-night comparison on seed 180158199 the guard prevented the two prolonged bank stalls. Peak sampled attempted walking within half a metre fell from 191 to 19 seconds. Short descent searches fell from 649 to 12. One trial animal died before expiry, routes differed and remaining stalls still need attention. See Tools/Ecosystem/EdgeTurns.md. No longer descent enabled.
+
 ## December 14, 1:49 AM Eastern
 
 RecoveryPrototype 17928802 built 1:48 AM Eastern. Both shortcuts now include ordinary spatial dinosaur steps in the Windows development player. Detailed per-contact logging alone uses -cs-dino-steps. The actual packaged listener matched three T. rex contacts above the canopy at 8.12–11.39 m without that flag. Environment and six highlight checks passed. Paired preview qjqnlzp9 passed at configured 60 ms each way, including clean shutdown logs. It verified active to staged rest to active, plus a separate silent fog approach, with no stale packet observed. No dedicated server or Steam test.

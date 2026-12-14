@@ -145,6 +145,24 @@ class Cohort(unittest.TestCase):
             for i,(name,data) in enumerate(outputs):
                 (dirs[i//4]/name).write_text(data+"\n",encoding="utf-8")
             compare(*dirs)
+            # A baseline must not silently pass as a guarded trial.
+            with self.assertRaisesRegex(ValueError,"guard never evaluated"):
+                compare(dirs[0],dirs[0],turn=True)
+            log=dirs[0]/"compys.csv"
+            raw=log.read_text()
+            lines=raw.splitlines()
+            self.assertTrue(lines[0].endswith("turnChecks,turnStops"))
+            index=next(i for i,row in enumerate(lines[1:],1) if int(row.split(",")[4])>0)
+            base=lines[index].rsplit(",",2)[0]
+            lines[index]=base+",1,2"
+            log.write_text("\n".join(lines)+"\n")
+            with self.assertRaisesRegex(ValueError,"unexpected turn check"):
+                compare(*dirs)
+            lines[index]=base+",1,1"
+            log.write_text("\n".join(lines)+"\n")
+            with self.assertRaisesRegex(ValueError,"unexpected turn check"):
+                compare(*dirs)
+            log.write_text(raw)
             for directory in dirs:
                 path=directory/"frames.csv"
                 path.write_text(path.read_text().replace(",0.02,",",0.0199999921,"))

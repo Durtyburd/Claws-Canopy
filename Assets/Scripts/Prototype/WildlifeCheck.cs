@@ -15,12 +15,15 @@ namespace ClawCanopy.Prototype
 #if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
         internal static int? ObservationSeed { get; private set; }
         private const int PairedSeed=180158199;
-        private static bool _cohortStarted;
+        private static bool _cohortStarted, _turnCheck;
         private static bool? CohortArm(string[] args)
         {
             bool baseline=Array.IndexOf(args,"-cs-maroon-baseline")>=0;
             bool trial=Array.IndexOf(args,"-cs-maroon-cohort")>=0;
-            if(!baseline && !trial) return null;
+            bool turn=Array.IndexOf(args,"-cs-maroon-turn")>=0;
+            if(!baseline && !trial && !turn) return null;
+            Check(!turn || (!baseline && !trial),"Turn check must run alone");
+            baseline |= turn;
             Check(!_cohortStarted && baseline!=trial && Debug.isDebugBuild &&
                 PrototypePlayer.DevelopmentCheatsEnabled && Array.IndexOf(args,"-csdev")>=0 &&
                 Array.IndexOf(args,"-cs-wildlife-check")>=0 && Array.IndexOf(args,"-cs-wildlife-night")>=0 &&
@@ -29,8 +32,9 @@ namespace ClawCanopy.Prototype
             foreach(var arg in args)
                 if(arg.StartsWith("-cs-",StringComparison.OrdinalIgnoreCase))
                     Check((arg=="-cs-wildlife-check" || arg=="-cs-wildlife-night" ||
-                        arg==(trial?"-cs-maroon-cohort":"-cs-maroon-baseline")) &&
+                        arg==(turn?"-cs-maroon-turn":trial?"-cs-maroon-cohort":"-cs-maroon-baseline")) &&
                         Array.IndexOf(args,arg)==Array.LastIndexOf(args,arg),"Conflicting cohort argument "+arg);
+            _turnCheck=turn;
             _cohortStarted=true;
             NetworkServer.listen=false;
             return trial;
@@ -1049,7 +1053,7 @@ namespace ClawCanopy.Prototype
                     Check(!NetworkServer.listen && PrototypePlayer.Active.Count==1 &&
                         !manager.Run.IsNightActive,"Expected isolated new observation");
                     string armFolder=Path.Combine(folder,"MaroonNight-"+PairedSeed,
-                        cohortArm.Value?"trial":"baseline",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC");
+                        _turnCheck?"turn":cohortArm.Value?"trial":"baseline",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC");
                     Directory.CreateDirectory(armFolder);
                     Debug.Log("Compy observation "+armFolder);
                     float previousDelta=Time.captureDeltaTime;
@@ -1116,7 +1120,7 @@ namespace ClawCanopy.Prototype
                     var motor=a.GetComponent<CharacterController>();
                     Check(motor && motor.enabled && motor.detectCollisions && brain.NightProbe==null,"Invalid cohort motor or duplicate");
                     group.Add((a.netId,brain,a,motor));
-                    brain.SetNightProbe(new Wildlife.CohortProbe(extended));
+                    brain.SetNightProbe(new Wildlife.CohortProbe(extended) { checkTurn=_turnCheck });
                 }
                 Check(group.Count>=2,"Need multiple spawned Compys");
                 samples.Capacity=60100*group.Count;
@@ -1158,7 +1162,7 @@ namespace ClawCanopy.Prototype
                 using var clock=new StreamWriter(Path.Combine(folder,"frames.csv"),false);
                 using var rows=new StreamWriter(Path.Combine(folder,"compys.csv"),false);
                 clock.WriteLine("frame,dt,wallUs");
-                rows.WriteLine("frame,id,alive,state,moves,moveUs,rays,overlaps,shortSearch,shortAccepted,longSearch,longAccepted,steps,releases,cancels,remaining,credit,grounded,x,y,z");
+                rows.WriteLine("frame,id,alive,state,moves,moveUs,rays,overlaps,shortSearch,shortAccepted,longSearch,longAccepted,steps,releases,cancels,remaining,credit,grounded,x,y,z,turnChecks,turnStops");
                 int index=0;
                 foreach(var f in frames)
                 {
@@ -1167,7 +1171,7 @@ namespace ClawCanopy.Prototype
                     {
                         var s=samples[index++];
                         var t=s.tick;
-                        rows.WriteLine(FormattableString.Invariant($"{f.frame},{member.id},{s.alive},{s.state},{t.moves},{Us(t.elapsed):F3},{t.rays},{t.overlaps},{t.shortSearch},{t.shortAccepted},{t.longSearch},{t.longAccepted},{t.steps},{t.releases},{t.cancels},{s.remaining:R},{s.credit:R},{s.grounded},{s.feet.x:R},{s.feet.y:R},{s.feet.z:R}"));
+                        rows.WriteLine(FormattableString.Invariant($"{f.frame},{member.id},{s.alive},{s.state},{t.moves},{Us(t.elapsed):F3},{t.rays},{t.overlaps},{t.shortSearch},{t.shortAccepted},{t.longSearch},{t.longAccepted},{t.steps},{t.releases},{t.cancels},{s.remaining:R},{s.credit:R},{s.grounded},{s.feet.x:R},{s.feet.y:R},{s.feet.z:R},{t.turnChecks},{t.turnStops}"));
                     }
                 }
                 clock.Flush();

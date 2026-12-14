@@ -211,12 +211,14 @@ namespace ClawCanopy.Prototype
         internal int TrialSteps { get; private set; }
         internal struct CohortTick
         {
+            internal int turnChecks,turnStops;
             internal int moves,rays,overlaps,shortSearch,shortAccepted,longSearch,longAccepted,steps,releases,cancels;
             internal long elapsed;
         }
         internal sealed class CohortProbe
         {
             internal readonly bool extended;
+            internal bool checkTurn;
             internal CohortTick tick;
             internal CohortProbe(bool extended) { this.extended=extended; }
         }
@@ -597,6 +599,26 @@ namespace ClawCanopy.Prototype
                 _bankStrideLeft-=step;
                 MoveController(_heading*step+Vector3.down*(7*dt));
                 return;
+            }
+            // A Compy can cross a bank edge while rotating toward a safe bearing.
+            // Check just the step it will take, and let rotation continue if blocked.
+            bool checkTurn = _species=="Compsognathus";
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if (NightProbe!=null) checkTurn=NightProbe.checkTurn; // Historical comparison arms
+#endif
+            if (checkTurn && _speed>0 && Vector3.Dot(_root.forward,_heading)<.99999f)
+            {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                if (NightProbe!=null) NightProbe.tick.turnChecks++;
+#endif
+                if (!ForestHabitat.CanStep(Feet,Feet+_root.forward*(_speed*dt),_motor))
+                {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    if (NightProbe!=null) NightProbe.tick.turnStops++;
+#endif
+                    _speed=0;
+                    return;
+                }
             }
             MoveController((_root.forward*_speed+Vector3.down*7)*dt);
         }

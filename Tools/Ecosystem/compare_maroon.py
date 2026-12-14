@@ -23,7 +23,7 @@ def stats(times):
     return f"n={len(values)} p95={values[(95*len(values)-1)//100]:.1f} max={values[-1]:.1f} us"
 
 
-def read(folder, trial):
+def read(folder, trial, turn=False):
     meta=dict(pair.split("=") for pair in (folder/"expiry.txt").read_text(encoding="utf-8-sig").split())
     print(folder, meta)
     count=int(meta["observedFrames"])
@@ -42,6 +42,12 @@ def read(folder, trial):
     totals=Counter()
     concurrent=Counter()
     by_actor=Counter()
+    stopped=Counter()
+    stationary=Counter()
+    previous={}
+    longest=Counter()
+    active=Counter()
+    queries=Counter()
     for i,frame in enumerate(rows(folder/"frames.csv"),1):
         dt=float(frame["dt"])
         # Match CohortSeries.Collect's tolerance for Unity's captured delta.
@@ -58,6 +64,23 @@ def read(folder, trial):
             r=next(stream,None)
             require(r and int(r["frame"])==i and r["id"] in ids-seen,f"bad actor frame {i}")
             seen.add(r["id"])
+            actor=r["id"]
+            tested=int(r.get("turnChecks",0))
+            rejected=int(r.get("turnStops",0))
+            require(0<=rejected<=tested<=int(r["moves"]) and (turn or tested==0),
+                    f"unexpected turn check at {i}")
+            totals["turnChecks"]+=tested
+            totals["turnStops"]+=rejected
+            if rejected:
+                stopped[actor]+=rejected
+            if "alive" in r:
+                pos=(float(r["x"]),float(r["z"]))
+                if r["alive"]=="True":
+                    active[actor]+=1
+                    queries[actor]+=int(r["shortSearch"])
+                    stationary[actor]=stationary[actor]+1 if pos==previous.get(actor) else 0
+                    longest[actor]=max(longest[actor],stationary[actor])
+                previous[actor]=pos
             elapsed=float(r["moveUs"])
             require(math.isfinite(elapsed) and elapsed>=0,f"invalid move time {i}")
             cost+=elapsed
@@ -81,12 +104,18 @@ def read(folder, trial):
     print("Wall interval",stats(walls),"summed Compy Move",stats(costs))
     print("Frames with short search",stats(searches),"with extended search",stats(extras))
     print("Totals",dict(totals),"extended searches by actor",dict(by_actor),"concurrency histogram",dict(concurrent))
+    if turn:
+        require(totals["turnChecks"]>0,"guard never evaluated")
+    if active:
+        for actor in sorted(ids):
+            print(actor, "alive frames", active[actor], "longest unchanged XZ s",
+                  round(.02*longest[actor],2), "short searches", queries[actor], "turn stops",stopped[actor])
     return meta,roster,intervals
 
 
-def compare(baseline,trial):
+def compare(baseline,trial,turn=False):
     a,first,dt_a=read(baseline,False)
-    b,second,dt_b=read(trial,True)
+    b,second,dt_b=read(trial,not turn,turn)
     differences={key:(first.get(key),second.get(key)) for key in first.keys()|second.keys()
                  if first.get(key)!=second.get(key)}
     timing={key:(a[key],b[key]) for key in ("seconds","expiryFrame","observedFrames") if a[key]!=b[key]}
@@ -105,5 +134,6 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline",type=Path)
     parser.add_argument("trial",type=Path)
+    parser.add_argument("--turn",action="store_true",help="Check a forward-step guard trial instead of longer descent")
     args=parser.parse_args()
-    compare(args.baseline,args.trial)
+    compare(args.baseline,args.trial,args.turn)

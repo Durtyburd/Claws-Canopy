@@ -98,7 +98,8 @@ partial class PrototypeWinch
     readonly List<PrototypeCarcass> _cargo=new();
     readonly Dictionary<PrototypeCarcass,Quaternion> _cargoRotations=new();
     PrototypeCarcass _target;
-    public PrototypeCarcass Target => _target;
+    public bool unresolved;
+    public PrototypeCarcass Target => unresolved ? null : _target;
     uint _targetNetId;
     bool _reeling;
     float _lastReelRequest;
@@ -147,6 +148,11 @@ static class NetworkServer
 {
     public static bool active=true;
     public static readonly Dictionary<uint,NetworkIdentity> spawned=new();
+}
+static class NetworkClient
+{
+    // Same observed objects until QueueWinch freezes the outgoing arguments.
+    public static Dictionary<uint,NetworkIdentity> spawned => NetworkServer.spawned;
 }
 partial class PrototypePlayer : NetworkBehaviour
 {
@@ -367,6 +373,107 @@ partial class PrototypePlayer : NetworkBehaviour
         }
         else throw new Exception(scenario);
     }
+    // Capture the arguments at the outgoing command boundary, then allow
+    // another crew member to mutate the truck before server dispatch.
+    Action delayedWinch;
+    void QueueWinch(uint truck,byte intent,ulong revision)
+    {
+        Expect(delayedWinch==null,"duplicate outgoing winch command");
+        delayedWinch=()=>CmdWinchAction(truck,intent,revision);
+    }
+    void DispatchWinch(bool secure)
+    {
+        RequestWinchAction(secure);
+        delayedWinch?.Invoke();
+        delayedWinch=null;
+    }
+    void RevisionCase(string scenario)
+    {
+        var first=new PrototypeCarcass { netId=101 };
+        var next=new PrototypeCarcass { netId=102 };
+        bool secure=scenario=="revision-secure";
+        bool bed=scenario is "revision-bed" or "revision-prune";
+        void Attach(PrototypeWinch w,PrototypeCarcass cargo,bool stow=false)
+        {
+            Expect(w.TryAttach(cargo,transform) && (!stow || w.TrySecure()),"seed attachment");
+        }
+        if (scenario=="revision-prune") Attach(hook,next,true);
+        if (scenario=="revision-unresolved") Attach(hook,next,true);
+        Attach(hook,first,bed);
+        Input(drag:true);
+        Expect(body.IsClaimedBy(netId),"independent hand setup");
+        if (scenario=="revision-legacy")
+        {
+            CmdAction(1);
+            Time.time+=.2f;
+            CmdAction(2);
+            Expect(hook.Target==first && body.IsClaimedBy(netId) && !_dragSuppressedUntilRelease,
+                   "legacy command affected recovery");
+            return;
+        }
+        if (scenario=="revision-unresolved")
+        {
+            hook.unresolved=true;
+            RequestWinchAction(false);
+            hook.unresolved=false;
+            delayedWinch();
+            Expect(!body.IsAttached && hook.Target==first && next.IsSecured && hook.SecuredCount==1,
+                   "unresolved hook permitted a truck operation");
+            return;
+        }
+        if (scenario=="revision-range")
+        {
+            RequestWinchAction(false);
+            transform.position=new(0,0,5);
+            delayedWinch();
+            Expect(!body.IsAttached && hook.Target==first && first.IsClaimedBy(hook.netId),
+                   "out-of-range release changed truck or retained hand");
+            return;
+        }
+        RequestWinchAction(secure);
+        Expect(delayedWinch!=null,"missing outgoing command");
+        var observed=hook.OperationRevision;
+        var active=hook;
+        var expected=next;
+        switch (scenario)
+        {
+            case "revision-truck":
+                NetworkServer.spawned.Remove(hook.netId);
+                active=new PrototypeWinch { netId=78 };
+                NetworkServer.spawned.Add(active.netId,new(active));
+                Attach(active,next);
+                Expect(active.OperationRevision==observed,"replacement must have matching revision");
+                break;
+            case "revision-prune":
+                first.delivered=true;
+                break;
+            case "revision-rehook":
+                hook.Release();
+                Attach(hook,first);
+                expected=first;
+                break;
+            case "revision-bed":
+            case "revision-secure":
+            case "revision-unhook":
+                hook.Release();
+                Attach(hook,next,bed);
+                break;
+            default: throw new Exception(scenario);
+        }
+        Time.time+=.2f;
+        delayedWinch();
+        Expect(expected.IsClaimedBy(active.netId) && (bed ?
+               active.SecuredCount==1 && expected.IsSecured : active.Target==expected && !expected.IsSecured),
+               "delayed command operated replacement");
+        if (active==hook) Expect(hook.OperationRevision!=observed,"state change reused revision");
+        else Expect(first.IsClaimedBy(hook.netId),"unspawned truck changed");
+        Expect(secure ? body.IsClaimedBy(netId) : !body.IsAttached && !IsDragging && _dragSuppressedUntilRelease,
+               "stale command mishandled independent hand");
+        Time.time+=.2f;
+        delayedWinch=null;
+        DispatchWinch(secure);
+        Expect(secure ? expected.IsSecured : !expected.IsAttached,"fresh retry did not work");
+    }
     static void Check(string scenario)
     {
         NetworkServer.active=scenario!="range-offline";
@@ -376,6 +483,7 @@ partial class PrototypePlayer : NetworkBehaviour
         if (scenario.StartsWith("cargo-")) { Capacity(scenario); return; }
         var guest=new PrototypePlayer(8);
         var host=new PrototypePlayer(9);
+        if (scenario.StartsWith("revision-")) { guest.RevisionCase(scenario); return; }
         if (scenario.StartsWith("range-")) { ReelRange(scenario,guest,host); return; }
         body.IsLarge=scenario=="driver-tow";
         bool held=scenario is "held" or "silent-held";
@@ -410,7 +518,7 @@ partial class PrototypePlayer : NetworkBehaviour
         }
         bool secured=scenario is "driver-tow" or "driver-bed";
         bool driving=scenario.StartsWith("driver-");
-        if (secured) guest.CmdAction(1);
+        if (secured) guest.DispatchWinch(true);
         if (driving)
         {
             guest._truck=hook._truck;
@@ -450,7 +558,7 @@ partial class PrototypePlayer : NetworkBehaviour
         returning.WaitForDeployment();
         returning.Input(drag:true,reel:true);
         returning.CmdBodyUse(body.netId,false,false,0,0);
-        returning.CmdAction(2);
+        returning.DispatchWinch(false);
         Expect(!returning.IsAlive && !returning.IsDragging && !returning._reel &&
                returning.winchId==0 && body.cargoId==id,"spectator inherited recovery");
         if (!transfer)
@@ -503,7 +611,7 @@ partial class PrototypePlayer : NetworkBehaviour
             Expect(body.Body.isKinematic==!body.IsLarge && hook.pulls==(body.IsLarge ? 1 : 0),"tow vs bed");
         }
         if (scenario=="transfer") hook.RemoveTruck();
-        else host.CmdAction(2);
+        else host.DispatchWinch(false);
         Expect(!body.IsAttached && !body.IsSecured && !body.Body.isKinematic && body.cargoId==id,"release failed");
     }
 }

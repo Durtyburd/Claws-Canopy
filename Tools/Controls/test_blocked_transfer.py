@@ -42,6 +42,7 @@ def transfer_source():
         section(winch, "[SerializeField] private float hookReach", "private LineRenderer"),
         section(winch, "private readonly List<PrototypeCarcass>", "public PrototypeCarcass Target"),
         line(winch, "private uint ClaimId"),
+        line(winch, "private void AdvanceRevision("),
         methods(winch, "public bool TryAttach(", "internal bool HasClearHookPath(",
                 "private bool PathBlocked(", "private void PruneCargo(",
                 "private void PublishCargo(", "private bool HasCargoRoom(", "internal bool CanFit("), "}",

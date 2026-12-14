@@ -15,6 +15,7 @@ else:
 
 def recovery_source():
     player = read("PrototypePlayer.cs")
+    hud = read("PrototypePlayer.Hud.cs")
     drag = read("PrototypePlayer.Drag.cs")
     truck = read("../Vehicles/PrototypeTruck.cs")
     winch = read("../Recovery/PrototypeWinch.cs")
@@ -44,9 +45,11 @@ def recovery_source():
                 "private bool TryBeginDragging(", "private void CancelDragging(", "private void StopDragging("),
         "void RecoveryTick() {", line(fixed, "bool fresh ="), line(fixed, "UpdateDragging(fresh)"),
         fixed[fixed.index("if (_winch != null && fresh"):fixed.index("if (transform.position.y <")], "}",
-        action[:action.index("if (Seated)")], line(action, "if (Seated)"),
-        action[action.index("if (action == 8 ||"):action.index("if (action == 4)")],
-        action[action.index("if (action == 1 ||"):action.index("Vector3 origin =")], "} }",
+        action[:action.index("if (!IsAlive)")],
+        'throw new System.Exception("legacy action reached gameplay"); }',
+        line(hud, "private const float HudCableRange"), block(hud, "private PrototypeWinch NearestHudWinch("),
+        block(player, "private void RequestWinchAction(").replace("CmdWinchAction(", "QueueWinch("),
+        block(player, "private void CmdWinchAction("), "}",
         "partial class PrototypeCarcass {", line(cargo, "public bool IsClaimedBy"),
         methods(cargo, "public bool TryClaim(", "internal bool TryTransferClaim(",
                 "public void ReleaseClaim(", "public void SetSecured("), "}",
@@ -59,7 +62,11 @@ def recovery_source():
         line(winch, "public int SecuredCount"),
         *[line(winch, "[SerializeField] private " + field).replace("[SerializeField] ", "")
           for field in ("float hookReach", "float cableRange", "float secureRange", "int smallCapacity")],
-        line(winch, "private void ClearTarget("),
+        line(winch, "[SyncVar] private ulong _operationRevision").replace("[SyncVar] ", ""),
+        line(winch, "internal ulong OperationRevision"), line(winch, "internal enum Intent"),
+        line(winch, "private void AdvanceRevision("),
+        methods(winch, "private void ClearTarget(", "internal Intent ObservedIntent(",
+                "internal bool TryOperate("),
         methods(winch, "public bool TryAttach(", "internal bool HasClearHookPath(",
                 "public void Reel(", "public bool TrySecure(",
                 "public void Release(", "private void FixedUpdate(", "private bool HasCargoRoom(",
@@ -94,6 +101,9 @@ class DisconnectGripTests(unittest.TestCase):
                          "silent-reel", "silent-held", "silent-latched", "waiting-hand",
                          "range-enter", "range-release", "range-out", "range-stale",
                          "range-teammate", "range-cache", "range-overlap", "range-offline",
-                         "range-unspawned", "cargo-swap", "cargo-prune", "cargo-full"):
+                         "range-unspawned", "cargo-swap", "cargo-prune", "cargo-full",
+                         "revision-legacy", "revision-prune", "revision-truck", "revision-rehook",
+                         "revision-unhook", "revision-bed", "revision-secure",
+                         "revision-unresolved", "revision-range"):
                 with self.subTest(case=case):
                     subprocess.run([dotnet, "Recovery.dll", case], cwd=cwd, check=True)

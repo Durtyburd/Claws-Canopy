@@ -230,7 +230,8 @@ namespace ClawCanopy.Prototype
             }
             if (!winch) return null;
             var target=winch.Target;
-            if (!target && winch.SecuredCount==0) return null;
+            // An unresolved hook is still occupied. Release cannot unload the bed yet.
+            if (!target && (winch.HasHookTargetId || winch.SecuredCount==0)) return null;
             if (Vector3.Distance(transform.position,winch.transform.position)>=5f)
                 return target ? "Hook attached   Move within 5 m of truck to operate" :
                     "Cargo secured   Move within 5 m of truck to unload";
@@ -301,7 +302,7 @@ namespace ClawCanopy.Prototype
         private string HookBlockReason(PrototypeCarcass body,bool useInReach,float distance,PrototypeWinch winch)
         {
             if (!winch) return "Bring truck within 30 m";
-            if (winch.Target) return "Hook in use";
+            if (winch.HasHookTargetId || winch.Target) return "Hook in use";
             if (!useInReach || distance>HudHookReach) return "Within 4 m to hook";
             var truck=winch.GetComponent<PrototypeTruck>();
             if (!truck) return "Hook unavailable";

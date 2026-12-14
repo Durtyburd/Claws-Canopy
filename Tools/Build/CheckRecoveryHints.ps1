@@ -78,6 +78,8 @@ public class RecoveryHintRegression {
     }
     class PrototypeWinch : Node {
         public PrototypeCarcass Target;
+        public bool unresolved;
+        public bool HasHookTargetId=>unresolved || Target!=null;
         public int _securedCount;
         public int SecuredCount { get=>_securedCount; set=>_securedCount=value; }
         public bool _largeTow;
@@ -178,6 +180,37 @@ public class RecoveryHintRegression {
         Check(Aim()==null,"host kinematic body");
         isServer = false;
         Check(Aim().Contains("[Drag]"),"remote kinematic proxy");
+        // A guest can receive the winch state before the hooked body spawns.
+        winch.unresolved=true;
+        Check(ManualOnly(Aim()),"unresolved hook suppresses idle attachment");
+        HookHoldProgress=.5f;
+        foreach (int countSeen in new[]{0,1,3}) {
+            winch.SecuredCount=countSeen;
+            foreach (float distance in new[]{4.99f,5f}) {
+                winch.position=distance;
+                Check(Hint()==null && winchStatus==null,"unresolved target hides bed and approach");
+                string hint=Aim();
+                Check(ManualOnly(hint) && hint.Contains("Hook in use") && !hint.Contains("%"),
+                    "unresolved target keeps manual grip only");
+            }
+        }
+        winch.position=1;
+        IsDragging=true;
+        DraggedCarcass=body;
+        body.IsAttached=true;
+        Check(Aim()==null && Hint().Contains("Let go of [Drag]"),"unresolved hook preserves alternate drop");
+        GripLatched=true;
+        Check(Aim()==null && Hint().Contains("Tap [Use] to drop"),"unresolved hook preserves latched drop");
+        GripLatched=IsDragging=body.IsAttached=false;
+        DraggedCarcass=null;
+        HookHoldProgress=0;
+        winch.Target=new PrototypeCarcass();
+        winch.unresolved=false;
+        Check(Hint().Contains("[Release] Release hook"),"resolved hook takes priority over bed");
+        winch.Target=null;
+        Check(Hint().Contains("[Release] Unload one"),"cleared hook restores bed");
+        winch.SecuredCount=0;
+        Check(Aim().Contains("s hook"),"cleared hook restores attachment");
         isServer = true;
         body.isKinematic = false;
 

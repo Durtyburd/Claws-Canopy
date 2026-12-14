@@ -42,7 +42,7 @@ def pad_source():
         line(player, "public bool IsAlive"), line(player, "public bool Seated"),
         part(action, "private void CmdAction(", "if (action == 9)"),
         part(action, "if (action == 8 ||", "if (action == 4)"),
-        part(action, "if (action == 0 && TryCrewUse()", "if (action == 1 ||"),
+        line(action, "if (action == 0 && TryCrewUse()"), line(action, "if (action == 0 && _truck"),
         part(action, "Vector3 origin =", "if (action == 6)"),
         part(action, "if (action != 0)", "var vehicle ="), "}",
         part(station, "private bool UseStation(", "if (!part.name.StartsWith"), "return false; }",

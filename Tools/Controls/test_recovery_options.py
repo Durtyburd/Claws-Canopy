@@ -141,7 +141,7 @@ class RecoveryOptions(unittest.TestCase):
     def test_release_packet_order(self):
         # Compare G while still holding drag with G on a drag release frame.
         # A transmitted drag now sends its release before G even between periodic sends.
-        self.assertLess(PLAYER.index("CmdInput(movement,"), PLAYER.index("CmdAction(2)"))
+        self.assertLess(PLAYER.index("CmdInput(movement,"), PLAYER.index("RequestWinchAction(false)"))
         for released_first in (False, True):
             for option in OPTIONS:
                 op = Operator(dragging=True)

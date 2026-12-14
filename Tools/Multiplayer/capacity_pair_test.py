@@ -94,6 +94,98 @@ class Capacity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "evidence changed"):
             pair.verify(self.root)
 
+    def test_revision_required(self):
+        with self.assertRaisesRegex(ValueError, "revision evidence"):
+            pair.verify(self.root, require_revision=True)
+
+    def test_guest_commands(self):
+        self.report["revision"] = True
+        for role in ("host", "guest"):
+            host = role == "host"
+            received = 0
+            for i, phase in enumerate(pair.PROBES):
+                j = i % 4
+                template = ("empty", "last", "last")[i//4]
+                row = json.loads((self.root / f"{role}-{template}.json").read_bytes())
+                mask = (0, 0, 0, 0, 0, 0, 0, 4, 4, 1, 1, 0)[i]
+                if host and j >= 2:
+                    received += 1
+                    (self.root / ("armed-" + phase)).write_text(self.report["run"])
+                row.update(phase=phase, frame=30+i, beginFrame=30+i, remote=40+i, clock=50+i,
+                           guest=88, distance=4, intent=(2, 1, 3)[i//4], received=received,
+                           before=2 if host and j >= 2 else 0, after=2.12 if host and j >= 2 else 0,
+                           revision=str((10, 12, 12, 13, 14, 16, 16, 18, 18, 22, 22, 23)[i]),
+                           sent=str((0, 0, 10, 12, 0, 0, 14, 16, 0, 0, 18, 22)[i]),
+                           hook=23 if i < 8 and j < 3 else 0, mask=mask, count=int(bool(mask)),
+                           smallFits=True, largeFits=not mask)
+                (self.root / f"{role}-{phase}.json").write_text(json.dumps(row))
+                signal = "host-" + phase + ".ready" if host else "guest-" + phase + ".ok"
+                (self.root / signal).write_text(self.report["run"])
+        self.seal()
+        self.assertIn("22 paired phases", pair.verify(self.root, require_revision=True))
+        for phase, changes in [
+            ("host-detach-stale", dict(received=0)), ("host-secure-retry", dict(after=2)),
+            ("host-unload-stale", dict(mask=0)), ("guest-detach-stale", dict(hook=0)),
+            ("guest-secure-replaced", dict(revision="14")), ("guest-secure-retry", dict(revision="16")),
+            ("guest-unload-retry", dict(sent="18")), ("host-unload-stale", dict(sent="22")),
+            ("guest-unload-stale", dict(guest=99)), ("host-detach-retry", dict(distance=5)),
+            ("guest-secure-stale", dict(intent=2)), ("guest-detach-retry", dict(revision="15")),
+        ]:
+            with self.subTest(phase=phase, changes=changes):
+                path = self.root / (phase + ".json")
+                saved = path.read_bytes()
+                self.edit(phase, **changes)
+                self.seal()
+                with self.assertRaises(ValueError):
+                    pair.verify(self.root, require_revision=True)
+                path.write_bytes(saved)
+
+    def stage_motion(self):
+        self.report["motion"] = True
+        for role in ("host", "guest"):
+            for index, phase in enumerate(("joined", "stopped", "large", "small", "hook", "fast",
+                                           "limit", "edge", "idle", "unhook", "two", "full", "pop", "last", "empty")):
+                template = "joined" if phase == "stopped" else (
+                    "hook" if phase in ("fast", "limit", "edge", "idle") else phase)
+                row = json.loads((self.root / f"{role}-{template}.json").read_bytes())
+                x, y = {"joined": (2, 0), "fast": (1.01, 0), "limit": (-1, 0),
+                        "edge": (1, .0004)}.get(phase, (0, 0))
+                blocked = x*x + y*y > 1
+                row.update(phase=phase, motion=True, motionBlocked=blocked, velocityX=x, velocityY=y,
+                           velocityZ=0, squared=x*x+y*y, frame=index+5, beginFrame=index+5, clock=index+4,
+                           remote=index+6 if role == "guest" else 0,
+                           status="Stop truck to operate winch" if blocked else "Ready to secure",
+                           reflectedTick=role == "host" and phase in
+                           ("joined", "stopped", "hook", "fast", "limit", "edge", "idle"))
+                (self.root / f"{role}-{phase}.json").write_text(json.dumps(row))
+                signal = "host-" + phase + ".ready" if role == "host" else "guest-" + phase + ".ok"
+                (self.root / signal).write_text(self.report["run"])
+        self.seal()
+        self.assertIn("15 paired phases", pair.verify(self.root, True))
+
+    def test_baseline_is_not_motion_proof(self):
+        with self.assertRaisesRegex(ValueError, "motion evidence"):
+            pair.verify(self.root, True)
+
+    def test_motion_gates(self):
+        self.stage_motion()
+        for phase, changes in [
+            ("guest-joined", dict(motionBlocked=False)), ("guest-stopped", dict(motionBlocked=True)),
+            ("guest-fast", dict(status="Ready to secure")), ("guest-fast", dict(hook=0)),
+            ("guest-limit", dict(motionBlocked=True)), ("guest-edge", dict(motionBlocked=False)),
+            ("guest-idle", dict(motionBlocked=True)), ("host-fast", dict(reflectedTick=False)),
+            ("guest-fast", dict(reflectedTick=True)), ("host-limit", dict(velocityX=1)),
+            ("host-edge", dict(squared=1)), ("host-idle", dict(velocityX=.2)),
+        ]:
+            with self.subTest(phase=phase, changes=changes):
+                path = self.root / (phase + ".json")
+                saved = path.read_bytes()
+                self.edit(phase, **changes)
+                self.seal()
+                with self.assertRaises(ValueError):
+                    pair.verify(self.root, True)
+                path.write_bytes(saved)
+
 
 if __name__ == "__main__":
     unittest.main()

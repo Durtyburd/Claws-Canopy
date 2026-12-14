@@ -22,6 +22,7 @@ $playerMethods = foreach ($name in 'InteractionRay','TryBeginDragging','HasClear
 $winchMethods = foreach ($name in 'TryAttach','HasClearHookPath','PathBlocked') {
     Get-BlockedSnippet $winch "(?s)(?:private|public|internal) bool $name\(.*?\n        \}"
 }
+$advanceRevision = Get-BlockedSnippet $winch 'private void AdvanceRevision\(\)\s*=>[^;]+;'
 $hudMethods = foreach ($name in 'BodyHint','HookBlockReason') {
     Get-BlockedSnippet $hud "(?s)private string $name\(.*?\n        \}"
 }
@@ -132,6 +133,9 @@ public class BlockedRecoveryProbe {
         public void ResetTarget(){_target=null; _targetNetId=0;}
         PrototypeCarcass _target;
         public uint _targetNetId;
+        public bool HasHookTargetId=>_targetNetId!=0;
+        ulong _operationRevision;
+        $advanceRevision
         public bool _reeling;
         public string _status;
         bool CanSimulate=>true;

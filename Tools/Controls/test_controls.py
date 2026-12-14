@@ -168,25 +168,30 @@ def recovery_code(player):
     release = block(winch, "public void Release()")
     secure = block(winch, "public bool TrySecure()")
     timeout, = re.findall(r"else if \((_reeling && Time\.time [^)]+)\)", winch)
-    clear, = re.findall(r"private void ClearTarget\(\) [^\n]+", winch)
+    operations = "\n".join([
+        *(line.strip() for line in winch.splitlines() if line.strip().startswith(
+            ("private void AdvanceRevision(", "internal ulong OperationRevision", "internal enum Intent"))),
+        block(winch, "private void ClearTarget("), block(winch, "internal Intent ObservedIntent("),
+        block(winch, "internal bool TryOperate(")])
     return ("\npartial class RecoveryHost {\n" +
             action[:action.index("if (action == 4)")] +
-            action[action.index("if (action == 1 || action == 2)"):action.index("Vector3 origin")] +
-            "}\n" + block(drag, "private void ReceiveDragInput(") +
+            "}\n" + block(player, "private void RequestWinchAction(").replace("PrototypeWinch", "TestWinch") +
+            "\n" + block(player, "private void CmdWinchAction(").replace("PrototypeWinch", "TestWinch") +
+            "\n" + block(drag, "private void ReceiveDragInput(") +
             "\n" + block(drag, "private void CancelDragging(") +
             "\npublic void Receive(bool reel, bool drag) {\n" +
             movement[movement.index("ReceiveDragInput(drag)"):movement.index("_sprint = sprint")] +
             "_reel = reel;\n}\npublic void Tick(bool fresh) {\n" +
             fixed[fixed.index("if (_winch != null && fresh"):fixed.index("if (transform.position.y < -15)")] +
             "}\n}\npartial class TestWinch {\n" + block(winch, "public void Reel(") +
-            "\npublic bool Requested => " + timeout + ";\n" + clear + "\n" +
+            "\npublic bool Requested => " + timeout + ";\n" + operations + "\n" +
             secure[:secure.index("if (_truck.Body")] +
             secure[secure.index("PrototypeCarcass body"):secure.index("// Large cargo")] +
             secure[secure.index("_cargo.Add(body)"):secure.index("_cargoRotations[")] +
             "ClearTarget(); return true;\n}\n" +
             release[:release.index("_cargoRotations.Remove")] +
             release[release.index("body.SetSecured(false)"):release.index("body.Body.isKinematic")] +
-            "}\n}\n")
+            "AdvanceRevision(); }\n}\n")
 
 
 def light_code(player):

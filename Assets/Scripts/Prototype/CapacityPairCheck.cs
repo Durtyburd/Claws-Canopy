@@ -13,6 +13,10 @@ namespace ClawCanopy.Prototype
     /// Tools/Multiplayer/capacity_pair.py starts a disposable host and one late guest.
     /// Direct winch operations test observer capacity, without driver input or towing.
     /// The host pauses scaled time after startup. Mirror and deadlines use real time.
+    /// Optional motion phases set host velocity and invoke the production winch
+    /// FixedUpdate by reflection. No physics step or guest velocity inference.
+    /// Revision mode delays captured guest arguments before the woven command.
+    /// Only the disposable guest's server cooldown is expired during the pause.
     /// </summary>
     public sealed class CapacityPairCheck : MonoBehaviour
     {
@@ -20,6 +24,35 @@ namespace ClawCanopy.Prototype
             { "joined", "large", "small", "hook", "unhook", "two", "full", "pop", "last", "empty" };
         // Spawn order Raptor A, TRex, Raptor B, Raptor C. Bits denote secured loads only.
         private static readonly int[] Masks = { 1, 2, 1, 1, 1, 5, 13, 5, 1, 0 };
+        private const string MotionFlag = "-cs-capacity-motion";
+        private const string RevisionFlag = "-cs-capacity-revision";
+        private bool _revision;
+        private bool _motion, _manualTick;
+        private Vector3 _stagedVelocity;
+
+        // A negative change index is a motion-only barrier. Every original
+        // capacity operation still runs once in order, with the same load IDs.
+        private IEnumerable<(string name, int change, Vector3? velocity)> Plan()
+        {
+            for (int i = 0; i < Phases.Length; i++)
+            {
+                if (!_motion) { yield return (Phases[i], i, null); continue; }
+                if (i == 0)
+                {
+                    yield return ("joined", i, Vector3.right * 2);
+                    yield return ("stopped", -1, Vector3.zero);
+                }
+                else if (i == 3)
+                {
+                    yield return ("hook", i, Vector3.zero);
+                    yield return ("fast", -1, Vector3.right * 1.01f);
+                    yield return ("limit", -1, Vector3.left);
+                    yield return ("edge", -1, new Vector3(1f, .0004f, 0));
+                    yield return ("idle", -1, Vector3.zero);
+                }
+                else yield return (Phases[i], i, null);
+            }
+        }
 
         [Serializable]
         private sealed class Sample
@@ -27,9 +60,19 @@ namespace ClawCanopy.Prototype
             public string run, role, phase, endpoint;
             public int pid, frame, beginFrame, count, mask;
             public uint truck, hook;
+            public uint guest;
+            public string revision, sent;
+            public int intent, received;
+            public float before, after, distance;
             public uint[] ids;
             public string[] cargo;
             public bool smallFits, largeFits;
+            public bool motion, motionBlocked, reflectedTick;
+            // Host staging inputs only. Widen the float result before JSON formatting
+            // to preserve the one-ULP difference between the limit and edge cases.
+            public float velocityX, velocityY, velocityZ;
+            public double squared;
+            public string status;
             public float scale;
             public double scaled, clock, remote;
         }
@@ -56,6 +99,11 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags = { "-csdev", "-cs-capacity-pair-check", "-cs-capacity-role", "-cs-capacity-run" };
+                bool motion = args.Contains(MotionFlag);
+                bool revision = args.Contains(RevisionFlag);
+                Require(!motion || !revision, "Choose one capacity extension");
+                if (revision) flags = flags.Append(RevisionFlag).ToArray();
+                if (motion) flags = flags.Append(MotionFlag).ToArray();
                 Require(!Application.isBatchMode && flags.All(f => args.Count(a => a == f) == 1) &&
                     args.All(a => !a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) || flags.Contains(a)),
                     "Use dedicated capacity launcher");
@@ -71,6 +119,8 @@ namespace ClawCanopy.Prototype
                 test._run = run;
                 test._folder = folder;
                 test._role = role;
+                test._motion = motion;
+                test._revision = revision;
                 test.StartCoroutine(test.Guard());
             }
             catch (Exception e) { Debug.LogException(e); Application.Quit(2); }
@@ -98,7 +148,10 @@ namespace ClawCanopy.Prototype
 
         private void Restore()
         {
+            if (_revision && Hosting) NetworkDiagnostics.InMessageEvent -= Incoming;
             if (!_paused) return;
+            if (_motion && _truck && _truck.Body && !_truck.Body.isKinematic)
+                _truck.Body.linearVelocity = Vector3.zero;
             Time.timeScale = _originalScale;
             _paused = false;
             Debug.Log($"Capacity host restored timeScale={Time.timeScale}");
@@ -151,7 +204,8 @@ namespace ClawCanopy.Prototype
         }
 
         private string Describe() => !_winch ? "waiting for winch" :
-            $"count={_winch.SecuredCount} small={_winch.CanFit(false)} large={_winch.CanFit(true)} status={_winch.Status}";
+            $"count={_winch.SecuredCount} small={_winch.CanFit(false)} large={_winch.CanFit(true)} status={_winch.Status}" +
+            (_revision ? $" revision={_winch.OperationRevision} sent={_sent} received={_received} inRange={InRange()}" : "");
 
         private void BindTruck()
         {
@@ -263,6 +317,7 @@ namespace ClawCanopy.Prototype
 
         private bool Matches(int bits, int hook)
         {
+            if (_revision && _winch.HasHookTargetId != (hook >= 0)) return false;
             if (!ValidRoster() || Mask() != bits || _winch.Target != (hook < 0 ? null : _loads[hook])) return false;
             int count = 0;
             for (int i = 0; i < _loads.Length; i++)
@@ -276,6 +331,27 @@ namespace ClawCanopy.Prototype
             return _winch.SecuredCount == count && _winch.CanFit(false) == (bits != 2 && count < 3) &&
                 _winch.CanFit(true) == (count == 0);
         }
+
+        private void SampleMotion(Vector3 velocity)
+        {
+            Require(Hosting && _motion && _paused && Time.timeScale == 0 && !_truck.Body.isKinematic,
+                "Motion requires paused dynamic host truck");
+            var tick = typeof(PrototypeWinch).GetMethod("FixedUpdate",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Require(tick != null, "Missing production winch tick");
+            _truck.Body.linearVelocity = velocity;
+            tick.Invoke(_winch, null);
+            _manualTick = true;
+            _stagedVelocity = _truck.Body.linearVelocity;
+            Require(_stagedVelocity.Equals(velocity) && _winch.MotionBlocked == (velocity.sqrMagnitude > 1f),
+                "Staged velocity or production gate mismatch");
+            Debug.Log($"Capacity {_phase}: paused reflected PrototypeWinch.FixedUpdate " +
+                $"squared={_stagedVelocity.sqrMagnitude:R} blocked={_winch.MotionBlocked}");
+        }
+
+        private bool MotionMatches(bool blocked, int hook) => !_motion ||
+            (_winch.MotionBlocked == blocked && (hook < 0 ||
+                _winch.Status == (blocked ? "Stop truck to operate winch" : "Ready to secure")));
 
         private void Record()
         {
@@ -293,10 +369,147 @@ namespace ClawCanopy.Prototype
                 beginFrame = _beginFrame, count = _winch.SecuredCount, mask = Mask(), truck = _winch.netId,
                 hook = _winch.Target ? _winch.Target.netId : 0, ids = _loads.Select(c => c.netId).ToArray(),
                 cargo = _loads.Select(c => c.CargoId).ToArray(), smallFits = _winch.CanFit(false),
+                guest = _guest ? _guest.netId : 0, intent = _intent, received = _received,
+                revision = _winch.OperationRevision.ToString(), sent = _sent.ToString(),
+                before = _before, after = _after,
+                distance = _guest ? Vector3.Distance(_guest.transform.position, _winch.transform.position) : 0,
                 largeFits = _winch.CanFit(true), scale = Time.timeScale, scaled = Time.timeAsDouble,
+                motion = _motion, motionBlocked = _winch.MotionBlocked, reflectedTick = _manualTick,
+                velocityX = _stagedVelocity.x, velocityY = _stagedVelocity.y, velocityZ = _stagedVelocity.z,
+                squared = _stagedVelocity.sqrMagnitude, status = _winch.Status,
                 clock = NetworkTime.localTime, remote = NetworkClient.connection.remoteTimeStamp
             };
             Write(_role + "-" + _phase + ".json", JsonUtility.ToJson(sample));
+        }
+
+        private PrototypePlayer _guest;
+        private ulong _observed, _replaced, _sent, _receivedRevision;
+        private byte _intent, _receivedIntent;
+        private uint _receivedTruck;
+        private int _received;
+        private float _before, _after;
+
+        private void Incoming(NetworkDiagnostics.MessageInfo info)
+        {
+            if (!_guest || !(info.message is CommandMessage cmd) || cmd.netId != _guest.netId ||
+                cmd.componentIndex != _guest.ComponentIndex ||
+                Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(cmd.functionHash)?.Method.Name
+                    .StartsWith("InvokeUserCode_CmdWinchAction__", StringComparison.Ordinal) != true) return;
+            _received++;
+            _receivedTruck = 0;
+            if (info.channel != Channels.Reliable) return;
+            var reader = new NetworkReader(cmd.payload);
+            uint truck = reader.ReadVarUInt();
+            _receivedIntent = reader.ReadByte();
+            _receivedRevision = reader.ReadVarULong();
+            if (reader.Remaining == 0) _receivedTruck = truck;
+        }
+
+        private bool InRange() => _guest && _guest.IsAlive && !_guest.Seated &&
+            Vector3.Distance(_guest.transform.position, _winch.transform.position) < 5f;
+
+        private IEnumerable<Func<bool>> RevisionTrial()
+        {
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var command = typeof(PrototypePlayer).GetMethod("CmdWinchAction", flags);
+            var timer = typeof(PrototypePlayer).GetField("_actionTime", flags);
+            Require(command != null && timer != null, "Missing command or action timer");
+            _guest = Hosting ? NetworkServer.connections.Values.Single(c => c.identity &&
+                c.identity != NetworkClient.localPlayer).identity.GetComponent<PrototypePlayer>() :
+                NetworkClient.localPlayer.GetComponent<PrototypePlayer>();
+            if (Hosting)
+            {
+                _guest.RescuePlace(_truck.transform.position + Vector3.right * 4);
+                NetworkDiagnostics.InMessageEvent += Incoming;
+            }
+            try
+            {
+                int commands = 0;
+                foreach (string op in new[] { "detach", "secure", "unload" })
+                {
+                    bool bed = op == "unload", secure = op == "secure";
+                    foreach (string step in new[] { "observed", "replaced", "stale", "retry" })
+                    {
+                        _phase = op + "-" + step;
+                        bool original = step == "observed", retry = step == "retry";
+                        bool send = step == "stale" || retry;
+                        int bits = retry ? (secure ? 4 : 0) : bed ? (original ? 4 : 1) : 0;
+                        int hook = bed || retry ? -1 : 2;
+                        _sent = send ? (retry ? _replaced : _observed) : 0;
+                        _before = _after = 0;
+                        _beginFrame = Time.frameCount;
+                        if (Hosting)
+                        {
+                            if (original && !bed) Attach(2);
+                            if (step == "replaced")
+                            {
+                                Release(2);
+                                if (bed) Secure(0); else Attach(2);
+                            }
+                            Require(InRange() && _received == commands, "Unexpected traffic or actor state");
+                            if (send)
+                            {
+                                Require(Matches(bed ? 1 : 0, bed ? -1 : 2) &&
+                                    _winch.OperationRevision == _replaced, "Pre-command drift");
+                                // Scaled time is frozen. Expire this disposable guest's timer only.
+                                timer.SetValue(_guest, Time.time);
+                                _before = (float)timer.GetValue(_guest);
+                                Require(_guest.RescueActionReady, "Guest cooldown not expired");
+                                Debug.Log($"Fixture-only {_phase} guest action timer reset to {_before:R}");
+                                Write("armed-" + _phase, _run);
+                                commands++;
+                                yield return () => _received >= commands;
+                                _after = (float)timer.GetValue(_guest);
+                                Require(_received == commands && _receivedTruck == _winch.netId &&
+                                    _receivedRevision == _sent && _receivedIntent == _intent &&
+                                    // Compare after single-precision storage, allowing for intermediate rounding.
+                                    _before == Time.time && Mathf.Abs((_after - _before) - .12f) <= .000001f && InRange(),
+                                    $"Guest payload or processed cooldown mismatch count={_received}/{commands} truck={_receivedTruck}/{_winch.netId} rev={_receivedRevision}/{_sent} intent={_receivedIntent}/{_intent} before={_before:R}/{Time.time:R} after={_after:R}/{Time.time+.12f:R} range={InRange()}");
+                                _beginFrame = Time.frameCount;
+                            }
+                            Require(Matches(bits, hook), "Host command outcome " + Describe());
+                        }
+                        else
+                        {
+                            if (send)
+                            {
+                                yield return () => Signal("armed-" + _phase);
+                                Require(InRange() && _guest.isOwned && _winch.OperationRevision == _replaced &&
+                                    Matches(bed ? 1 : 0, bed ? -1 : 2), "Guest pre-command drift");
+                                command.Invoke(_guest, new object[] { _winch.netId, _intent, _sent });
+                            }
+                            yield return () => Signal("host-" + _phase + ".ready") && InRange() &&
+                                Matches(bits, hook) && (step != "replaced" || _winch.OperationRevision > _observed);
+                        }
+                        ulong current = _winch.OperationRevision;
+                        if (original)
+                        {
+                            _observed = current;
+                            _intent = (byte)_winch.ObservedIntent(secure);
+                            Require(current > 0 && _intent == (byte)(bed ? PrototypeWinch.Intent.Unload :
+                                secure ? PrototypeWinch.Intent.Secure : PrototypeWinch.Intent.Unhook), "Intent mismatch");
+                        }
+                        else if (step == "replaced")
+                        {
+                            _replaced = current;
+                            Require(current > _observed && (byte)_winch.ObservedIntent(secure) == _intent,
+                                "Replacement did not preserve intent and change revision");
+                        }
+                        else Require(retry ? current > _replaced : current == _replaced, "Revision outcome");
+                        Record();
+                        if (Hosting)
+                        {
+                            Write("host-" + _phase + ".ready", _run);
+                            yield return () => Signal("guest-" + _phase + ".ok");
+                            Require(Matches(bits, hook) && _winch.OperationRevision == current &&
+                                _received == commands, "Post-command drift");
+                        }
+                        else Write("guest-" + _phase + ".ok", _run);
+                    }
+                }
+            }
+            finally { if (Hosting) NetworkDiagnostics.InMessageEvent -= Incoming; }
         }
 
         private IEnumerator<Func<bool>> Trial()
@@ -338,29 +551,43 @@ namespace ClawCanopy.Prototype
                 _loads = NetworkClient.spawned.Values.Select(id => id.GetComponent<PrototypeCarcass>())
                     .Where(c => c).OrderBy(c => c.netId).ToArray();
                 Require(_loads.Length == 4 && Matches(1, -1), "Initial spawn missed secured small " + Describe());
+                Require(!_motion || _winch.MotionBlocked, "Initial moving winch missing on guest");
             }
 
-            for (int i = 0; i < Phases.Length; i++)
+            int bits = 0, hook = -1;
+            foreach (var step in Plan())
             {
-                _phase = Phases[i];
+                _phase = step.name;
+                if (step.change >= 0)
+                {
+                    bits = Masks[step.change];
+                    hook = step.change == 3 ? 2 : -1;
+                }
+                bool blocked = step.velocity.GetValueOrDefault().sqrMagnitude > 1f;
+                _beginFrame = Time.frameCount;
                 if (Hosting)
                 {
-                    Change(i);
+                    _manualTick = false;
+                    if (step.change >= 0) Change(step.change);
+                    if (step.velocity.HasValue) SampleMotion(step.velocity.Value);
+                    Require(Matches(bits, hook) && MotionMatches(blocked, hook), "Host staged state mismatch");
                     Record();
                     Write("host-" + _phase + ".ready", _run);
                     yield return () => Signal("guest-" + _phase + ".ok");
-                    Require(Matches(Masks[i], i == 3 ? 2 : -1), "Host drift during barrier");
+                    Require(Matches(bits, hook) && MotionMatches(blocked, hook), "Host drift during barrier");
                 }
                 else
                 {
-                    _beginFrame = Time.frameCount;
-                    yield return () => Signal("host-" + _phase + ".ready") && Matches(Masks[i], i == 3 ? 2 : -1);
+                    yield return () => Signal("host-" + _phase + ".ready") &&
+                        Matches(bits, hook) && MotionMatches(blocked, hook);
                     Require(NetworkClient.connection.remoteTimeStamp > 0, "No remote time");
                     Record();
-                    _watchOne = i < 2;
+                    if (step.change >= 0) _watchOne = step.change < 2;
                     Write("guest-" + _phase + ".ok", _run);
                 }
             }
+            if (_revision)
+                foreach (var wait in RevisionTrial()) yield return wait;
             if (Hosting) Write("verified", _run);
             else yield return () => Signal("verified");
         }

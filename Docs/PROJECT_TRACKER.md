@@ -2,6 +2,28 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 4:12 AM Eastern
+
+RecoveryPrototype 059A988B passed packaging, build label, environment and highlight checks. Match versions across peers. CrewPreview F26DE69A loopback 5d2f4f26 passed all 22 phases including stale and fresh unhook, secure and unload from an actual guest. Closed evidence reverified. Fixture uses paused host, explicit timer resets, captured arguments and a 1 µs tolerance on measured cooldown change after exact float comparison failed. No physical input or network lag simulation. Held Reel policy unchanged.
+
+Compy 090739-162 and 090747-188 verified 2,008 samples. All 80 distal vertices remained outside three tail capsules. At staged rest the tip was 225.7 mm from capsule coverage and 143.2 mm below the floor. Attack drift is separate. No rig adoption.
+
+## December 14, 4:05 AM Eastern
+
+Reviewed all four RaptorSeamChecks 090501-494 images. The lowered rock exposes continuous grass in both static views with no visible hole. Motion and repeated entries need field testing. No world edits. Controls passed 51 groups including delayed winch requests. HUD passed 70 recovery cases including unresolved hook IDs. The live guest revision test is pending.
+
+Compy tail coverage falls short even with the maximum reach of the last capsule. Dense CD01 lacks physics rotations. Animator is adding an optional measurement to separate hull coverage and pose drift.
+
+## December 14, 4:03 AM Eastern
+
+The revision-aware winch dispatch compiled in CrewPreview at 09:02 UTC. Loopback dd12f67b passed all 15 capacity and staged motion phases. The 30 extracted command schedules passed. Live stale-command dispatch remains unverified. Online owns the isolated guest test, Controls checks delayed actions and HUD is suppressing misleading actions while a replicated hook ID awaits its target. Keep A4089262 playable until integration checks finish.
+
+Ecosystem is preparing paired bank views after confirming six actual thirst drops. Animator is reviewing Compy tail support offline. Sound is preparing a guest cover audio verifier. No scene or rig adoption.
+
+## December 14, 4:00 AM Eastern
+
+Recovery checkpoint a1201c2 pushed to working_dinosaurs. Preview RaptorReliefChecks/20261214-085741-145-UTC completed all 32 cases and 23,400 ticks. All six blocked Drink starts remained thirsty in the original layout. All six in the 18 cm lower trial redirected to X36 and drank after 12.14–13.36 s. Shallow exposed rock samples rose from 10 to 42 with no missing underlying support. Review rendered seams and repeated approach stalls before adoption. No map changes.
+
 ## December 14, 3:57 AM Eastern
 
 RecoveryPrototype A4089262 passed packaging, environment, clipping and build label checks. Reviewed the trail HUD. Blocked transfers retain the original E or V grip. Aim prompts use the grip and hook visibility checks independently. Controls passed 51 groups, and all seven previously mismatched obstruction cases now agree. The separate stale teammate winch command issue remains open in this build. An offline revision check passed 22 simulated schedules.

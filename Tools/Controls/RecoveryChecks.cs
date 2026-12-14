@@ -11,6 +11,10 @@ namespace ClawCanopy.Prototype
 {
     class PrototypeCarcass
     {
+        public static implicit operator bool(PrototypeCarcass body) => body!=null;
+        public uint netId => 55;
+        public bool IsClaimedBy(uint owner) => owner==1 && !Released;
+        public bool IsSecured => Secured;
         public bool IsDelivered => false;
         public bool Secured, Released;
         public void SetSecured(bool value) => Secured = value;
@@ -19,7 +23,12 @@ namespace ClawCanopy.Prototype
 
     partial class TestWinch
     {
-        public int netId => 1;
+        public static implicit operator bool(TestWinch winch) => winch!=null;
+        public uint netId => 1;
+        uint ClaimId => netId;
+        public PrototypeCarcass Target => _target;
+        int _securedCount => _cargo.Count;
+        ulong _operationRevision=1;
         public TestWinch transform => this;
         public float position = 2;
         public PrototypeCarcass _target;
@@ -27,7 +36,13 @@ namespace ClawCanopy.Prototype
         public float _lastReelRequest = -1;
         bool CanSimulate => true;
         bool _reeling;
-        public int _targetNetId;
+        public uint _targetNetId;
+        public void SetHook(PrototypeCarcass target)
+        {
+            _target=target;
+            _targetNetId=target.netId;
+            AdvanceRevision();
+        }
         public string _status;
         void PruneCargo() {}
         bool HasCargoRoom(PrototypeCarcass body) => true;
@@ -39,7 +54,8 @@ namespace ClawCanopy.Prototype
         public bool _dragHeld, _reel, _dragSuppressedUntilRelease;
         bool _gripLatched => false; // These scenarios exercise the legacy hold only.
         public object _draggedCarcass;
-        public int winchId, Drops;
+        public uint winchId;
+        public int Drops;
         TestWinch _winch;
         float _actionTime;
         bool isServer => true;
@@ -50,6 +66,8 @@ namespace ClawCanopy.Prototype
         float position => 0;
         static class Vector3 { public static float Distance(float a,float b) => Math.Abs(a-b); }
         TestWinch NearestWinch(float range) => nearby.position < range ? nearby : null;
+        TestWinch NearestHudWinch() => nearby;
+        public void Request(bool secure) => RequestWinchAction(secure);
         void StandUp() => throw new Exception("Unexpected stand");
         void StopDragging(string status)
         {
@@ -62,6 +80,11 @@ namespace ClawCanopy.Prototype
     partial class PrototypePlayer
     {
         RecoveryHost recovery;
+        void RequestWinchAction(bool secure)
+        {
+            events.Add(secure ? "secure" : "release");
+            recovery?.Request(secure);
+        }
 
         // Each frame is 10 ms apart, well inside the 50 ms periodic send window.
         // Record the packet order and simulated claim release, not a successful raycast.
@@ -115,7 +138,7 @@ namespace ClawCanopy.Prototype
                 case "release-g":
                     var cargo = new PrototypeCarcass { Secured=true };
                     recovery.nearby._cargo.Add(cargo);
-                    Frame(new Keyboard(Key.G),null,"input","action2");
+                    Frame(new Keyboard(Key.G),null,"input","release");
                     Check(cargo.Released && recovery._dragSuppressedUntilRelease,"G routing changed");
                     break;
                 default:
@@ -174,22 +197,22 @@ namespace ClawCanopy.Prototype
                     float before = winch._lastReelRequest;
                     Step(Hold(Key.V),"input");
                     Check(winch._lastReelRequest > before,"held reel did not refresh");
-                    winch._target = body;
-                    Step(new Keyboard(Key.G),"input","action1");
+                    winch.SetHook(body);
+                    Step(new Keyboard(Key.G),"input","secure");
                     Check(body.Secured && winch._target == null,"G should secure after swap");
                     Step(idle,"input");
                     Step(idle,"input");
-                    Step(new Keyboard(Key.T),"input","action2");
+                    Step(new Keyboard(Key.T),"input","release");
                     Check(body.Released && !body.Secured && winch._cargo.Single()==cargo,"T should unload newest");
                     break;
                 case "hook":
                 case "unload":
                 case "no-winch":
                     // Characterize the shared G press, without assigning either action priority.
-                    if (mode == "hook") winch._target = body;
+                    if (mode == "hook") winch.SetHook(body);
                     if (mode == "no-winch") winch.position = 6;
                     host._draggedCarcass = new object();
-                    Step(new Keyboard(Key.V,Key.G),"input","action2");
+                    Step(new Keyboard(Key.V,Key.G),"input","release");
                     Check(host.Drops == 1 && !host._dragHeld && host._dragSuppressedUntilRelease,
                           "G did not cancel the active drag");
                     Check(body.Released == (mode=="hook") && winch._target == null &&
@@ -203,13 +226,13 @@ namespace ClawCanopy.Prototype
                 case "release-edge":
                     host._draggedCarcass = new object();
                     Step(new Keyboard(Key.V),"input");
-                    Step(new Keyboard(Key.G),"input","action2");
+                    Step(new Keyboard(Key.G),"input","release");
                     Check(host.Drops==1 && host._dragSuppressedUntilRelease && cargo.Released,
                           "V up and G down must drop once and reach winch");
                     break;
                 case "secure-release":
-                    winch._target = body;
-                    Step(new Keyboard(Key.T,Key.G),"input","action1","action2");
+                    winch.SetHook(body);
+                    Step(new Keyboard(Key.T,Key.G),"input","secure","release");
                     Check(body.Secured && !body.Released && !host._dragSuppressedUntilRelease,
                           "second action should encounter the shared cooldown");
                     Step(Hold(Key.T,Key.G),"input");
@@ -227,14 +250,14 @@ namespace ClawCanopy.Prototype
                 case "driver":
                     truckId = 1;
                     host._truck = new JumpTruck();
-                    Step(new Keyboard(Key.R,Key.G),"input","action2");
+                    Step(new Keyboard(Key.R,Key.G),"input","release");
                     Check(host._reel && !winch.Requested && cargo.Released,"driver routing");
                     break;
                 case "field-menu":
                 case "debug-menu":
                     DevelopmentCheatsEnabled = mode=="debug-menu";
                     Key toggle = DevelopmentCheatsEnabled ? Key.F5 : Key.Escape;
-                    winch._target = body;
+                    winch.SetHook(body);
                     Step(new Keyboard(Key.R),"input");
                     float last = winch._lastReelRequest;
                     Check(winch.Requested,"no initial reel request");

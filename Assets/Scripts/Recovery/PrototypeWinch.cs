@@ -24,6 +24,12 @@ namespace ClawCanopy.Prototype
         [SyncVar] private int _securedCount;
         [SyncVar] private bool _largeTow;
         [SyncVar] private bool _motionBlocked;
+        // Identify the observed hook/bed state even if the same body is hooked
+        // again or two changes collapse into one Mirror update.
+        [SyncVar] private ulong _operationRevision;
+        internal ulong OperationRevision => _operationRevision;
+        internal bool HasHookTargetId => _targetNetId != 0;
+        internal enum Intent : byte { HandOnly, Secure, Unhook, Unload }
 
         private PrototypeTruck _truck;
         private PrototypeCarcass _target;
@@ -85,6 +91,7 @@ namespace ClawCanopy.Prototype
             if (handClaim == 0 ? !body.TryClaim(ClaimId) : !body.TryTransferClaim(handClaim, ClaimId)) return false;
             _target = body;
             _targetNetId = body.netId;
+            AdvanceRevision();
             _reeling = false;
             _status = "Hooked: reel body toward truck";
             return true;
@@ -96,6 +103,40 @@ namespace ClawCanopy.Prototype
             if (!CanSimulate) return;
             _reeling = active;
             _lastReelRequest = Time.time;
+        }
+
+        // Capture the release mode on the observing peer. A hook that has not
+        // spawned locally must never be mistaken for permission to unload.
+        internal Intent ObservedIntent(bool secure)
+        {
+            if (secure) return Intent.Secure;
+            if (_targetNetId != 0) return Target ? Intent.Unhook : Intent.HandOnly;
+            return _securedCount > 0 ? Intent.Unload : Intent.HandOnly;
+        }
+
+        /// <summary>After the player validates the truck and distance, accept only
+        /// the operation it observed. Pruning can itself invalidate that request.</summary>
+        internal bool TryOperate(byte intent, ulong expectedRevision)
+        {
+            if (!CanSimulate || netId == 0 || expectedRevision == 0) return false;
+            PruneCargo();
+            if (_targetNetId != 0 && (!_target || _target.IsDelivered)) ClearTarget();
+            if (expectedRevision != _operationRevision) return false;
+
+            if (intent == (byte)Intent.Unload)
+            {
+                if (_target || _targetNetId != 0 || _cargo.Count == 0) return false;
+                var top = _cargo[_cargo.Count - 1];
+                if (!top.IsSecured || !top.IsClaimedBy(ClaimId)) return false;
+                Release();
+                return true;
+            }
+            if (!_target || _target.netId != _targetNetId || _target.IsSecured ||
+                !_target.IsClaimedBy(ClaimId)) return false;
+            if (intent == (byte)Intent.Secure) return TrySecure();
+            if (intent != (byte)Intent.Unhook) return false;
+            Release();
+            return true;
         }
 
         public bool TrySecure()
@@ -172,6 +213,9 @@ namespace ClawCanopy.Prototype
             // Guests have kinematic truck proxies. Publish the server gate even before hooking.
             _motionBlocked = _truck.Body.linearVelocity.sqrMagnitude > 1f;
             PruneCargo();
+            // A destroyed hook cannot resolve on observers. Retire its ID so
+            // a later release can explicitly request the remaining bed load.
+            if (_target == null && _targetNetId != 0) ClearTarget();
             if (_target != null)
             {
                 float distance = Vector3.Distance(_truck.WinchPoint.position, _target.Body.worldCenterOfMass);
@@ -229,6 +273,9 @@ namespace ClawCanopy.Prototype
 
         private void PublishCargo()
         {
+            // Every append, pop and prune publishes before the next operation.
+            // A secure may advance twice. Only equality is meaningful to clients.
+            if (_securedCount != _cargo.Count) AdvanceRevision();
             _securedCount = _cargo.Count;
             _largeTow = _securedCount != 0 && _cargo[0].IsLarge;
         }
@@ -270,7 +317,15 @@ namespace ClawCanopy.Prototype
             PublishCargo();
         }
 
-        private void ClearTarget() { _target = null; _targetNetId = 0; _reeling = false; }
+        private void AdvanceRevision() => _operationRevision = checked(_operationRevision + 1UL);
+
+        private void ClearTarget()
+        {
+            if (_targetNetId != 0 || _target != null) AdvanceRevision();
+            _target = null;
+            _targetNetId = 0;
+            _reeling = false;
+        }
 
         private void LateUpdate()
         {
@@ -284,6 +339,7 @@ namespace ClawCanopy.Prototype
         public override void OnStartServer()
         {
             base.OnStartServer();
+            AdvanceRevision();
             _motionBlocked = _truck.Body.linearVelocity.sqrMagnitude > 1f;
             // A scene truck can survive a host stop and restart.
             PruneCargo();

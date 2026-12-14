@@ -402,8 +402,8 @@ namespace ClawCanopy.Prototype
             }
             if (!HandleBodyUse(usePressed, useHeld) && usePressed) CmdAction(0);
             if (!usePressed && truckId==0 && !wasFlying && !debugFlight && Pressed(FieldAction.Brake)) CmdAction(9);
-            if (Pressed(FieldAction.Secure)) CmdAction(1);
-            if (Pressed(FieldAction.Release)) CmdAction(2);
+            if (Pressed(FieldAction.Secure)) RequestWinchAction(true);
+            if (Pressed(FieldAction.Release)) RequestWinchAction(false);
             if (Pressed(FieldAction.Light)) CmdLamp(false);
             if (mouse != null && mouse.middleButton.wasPressedThisFrame) CmdLamp(true);
             float scroll = mouse == null ? 0 : mouse.scroll.ReadValue().y;
@@ -631,9 +631,32 @@ namespace ClawCanopy.Prototype
             beam.innerSpotAngle = beam.spotAngle * Mathf.Lerp(0.54f,0.34f,_focus);
         }
 
+        private void RequestWinchAction(bool secure)
+        {
+            var winch = NearestHudWinch();
+            if (winch && (Vector3.Distance(transform.position, winch.transform.position) >= 5f ||
+                          (secure && !winch.Target))) winch = null;
+            var intent = winch ? winch.ObservedIntent(secure) :
+                (secure ? PrototypeWinch.Intent.Secure : PrototypeWinch.Intent.HandOnly);
+            CmdWinchAction(winch ? winch.netId : 0u, (byte)intent, winch ? winch.OperationRevision : 0UL);
+        }
+
+        [Command]
+        private void CmdWinchAction(uint expectedWinch, byte intent, ulong expectedRevision)
+        {
+            if (!IsAlive || Seated || Time.time < _actionTime || intent > (byte)PrototypeWinch.Intent.Unload) return;
+            _actionTime = Time.time + 0.12f;
+            // Personal release remains valid even if the observed truck changed.
+            if (intent != (byte)PrototypeWinch.Intent.Secure) CancelDragging("Released by crew");
+            if (intent == (byte)PrototypeWinch.Intent.HandOnly || expectedWinch == 0) return;
+            var winch = NearestWinch(5);
+            if (winch && winch.netId == expectedWinch) winch.TryOperate(intent, expectedRevision);
+        }
+
         [Command]
         private void CmdAction(int action)
         {
+            if (action == 1 || action == 2) return;
             if (!IsAlive) return;
             // Standing cancels boarding even on the same tick as sitting down.
             if (Seated) { if (action == 8) StandUp(); return; }
@@ -658,13 +681,6 @@ namespace ClawCanopy.Prototype
             { health = Mathf.Min(150, health + 25); Session.SaveShop(); return; }
             if (action == 0 && TryCrewUse()) return;
             if (action == 0 && _truck != null) { LeaveTruck(); return; }
-            if (action == 1 || action == 2)
-            {
-                if (action == 2) CancelDragging("Released by crew");
-                var winch = NearestWinch(5);
-                if (winch != null) { if (action == 1) winch.TrySecure(); else winch.Release(); }
-                return;
-            }
             Vector3 origin = transform.position + Vector3.up * EyeHeight;
             Vector3 direction = Quaternion.Euler(_serverPitch, _serverYaw, 0) * Vector3.forward;
             if (!(action==0 ? InteractionRay(origin,direction,out var hit,4f,~0,QueryTriggerInteraction.Ignore) : Physics.Raycast(origin, direction, out hit, action == 6 ? 90 : 4, ~0, QueryTriggerInteraction.Ignore))) return;

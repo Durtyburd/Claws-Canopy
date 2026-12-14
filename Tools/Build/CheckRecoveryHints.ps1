@@ -25,13 +25,15 @@ foreach ($entry in @{hookReach=4; cableRange=30; secureRange=3.5; smallCapacity=
     }
 }
 if ([regex]::Matches($player, 'NearestWinch\(\s*5f?\s*\)').Count -ne 2 -or
-    $player -notmatch 'NearestWinch\(\s*30f?\s*\)' -or
+    $drag -notmatch 'NearestWinch\(\s*30f?\s*\)' -or
+    $drag -notmatch 'hook\s*\?\s*4f?\s*:\s*DragAcquireRange' -or
     $player -notmatch 'action\s*==\s*6\s*\?\s*90\s*:\s*4\b') {
     throw 'Review operator, hook and Use distances in PrototypePlayer.'
 }
 
 $reach = Get-RecoverySnippet $drag 'private const float DragAcquireRange\s*=[^;]+;'
 $lag = Get-RecoverySnippet $drag 'private const float DragMaximumLag\s*=[^;]+;'
+$hold = Get-RecoverySnippet $drag 'private const float HookHoldSeconds\s*=[^;]+;'
 $ray = Get-RecoverySnippet $hud '(?s)Collider aimed\s*=.*?(?=\s*if \(inField\))'
 $limits = Get-RecoverySnippet $hud 'private const float HudCableRange\s*=[^;]+;'
 $dispatch = Get-RecoverySnippet $hud '(?s)private void DrawFieldPrompts\(.*?\n        \}'
@@ -41,7 +43,7 @@ if ($dispatch -match 'KeyName\(FieldAction\.Release\)' -or
     $dispatch -notmatch 'AimedPrompt\(aimed,\s*dragHit,\s*winch\)') {
     throw 'Review recovery prompt routing. Release and unload hints must use the winch gates.'
 }
-$methods = foreach ($name in 'RecoveryHint','BodyHint','NearestHudWinch','AimedPrompt') {
+$methods = foreach ($name in 'RecoveryHint','BodyHint','HookBlockReason','NearestHudWinch','AimedPrompt') {
     Get-RecoverySnippet $hud "(?s)private \w+ $name\(.*?\n        \}"
 }
 
@@ -83,28 +85,32 @@ public class RecoveryHintRegression {
     static class Vector3 { public static float Distance(float a,float b) => Math.Abs(a-b); }
     static class NetworkClient { public static Dictionary<uint,Node> spawned = new Dictionary<uint,Node>(); }
     enum QueryTriggerInteraction { Ignore }
-    static class Physics {
-        public static Collider first;
-        public static float distance;
-        public static bool Raycast(float origin,float direction,out (Collider collider,float distance) hit,
-            float limit,int mask,QueryTriggerInteraction triggers) {
-            hit = (first,distance);
-            return first && distance <= limit;
-        }
+    // Supply the nearest non-self hit. Scene physics and hit filtering are outside this HUD test.
+    Collider first;
+    float hitDistance;
+    bool InteractionRay(float origin,float direction,out (Collider collider,float distance) hit,
+        float limit,int mask,QueryTriggerInteraction triggers) {
+        hit = (first,hitDistance);
+        return first && hitDistance <= limit && mask == ~0 && triggers == QueryTriggerInteraction.Ignore;
     }
     enum FieldAction { Drag, Use, Reel, Secure, Release }
     static string KeyName(FieldAction action) => "[" + action + "]";
     void Prompt(int y,string text) {}
     Node transform = new Node(), _camera = new Node();
     bool isServer = true, IsDragging, InShip;
+    bool GripLatched;
+    float HookHoldProgress;
+    PrototypeCarcass DraggedCarcass;
+    string DragStatus = "Dragging";
     uint truckId;
+    $hold
     $reach
     $lag
     $limits
     $($methods -join [Environment]::NewLine)
 
     string Aim(float distance = 4) {
-        Physics.distance = distance;
+        hitDistance = distance;
         $ray
         return AimedPrompt(aimed,dragHit,NearestHudWinch());
     }
@@ -119,7 +125,7 @@ public class RecoveryHintRegression {
         var winch = new PrototypeWinch { component = truck };
         var body = new PrototypeCarcass();
         var animal = new PrototypeHuntTarget();
-        Physics.first = new Collider { component = body, animal = animal };
+        first = new Collider { component = body, animal = animal };
         NetworkClient.spawned.Add(1,new Node { component = winch });
         string Hint() => RecoveryHint(NearestHudWinch(),IsDragging);
 
@@ -127,11 +133,17 @@ public class RecoveryHintRegression {
         Check(Aim()==null,"living animal");
         animal.IsDead = true;
         body.worldCenterOfMass = 4;
-        Check(Aim().Contains("[Drag]") && Aim().Contains("[Use]"),"both actions at 4 m");
-        Check(!Aim(4.01f).Contains("[Use]") && Aim(4.5f).Contains("[Drag]"),"drag-only ray");
+        bool ManualOnly(string s) => s.Contains("Tap [Use] Grip") && s.Contains("Hold [Drag] Drag")
+            && !s.Contains("Hold [Use]") && !s.Contains("0.45s");
+        Check(HookHoldSeconds==.45f && Aim().Contains("[Use]  Tap grip / Hold " + HookHoldSeconds.ToString("0.00") +
+            "s hook") && Aim().Contains("Hold [Drag] Drag"),"tap, timed hold and alternate at 4 m");
+        HookHoldProgress=.5f;
+        Check(Aim()=="Hold [Use] to hook   50%","mapped hold progress");
+        Check(ManualOnly(Aim(4.01f)) && ManualOnly(Aim(4.5f)),"manual only beyond hook ray");
+        HookHoldProgress=0;
         Check(Aim(4.51f)==null,"past drag reach");
         body.worldCenterOfMass = 5.5f;
-        Check(Aim().Contains("[Drag]") && !Aim().Contains("[Use]"),"extended limb hit");
+        Check(ManualOnly(Aim()),"extended limb hit");
         body.worldCenterOfMass = 5.51f;
         Check(!Aim().Contains("[Drag]"),"center too distant");
         body.worldCenterOfMass = 0;
@@ -152,18 +164,18 @@ public class RecoveryHintRegression {
         body.isKinematic = false;
 
         winch.position = 30;
-        Check(NearestHudWinch()==null && !Aim().Contains("[Use]"),"truck at 30 m excluded");
+        Check(NearestHudWinch()==null && ManualOnly(Aim()),"truck at 30 m excluded");
         winch.position = 29.99f;
         truck.WinchPoint.position = 30;
-        Check(Aim().Contains("[Use]"),"cable at 30 m included");
+        Check(Aim().Contains("s hook"),"cable at 30 m included");
         truck.WinchPoint.position = 30.01f;
-        Check(!Aim().Contains("[Use]"),"past cable limit");
+        Check(ManualOnly(Aim()),"past cable limit");
         truck.WinchPoint.position = 0;
         winch.SecuredCount = 3;
-        Check(!Aim().Contains("[Use]"),"full bed");
+        Check(ManualOnly(Aim()),"full bed");
         winch.SecuredCount = 1;
         body.IsLarge = true;
-        Check(!Aim().Contains("[Use]"),"large tow needs empty truck");
+        Check(ManualOnly(Aim()),"large tow needs empty truck");
         winch.position = 5;
         Check(!Hint().Contains("[Release]"),"outside operator range at exactly 5 m");
         winch.position = 4.99f;
@@ -192,6 +204,19 @@ public class RecoveryHintRegression {
         IsDragging = true;
         Check(Hint().Contains("Walk away") && Hint().Contains("[Drag]") &&
             !Hint().Contains("[Release]"),"drop by releasing manual drag key");
+        GripLatched = true;
+        Check(Hint().Contains("Tap [Use] to drop") && !Hint().Contains("[Drag]"),"latched drop looking away");
+        winch.Target=null;
+        winch.SecuredCount=0;
+        body.IsAttached=true;
+        DraggedCarcass=new PrototypeCarcass();
+        Check(Aim()==null,"cannot transfer a different body");
+        DraggedCarcass=body;
+        Check(Aim().Contains("Hold [Use]") && !Aim().Contains("[Drag]"),"transfer hand claim to hook");
+        HookHoldProgress=.75f;
+        Check(Aim().Contains("75%") && Hint().Contains("Tap [Use]"),"transfer progress and drop");
+        truck.SpeedMetresPerSecond=1.01f;
+        Check(Aim()==null && Hint().Contains("Tap [Use]"),"moving truck blocks transfer only");
         InShip = true;
         Check(Aim()==null,"shop suppresses aim");
         return count;

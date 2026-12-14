@@ -145,14 +145,14 @@ namespace ClawCanopy.Prototype
             if (!MayUseDevelopmentTools) return false;
             if (action == 0)
             {
-                if (!IsAlive || Seated || _truck != null) return false;
+                if (CarryingCrew || !IsAlive || Seated || _truck != null) return false;
                 if (debugFlight)
                 {
                     var occupied = Physics.OverlapCapsule(transform.position + Vector3.up * 0.35f,
                         transform.position + Vector3.up * 1.5f, 0.29f, ~0, QueryTriggerInteraction.Ignore);
                     foreach (var collider in occupied) if (!collider.transform.IsChildOf(transform)) return false;
                 }
-                debugFlight = !debugFlight; _debugLift = 0; _vertical = 0; _impact = Vector3.zero;
+                debugFlight = !debugFlight; _jumpRequested = _jumping = false; _debugLift = 0; _vertical = 0; _impact = Vector3.zero;
                 _controller.detectCollisions = !debugFlight;
                 return true;
             }

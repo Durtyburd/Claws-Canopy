@@ -14,7 +14,9 @@ Choose Host Game for solo. In the orbital shop, press N to land in the forest. T
 
 ## Controls and loop
 
-Follow the main road from camp to the split redwood. Turn left at the west logging spur, slow down between the boulders, then park before the fallen timber. The gap leads to a small hunt on foot. To recover a kill, aim at the body nearby and hold V. Turn away and walk toward the truck. Release V before using the winch. If the body catches, reposition and pull lengthwise through the opening.
+The controls below use the defaults. Open **Esc → Settings → Key Bindings**, click an action, then press its new key. Choosing a key already in use swaps the two actions. Esc cancels capture. **Restore Default Keys** resets the keyboard layout without changing sensitivity or volume. Mouse controls, menu navigation and developer shortcuts stay fixed.
+
+Follow the main road from camp to the split redwood. Turn left at the west logging spur, slow down between the boulders, then park before the fallen timber. The gap leads to a small hunt on foot. To recover a kill, tap E while aiming at the body. Turn away and walk toward the truck. Tap E to drop, or aim at the body and hold E to transfer to the winch. If the body catches, reposition and pull lengthwise through the opening.
 
 | Input | Action |
 |---|---|
@@ -22,11 +24,12 @@ Follow the main road from camp to the split redwood. Turn left at the west loggi
 | Shift | Sprint |
 | Hold V | Grab a nearby carcass, turn away and walk to pull it. Release to drop the grip. |
 | Hold C | Low crouch; stand only when overhead space is clear |
-| F | Toggle flashlight power, preserving lens and battery while off |
+| F | Toggle flashlight on foot or headlights while driving |
 | Middle click | Switch red/white, even with power off |
 | Scroll wheel | Up narrows the beam for reach. Down widens it for close work. The setting eases smoothly and persists when powered off. |
 | Left mouse | Prototype hitscan weapon, during an active expedition |
-| E | Enter/exit aimed truck, or hook an aimed dead target within cable range |
+| E | Enter or leave the truck. Tap on a carcass to grip, tap again to drop. Hold for 0.45 seconds on the body to hook the winch. |
+| Space on foot | Jump. You keep your grip while pulling. |
 | Hold R near truck | Reel the hooked body; truck must be stopped |
 | T near truck | Secure a close body |
 | G near truck | Release hook or unload latest cargo |

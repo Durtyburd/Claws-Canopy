@@ -60,11 +60,19 @@ def label_code():
 def seat_gates(development):
     """Keep the real early returns. Simulate a valid chair and a clear flight path."""
     action = block(read("PrototypePlayer.cs"), "private void CmdAction(")
+    fixed = block(read("PrototypePlayer.cs"), "private void FixedUpdate()")
     flight = block(development, "public bool ApplyDevelopmentAction(")
-    return ("\npartial class SeatServer {\n" +
+    return ("\npartial class DragHost {\n" +
+            "public void FootStep(bool fresh = true) {\n" +
+            fixed[fixed.index("bool launch = _jumpRequested"):fixed.index("if (!IsAlive || _truck")] +
+            fixed[fixed.index("UpdateDragging(fresh);"):fixed.index("if (DevelopmentCheatsEnabled && debugFlight)")] +
+            fixed[fixed.index("if (launch &&"):fixed.index("float moveSpeed =")] + "}\n}\n" +
+            "partial class SeatServer {\n" +
             action[:action.index("if (action == 4)")] +
+            action[action.index("if (action == 0 && TryCrewUse()"):action.index("if (action == 0 && _truck")] +
             'if (action == 0) Seated = true;\n}\n' +
             flight[:flight.index("if (debugFlight)")] +
+            flight[flight.index("debugFlight = !debugFlight"):flight.index("_debugLift = 0;")] +
             'return true; } throw new System.Exception("Unexpected development action"); }\n}')
 
 
@@ -75,9 +83,12 @@ def drive_code(player):
     axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
     assignment, = re.findall(r"_move\s*=\s*[^;]+;", movement)
     dispatch, = re.findall(r"_truck\.SetDriverInput\([^;]+;", fixed)
+    fov, = re.findall(r"private const float DriverFov\s*=[^;]+;", player)
     return ("\npartial class DriveHost {\n" + axes +
             "\npublic void Receive(Vector2 movement) { " + assignment +
-            " }\npublic void Tick(bool fresh) { " + dispatch + " }\n}\n")
+            " }\npublic void Tick(bool fresh) { " + dispatch + " }\n}\n" +
+            "partial class PrototypePlayer {\n" + fov + "\n" +
+            block(player, "private void FollowCab(") + "\n}\n")
 
 
 def drag_code():
@@ -86,7 +97,14 @@ def drag_code():
     constants = drag[drag.index("private const float DragAcquireRange"):
                      drag.index("private const float DragAnchorDistance")]
     methods = ("ReceiveDragInput", "UpdateDragging", "StopDragging", "CancelDragging")
-    return ("\npartial class DragHost {\n" + constants +
+    jumping, = re.findall(r"internal bool Jumping\s*=>[^;]+;", read("PrototypePlayer.cs"))
+    hits, = re.findall(r"private readonly RaycastHit\[\] _dragPathHits\s*=[^;]+;", drag)
+    gesture = drag[drag.index("private const float HookHoldSeconds"):drag.index("internal bool InteractionRay(")]
+    return ("\npartial class DragHost {\n" + constants + jumping + "\n" +
+            gesture + hits + "\n" + block(drag, "internal bool InteractionRay(") + "\n" +
+            block(drag, "private bool HandleBodyUse(") + "\n" +
+            block(drag, "private void CmdBodyUse(") + "\n" +
+            block(drag, "private float DragSeparation(") + "\n" +
             "\n".join(block(drag, "private void " + method + "(") for method in methods) +
             "\n" + block(drag, "private bool TryBeginDragging(") + "\n}\n")
 
@@ -164,6 +182,24 @@ def departure_code(player):
             f" public const float fixedDeltaTime = {step}f; " + "}")
 
 
+def crew_code():
+    """Run the complete crew partial in an isolated namespace with scripted scene hits."""
+    player = read("PrototypePlayer.cs")
+    drag = read("PrototypePlayer.Drag.cs")
+    rescue = read("PrototypePlayer.Rescue.cs")
+    carry = read("PrototypePlayer.CrewCarry.cs")
+    stop, = re.findall(r"public override void OnStopServer\(\) [^\n]+", player)
+    hits, = re.findall(r"private readonly RaycastHit\[\] _dragPathHits\s*=[^;]+;", drag)
+    props = []
+    for name in ("IsSpectator", "IsAlive", "EyeHeight", "RecoverableBody"):
+        prop, = re.findall(rf"(?:public|internal) (?:bool|float) {name} => [^;]+;", player + rescue)
+        props.append(prop)
+    return ("\nnamespace CrewFixture {\n" + carry[carry.index("public sealed partial class"):].rstrip() +
+            "\nnamespace CrewFixture { partial class PrototypePlayer {\n" +
+            "\n".join([stop, hits, *props, block(drag, "internal bool InteractionRay("),
+                        block(player, "public void ReceiveImpact(")]) + "\n} }\n")
+
+
 def production():
     development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
@@ -183,7 +219,7 @@ def production():
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
             drive_code(read("PrototypePlayer.cs")) + drag_code() +
-            departure_code(read("PrototypePlayer.cs")) + "\n}")
+            departure_code(read("PrototypePlayer.cs")) + crew_code() + "\n}")
 
 
 class ControlsTests(unittest.TestCase):
@@ -206,7 +242,8 @@ class ControlsTests(unittest.TestCase):
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
                         "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
-                        HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs"],
+                        HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
+                        HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -249,6 +286,34 @@ class ControlsTests(unittest.TestCase):
             with self.subTest(case=case):
                 self.run_case("seat/" + case)
 
+    def test_interaction_ray(self):
+        for case in ("self", "blocker", "crew", "late-blocker", "late-crew", "legacy", "limits"):
+            with self.subTest(case=case):
+                self.run_case("body/ray-" + case)
+
+    def test_body_use(self):
+        for case in ("fallback", "hold", "mapped-hold", "miss", "switch", "menu",
+                     "jump", "mapped-jump", "drop", "mapped-drop", "transfer", "reject", "lost"):
+            with self.subTest(case=case):
+                self.run_case("body/" + case)
+
+    def test_crew_carry(self):
+        for case in ("collider", "fallback", "aim", "blocked", "eligibility", "claim",
+                     "carrier-disconnect", "body-disconnect", "death", "tick-death"):
+            with self.subTest(case=case):
+                self.run_case("crew/" + case)
+
+    def test_crew_carry_gates(self):
+        for case in ("crew", "mapped-crew"):
+            with self.subTest(case=case):
+                self.run_case("body/" + case)
+
+    def test_jump(self):
+        for case in ("foot", "remap", "blocked", "menu", "debug", "flight", "server",
+                     "dev-sync", "dev-delay", "dev-remap", "drag", "drag-remap"):
+            with self.subTest(case=case):
+                self.run_case("jump/" + case)
+
     def test_long_names_and_reset(self):
         self.run_case("long-labels")
 
@@ -259,6 +324,9 @@ class ControlsTests(unittest.TestCase):
 
     def test_driver_and_foot_axes(self):
         self.run_case("drive-axes")
+
+    def test_cab_view(self):
+        self.run_case("cab-view")
 
     def test_drag_range_release_reclaim(self):
         self.run_case("recovery/drag-range")

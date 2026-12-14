@@ -4,6 +4,22 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+namespace UnityEngine
+{
+    static partial class Mathf
+    {
+        public const float Rad2Deg = 180f / MathF.PI;
+        public static float Atan2(float x, float z) => MathF.Atan2(x,z);
+        public static float Asin(float v) => MathF.Asin(v);
+        public static float Exp(float v) => MathF.Exp(v);
+        public static float DeltaAngle(float from, float to)
+        {
+            float delta = (to-from) % 360f;
+            return delta > 180 ? delta-360 : delta <= -180 ? delta+360 : delta;
+        }
+    }
+}
+
 namespace ClawCanopy.Prototype
 {
     partial class DriveHost
@@ -22,6 +38,75 @@ namespace ClawCanopy.Prototype
     partial class PrototypePlayer
     {
         DriveHost drive;
+
+        // Supply a resolved truck and a camera scalar. FollowCab itself comes from
+        // production. No network lookup, LateUpdate scheduling or rendering here.
+        class CabPose
+        {
+            public CabPose transform => this;
+            public (float x, float y, float z) forward;
+            public static bool operator !(CabPose pose) => pose == null;
+        }
+        class CabCamera { public float fieldOfView; }
+        readonly CabCamera _camera = new();
+        CabPose ViewedTruck;
+        int _driverViewId;
+        float _lastCabYaw, _cabGrade, _footFov;
+
+        void CheckCabView()
+        {
+            void Pose(float heading, float elevation)
+            {
+                float a = heading / Mathf.Rad2Deg, b = elevation / Mathf.Rad2Deg;
+                ViewedTruck.forward = (MathF.Sin(a)*MathF.Cos(b), MathF.Sin(b), MathF.Cos(a)*MathF.Cos(b));
+                FollowCab();
+            }
+            void Expect(float yaw, float pitch, float fov)
+            {
+                Check(MathF.Abs(_yaw-yaw) < .001f && MathF.Abs(_pitch-pitch) < .001f &&
+                      _camera.fieldOfView == fov,
+                      $"expected yaw/pitch/FOV {yaw}/{pitch}/{fov}, got {_yaw}/{_pitch}/{_camera.fieldOfView}");
+            }
+            void Exit()
+            {
+                truckId = 0;
+                ViewedTruck = null;
+                FollowCab();
+            }
+
+            _camera.fieldOfView = 63;
+            _yaw = -45;
+            _pitch = -21;
+            truckId = 1;
+            ViewedTruck = new CabPose();
+            Pose(179,0);
+            Expect(179,6,70);
+            Frame(new Keyboard(),new Mouse { delta = new(24,4) },"input");
+            Pose(-179,0);
+            Expect(205,2,70); // +2 degrees across the seam, keeping the 24-degree look offset.
+            Pose(179,0);
+            Expect(203,2,70);
+
+            // One half-life per sample at the production filter rate of 7/s.
+            Time.deltaTime = MathF.Log(2)/7;
+            Pose(149,30);
+            Expect(173,-4,70); // uphill target -12, filtered grade -6
+            Pose(149,-30);
+            Expect(173,5,70); // downhill target +12, filtered grade +3
+            Pose(149,0);
+            Expect(173,3.5f,70);
+            Exit();
+            Expect(173,3.5f,63);
+
+            // Re-entering the same truck must sample the current foot FOV anew.
+            _camera.fieldOfView = 81;
+            truckId = 1;
+            ViewedTruck = new CabPose();
+            Pose(-32,8);
+            Expect(-32,-2,70);
+            Exit();
+            Expect(-32,-2,81);
+        }
 
         void CheckDriveAxes()
         {

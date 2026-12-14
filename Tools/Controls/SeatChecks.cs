@@ -7,15 +7,12 @@ using UnityEngine.InputSystem;
 
 namespace ClawCanopy.Prototype
 {
-    partial class SeatServer
+    partial class SeatServer : DragHost
     {
-        public bool Seated;
         public int Stands, Flights;
         public bool CoolingDown => Time.time < _actionTime;
         float _actionTime;
-        bool IsAlive => true;
         bool MayUseDevelopmentTools => true;
-        object _truck => null;
         void StandUp() { Seated = false; Stands++; }
 
         // Replay only observed requests in order, assuming an eligible local host.
@@ -26,6 +23,7 @@ namespace ClawCanopy.Prototype
             {
                 case "action0": CmdAction(0); break;
                 case "action8": CmdAction(8); break;
+                case "action9": CmdAction(9); break;
                 case "development0": if (ApplyDevelopmentAction(0)) Flights++; break;
                 default: throw new Exception("Unexpected seat command " + command);
             }
@@ -61,11 +59,17 @@ namespace ClawCanopy.Prototype
                 Update();
                 // Brake in a periodic movement packet is distinct from the stand command.
                 var sent = events.Where(e => e != "neutral" && e != "input").ToArray();
-                Check(string.Join(",",sent) == expected,
+                bool optionalJump = scenario == "dev-double" && ms == 55 &&
+                                    sent.SequenceEqual(new[]{"development0","action9"});
+                Check(string.Join(",",sent) == expected || optionalJump,
                     $"{scenario} +{ms}ms expected [{expected}], got [{string.Join(",",sent)}]");
-                foreach (string command in sent) server.Deliver(command);
+                foreach (string command in sent)
+                {
+                    server.Deliver(command);
+                    Check(!server.Seated || !server._jumpRequested,"jump queued while host seated");
+                }
                 if (sent.Length > 0)
-                    Console.WriteLine($"{scenario} +{ms}ms client sent {expected}, simulated host seated={server.Seated}");
+                    Console.WriteLine($"{scenario} +{ms}ms client sent {string.Join(",",sent)}, simulated host seated={server.Seated}");
             }
 
             Tick(0,Key.E,"action0");
@@ -77,7 +81,8 @@ namespace ClawCanopy.Prototype
             }
             else
             {
-                Tick(20,stand);
+                // The host already seated us, but the client still sees an on-foot press.
+                Tick(20,stand,"action9");
                 switch (scenario)
                 {
                     case "tap":
@@ -109,7 +114,7 @@ namespace ClawCanopy.Prototype
                     case "dev-double":
                     case "normal-double":
                         Tick(35);
-                        Tick(55,stand,DevelopmentCheatsEnabled ? "development0" : "");
+                        Tick(55,stand,DevelopmentCheatsEnabled ? "development0" : "action9");
                         Check(server.Seated && server.Flights == 0, "flight accepted in simulated seat");
                         Seated = server.Seated;
                         Tick(80,stand,"action8");
@@ -120,7 +125,7 @@ namespace ClawCanopy.Prototype
                         Tick(55,stand,"action8");
                         Seated = server.Seated;
                         Tick(70);
-                        Tick(95,stand); // first fresh Space after standing must not complete a double tap
+                        Tick(95,stand,"action9"); // fresh Space after standing must not complete a double tap
                         break;
                     case "held":
                     case "remap-held":

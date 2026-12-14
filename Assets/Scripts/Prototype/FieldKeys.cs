@@ -82,7 +82,7 @@ namespace ClawCanopy.Prototype
             "Right / steer right",
             "Sprint",
             "Crouch",
-            "Brake / stand",
+            "Jump / Brake / Stand",
             "Interact / board / launch",
             "Flashlight",
             "Drag body",

@@ -12,9 +12,10 @@ namespace UnityEngine
     public partial class Physics
     {
         public static bool Wall;
-        public static int SightHits(RaycastHit[] hits)
+        public static Func<Vector3,bool> HiddenFrom;
+        public static int SightHits(Vector3 eye,RaycastHit[] hits)
         {
-            if (!Wall) return 0;
+            if (!Wall && !(HiddenFrom?.Invoke(eye) ?? false)) return 0;
             hits[0]=new RaycastHit { collider=Ground };
             return 1;
         }
@@ -82,23 +83,18 @@ namespace ClawCanopy.Prototype
         public string Mode;
         public void Provoke()=>_provoked=true;
         void RecordMovementMode(string mode)=>Mode=mode;
-        class Memory
-        {
-            public void Clear() {}
-            public void SetSight(Vector3 p,float time) {}
-            public bool HasRecentEvidence(float time,float seconds)=>true;
-        }
-        Memory _memory=new();
+        PerceptionMemory _memory;
         // HOST_DECISIONS
-        public void Tick()
+        public void Tick()=>TickTogether(this);
+        public static void TickTogether(params PrototypeHuntTarget[] actors)
         {
             Time.time+=Time.deltaTime;
             Time.frameCount++;
-            Update();
+            foreach(var actor in actors) actor.Update();
         }
     }
 
-    public static class GazeTests
+    public static partial class GazeTests
     {
         static int checks;
         static void Check(bool ok,string message)
@@ -112,6 +108,7 @@ namespace ClawCanopy.Prototype
             Wildlife.BeginNight(19);
             Time.time=0;
             Physics.Wall=false;
+            Physics.HiddenFrom=null;
             Physics.occupiedX=float.NaN;
             PrototypeGrass.Patch=null;
             person=new PrototypePlayer();
@@ -241,7 +238,9 @@ namespace ClawCanopy.Prototype
                 Check(a.Mode==(defensive ? "Ecology" : "Stalk"),species+" after grace");
                 person.transform.position=a.transform.position+Vector3.forward*(defensive ? 2.5f : 5f);
                 Advance(a,.3f);
-                Check(a.Mode=="CrewPursuit",species+" lost close defense");
+                // The 5 m cover flush is inside the Raptor's launch range.
+                Check(a.Mode=="CrewPursuit" || (species=="Raptor" && a.Mode=="Leap" && a.Leaping),
+                    species+" lost close defense");
             }
             var provoked=InCover("Iguanodon");
             provoked.Provoke();
@@ -278,6 +277,7 @@ namespace ClawCanopy.Prototype
             foreach(int fps in new[]{15,30,60,120})
             {
                 Time.deltaTime=1f/fps;
+                IndependentSight();
                 Sight();
                 foreach(string species in new[]{"Iguanodon","Parasaurolophus","Pachycephalosaurus"})
                 {

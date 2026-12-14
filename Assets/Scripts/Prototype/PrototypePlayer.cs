@@ -67,6 +67,9 @@ namespace ClawCanopy.Prototype
         private float _yaw, _pitch, _serverYaw, _serverPitch, _sendTimer, _lastInput, _actionTime;
         private Vector3 _impact;
         private float _vertical;
+        [SyncVar] private bool _jumping;
+        internal bool Jumping => _jumping && IsAlive && !Seated && truckId==0 && !debugFlight;
+        private bool _jumpRequested;
         private PrototypeTruck _truck;
         // Separate client cache. Only the host owns _truck and may issue vehicle input.
         private PrototypeTruck _viewTruck;
@@ -171,7 +174,7 @@ namespace ClawCanopy.Prototype
 
         private void Awake() { _controller = GetComponent<CharacterController>(); }
         public override void OnStartServer() { Players.Add(this); }
-        public override void OnStopServer() { CancelDragging("Crew disconnected"); LeaveTruck(true); Players.Remove(this); }
+        public override void OnStopServer() { ClearCrewCarry(); CancelDragging("Crew disconnected"); LeaveTruck(true); Players.Remove(this); }
         public override void OnStartClient()
         {
             if (!ViewRoster.Contains(this)) ViewRoster.Add(this);
@@ -214,7 +217,10 @@ namespace ClawCanopy.Prototype
         private void Update()
         {
             if (!isLocalPlayer) return;
+            bool wasFlying = debugFlight;
             var kb = Keyboard.current; var mouse = Mouse.current;
+            if (kb == null || !_cursorLocked || !IsAlive || Seated || truckId!=0 || debugFlight)
+                _pendingBody = 0;
             if (kb == null)
             {
                 // Only spectator cycling is mouse-only. SpectatorInput checks menus and night state.
@@ -278,7 +284,9 @@ namespace ClawCanopy.Prototype
                 }
                 return;
             }
-            if (Pressed(FieldAction.Use)) CmdAction(0);
+            bool usePressed = Pressed(FieldAction.Use);
+            if (!HandleBodyUse(usePressed, Held(FieldAction.Use)) && usePressed) CmdAction(0);
+            if (!usePressed && truckId==0 && !wasFlying && !debugFlight && Pressed(FieldAction.Brake)) CmdAction(9);
             if (Pressed(FieldAction.Secure)) CmdAction(1);
             if (Pressed(FieldAction.Release)) CmdAction(2);
             if (Pressed(FieldAction.Light)) CmdLamp(false);
@@ -400,7 +408,11 @@ namespace ClawCanopy.Prototype
         private void FixedUpdate()
         {
             if (!isServer) return;
+            TickCrewCarry();
             bool fresh = Time.time - _lastInput < 0.3f;
+            bool launch = _jumpRequested;
+            _jumpRequested = false;
+            if (!IsAlive || _truck || Seated || debugFlight) _jumping = false;
             if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
             if (_launchNotice != null && NetworkTime.time > _noticeUntil) _launchNotice = null;
             if (Seated) { TickChair(fresh); return; }
@@ -431,13 +443,21 @@ namespace ClawCanopy.Prototype
                 _controller.detectCollisions = true;
                 _controller.height = low ? 0.8f : 1.8f;
                 _controller.center = Vector3.up * (_controller.height / 2);
-                bool running = fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0 && !IsDragging;
+                bool running = !CarryingCrew && fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0 && !IsDragging;
                 stamina = Mathf.Clamp(stamina + Time.fixedDeltaTime * (running ? -18 : 12), 0, 100);
                 var move = Quaternion.Euler(0, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
+                if (CarryingCrew) move *= .65f;
                 if (!fresh) move = Vector3.zero;
-                _vertical = _controller.isGrounded ? -2 : Mathf.Max(-35, _vertical - 20 * Time.fixedDeltaTime);
+                if (launch && _controller.isGrounded && !_jumping)
+                {
+                    _vertical = 6f;
+                    _jumping = true;
+                }
+                else _vertical = _controller.isGrounded ? -2 : Mathf.Max(-35, _vertical - 20 * Time.fixedDeltaTime);
                 float moveSpeed = IsDragging ? (IsDraggingLarge ? 0.75f : 1.35f) : low ? 2 : running ? 6 : 4;
-                _controller.Move((move * moveSpeed + _impact + Vector3.up * _vertical) * Time.fixedDeltaTime);
+                var collisions = _controller.Move((move * moveSpeed + _impact + Vector3.up * _vertical) * Time.fixedDeltaTime);
+                if ((collisions & CollisionFlags.Above) != 0 && _vertical > 0) _vertical = 0;
+                if ((collisions & CollisionFlags.Below) != 0) _jumping = false;
                 ApplyDragForce(fresh);
                 _impact = Vector3.MoveTowards(_impact, Vector3.zero, 12 * Time.fixedDeltaTime);
                 transform.rotation = Quaternion.Euler(0, _serverYaw, 0);
@@ -497,6 +517,13 @@ namespace ClawCanopy.Prototype
             if (!IsAlive) return;
             // Standing cancels boarding even on the same tick as sitting down.
             if (Seated) { if (action == 8) StandUp(); return; }
+            if (action == 9)
+            {
+                // Only a fresh on-foot press can initiate a jump. Never queue a jump for landing.
+                if (!_truck && !debugFlight && !_jumping && _controller.enabled && _controller.isGrounded)
+                    _jumpRequested = true;
+                return;
+            }
             if (action == 8 || Time.time < _actionTime) return;
             _actionTime = Time.time + 0.12f;
             if (action == 4) { if (InShip && !Session.Run.IsNightActive) Session.BeginOrEndNight(this); return; }
@@ -509,6 +536,7 @@ namespace ClawCanopy.Prototype
             }
             if (action == 7 && InShip && !Session.Run.IsNightActive && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
             { health = Mathf.Min(150, health + 25); return; }
+            if (action == 0 && TryCrewUse()) return;
             if (action == 0 && _truck != null) { LeaveTruck(); return; }
             if (action == 1 || action == 2)
             {
@@ -519,7 +547,7 @@ namespace ClawCanopy.Prototype
             }
             Vector3 origin = transform.position + Vector3.up * EyeHeight;
             Vector3 direction = Quaternion.Euler(_serverPitch, _serverYaw, 0) * Vector3.forward;
-            if (!Physics.Raycast(origin, direction, out var hit, action == 6 ? 90 : 4, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (!(action==0 ? InteractionRay(origin,direction,out var hit,4f,~0,QueryTriggerInteraction.Ignore) : Physics.Raycast(origin, direction, out hit, action == 6 ? 90 : 4, ~0, QueryTriggerInteraction.Ignore))) return;
             if (action == 6)
             {
                 if (!Session.Run.IsNightActive || _truck != null) return;
@@ -538,14 +566,10 @@ namespace ClawCanopy.Prototype
                 _brake=true;
                 _serverYaw=vehicle.transform.eulerAngles.y;
                 viewPitch=_serverPitch=6;
+                _vertical = 0; _jumpRequested = _jumping = false;
                 _truck = vehicle; truckId = vehicle.netId; vehicle.SetDriven(true); return;
             }
-            var carcass = hit.collider.GetComponentInParent<PrototypeCarcass>();
-            if (carcass != null)
-            {
-                var winch = NearestWinch(30);
-                if (winch != null && winch.TryAttach(carcass, transform)) { _winch = winch; winchId = winch.netId; }
-            }
+            // Body interactions use a separate, identity-checked tap/hold command.
         }
 
         private PrototypeWinch NearestWinch(float range)
@@ -575,13 +599,13 @@ namespace ClawCanopy.Prototype
         {
             if (!isServer || !IsAlive) return;
             if (!DevelopmentCheatsEnabled || !debugInvulnerable) health = Mathf.Max(0, health - damage);
-            if (!IsAlive) CancelDragging("Player died");
+            if (!IsAlive) { ClearCrewCarry(); CancelDragging("Player died"); }
             _impact = Vector3.ClampMagnitude(impulse, 15);
             if (_truck != null) _truck.TakeDamage(damage);
         }
 
         public void ExpireOutsideBase() { if (isServer && !IsAtBase) { health = 0; CancelDragging("Expedition expired"); LeaveTruck(); } }
-        public void PrepareForNight(bool deploy = false)
+        public void PrepareForNight(bool deploy = false, bool returning = false)
         {
             if (!isServer) return;
             CancelDragging("Expedition reset");
@@ -592,7 +616,7 @@ namespace ClawCanopy.Prototype
                 ShowSpectatorState(true,false);
                 health=100;
             }
-            if (!deploy) health = 100;
+            if (!deploy) health = returning && health <= 0 ? 1 : 100;
             charge = 100; stamina = 100;
             _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
@@ -600,7 +624,7 @@ namespace ClawCanopy.Prototype
             MoveCrew(deploy ? HatchPosition(offset)
                             : ShopSpawn(Players.IndexOf(this),this));
             if (deploy) FaceHatch();
-            _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; grassZones = 0;
+            _controller.enabled = true; _impact = Vector3.zero; _vertical = 0; _jumpRequested = _jumping = false; grassZones = 0;
             _winch = null; winchId = 0;
             debugFlight = false; _debugLift = 0; _controller.detectCollisions = true;
         }
@@ -631,6 +655,7 @@ namespace ClawCanopy.Prototype
         internal void LostOnExpedition()
         {
             if (!isServer) return;
+            ClearCrewCarry();
             health = 0;
             _chair = 0;
             _boarding = 0;
@@ -640,11 +665,12 @@ namespace ClawCanopy.Prototype
 
         private void MoveCrew(Vector3 destination)
         {
+            ClearCrewCarry();
             _controller.enabled = false;
             SnapCrewPose(destination);
             RpcSnapCrewPose(destination);
             _controller.enabled = !Seated;
-            _vertical = 0;
+            _vertical = 0; _jumpRequested = _jumping = false;
             _impact = Vector3.zero;
         }
 

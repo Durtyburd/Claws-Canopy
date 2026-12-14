@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     /// <summary>
-    /// Server-owned on-foot carcass dragging for PrototypePlayer. V input attempts to claim the
+    /// Server-owned on-foot carcass dragging. Tap Use to toggle or hold Drag to claim the
     /// close, visible body under the aim ray; walking away pulls it toward the
     /// player with bounded acceleration. The existing carcass claim is shared with PrototypeWinch,
     /// so a body cannot be dragged and winched at once. Corpse joints/collisions remain physics-owned.
@@ -22,6 +22,96 @@ namespace ClawCanopy.Prototype
 
         [SyncVar] private uint _draggedCarcassNetId;
         [SyncVar] private string _dragStatus = "Not dragging";
+        [SyncVar] private bool _gripLatched;
+        internal bool GripLatched => _gripLatched;
+        private const float HookHoldSeconds = .45f;
+        private uint _pendingBody;
+        private float _bodyDownTime;
+        private bool _dropOnTap;
+        internal float HookHoldProgress => _pendingBody == 0 ? 0 :
+            Mathf.Clamp01((Time.unscaledTime - _bodyDownTime) / HookHoldSeconds);
+
+        // Non-body interactions still run immediately. Pin the body on press so a
+        // passing target cannot inherit an earlier hold. A tap drops even looking away.
+        internal bool InteractionRay(Vector3 origin,Vector3 direction,out RaycastHit hit,float range,
+            int mask,QueryTriggerInteraction triggers)
+        {
+            // The eye can be within centimetres of the edge of our own capsule.
+            // Physics returns unordered hits. Keep the nearest non-self obstruction.
+            int count=Physics.RaycastNonAlloc(origin,direction,_dragPathHits,range,mask,triggers);
+            hit=default;
+            if (count==_dragPathHits.Length) return false;
+            float best=float.PositiveInfinity;
+            for (int i=0;i<count;i++)
+            {
+                var candidate=_dragPathHits[i];
+                if (!candidate.collider || candidate.collider.transform.IsChildOf(transform) ||
+                    candidate.distance>=best) continue;
+                hit=candidate;
+                best=candidate.distance;
+            }
+            return hit.collider!=null;
+        }
+
+        private bool HandleBodyUse(bool pressed, bool held)
+        {
+            if (CarryingCrew || truckId!=0 || debugFlight || Seated) { _pendingBody=0; return false; }
+            if (pressed)
+            {
+                _pendingBody=0;
+                _dropOnTap=IsDragging;
+                if (_dropOnTap && DraggedCarcass) _pendingBody=DraggedCarcass.netId;
+                else if (_camera && InteractionRay(_camera.transform.position,
+                    Quaternion.Euler(_pitch,_yaw,0)*Vector3.forward, out var hit,
+                    DragAcquireRange,~0,QueryTriggerInteraction.Ignore))
+                {
+                    var body=hit.collider.GetComponentInParent<PrototypeCarcass>();
+                    if (body && body.Body && !body.Body.isKinematic) _pendingBody=body.netId;
+                    else if (body && body.GetComponent<PrototypeHuntTarget>() is { IsDead:true })
+                        _pendingBody=body.netId; // Observers have kinematic proxies.
+                }
+                if (_pendingBody==0) return false;
+                _bodyDownTime=Time.unscaledTime;
+            }
+            if (_pendingBody==0) return false;
+            bool hook=HookHoldProgress>=1f;
+            if (!held || hook)
+            {
+                CmdBodyUse(_pendingBody,hook,_dropOnTap,_yaw,_pitch);
+                _pendingBody=0;
+            }
+            return true;
+        }
+
+        [Command]
+        private void CmdBodyUse(uint expected,bool hook,bool dropping,float yaw,float pitch)
+        {
+            if (CarryingCrew || !IsAlive || Seated || _truck || debugFlight || expected==0 ||
+                !float.IsFinite(yaw) || !float.IsFinite(pitch)) return;
+            if (dropping != IsDragging || (dropping && _draggedCarcassNetId!=expected)) return;
+            if (dropping && !hook) { CancelDragging("Drag released"); return; }
+            var direction=Quaternion.Euler(Mathf.Clamp(pitch,-80,80),yaw%360,0)*Vector3.forward;
+            if (!InteractionRay(transform.position+Vector3.up*EyeHeight,direction,out var hit,
+                hook ? 4f : DragAcquireRange,~0,QueryTriggerInteraction.Ignore)) return;
+            var body=hit.collider.GetComponentInParent<PrototypeCarcass>();
+            if (!body || body.netId!=expected) return;
+            if (!hook)
+            {
+                if (TryBeginDragging(body,hit.collider)) _gripLatched=true;
+                return;
+            }
+            var winch=NearestWinch(30);
+            if (!winch || winch.Target) return;
+            // A failed transfer must leave a valid hand claim intact.
+            if (dropping) StopDragging();
+            if (winch.TryAttach(body, transform))
+            {
+                _winch=winch; winchId=winch.netId;
+                _dragHeld=false; _dragSuppressedUntilRelease=true;
+            }
+            else if (dropping && TryBeginDragging(body,hit.collider)) _gripLatched=true;
+        }
+
         private bool _dragHeld;
         private bool _dragSuppressedUntilRelease;
         private float _nextDragAttempt;
@@ -52,8 +142,8 @@ namespace ClawCanopy.Prototype
         {
             if (!held)
                 _dragSuppressedUntilRelease = false;
-            _dragHeld = held && !_dragSuppressedUntilRelease;
-            if (!_dragHeld && _draggedCarcass != null)
+            _dragHeld = !CarryingCrew && held && !_dragSuppressedUntilRelease;
+            if (!_gripLatched && !_dragHeld && _draggedCarcass != null)
                 StopDragging("Drag released");
         }
 
@@ -63,7 +153,7 @@ namespace ClawCanopy.Prototype
                 return;
             if (_draggedCarcassNetId != 0 && _draggedCarcass == null)
                 StopDragging("Cargo removed");
-            if (!freshInput || !_dragHeld || !IsAlive || _truck != null)
+            if (!freshInput || (!_dragHeld && !_gripLatched) || !IsAlive || _truck != null)
             {
                 if (_draggedCarcass != null)
                     CancelDragging(!freshInput ? "Drag input timed out" : "Drag interrupted");
@@ -76,7 +166,7 @@ namespace ClawCanopy.Prototype
                 if (body.IsDelivered || body.IsSecured || !body.IsAttached || !body.IsClaimedBy(DragClaimId) ||
                     body.Body == null || body.Body.isKinematic)
                     StopDragging("Cargo claim ended");
-                else if (Vector3.Distance(transform.position, body.Body.worldCenterOfMass) > DragMaximumLag)
+                else if (DragSeparation(body) > DragMaximumLag)
                     CancelDragging("Cargo too far away");
                 return;
             }
@@ -86,7 +176,7 @@ namespace ClawCanopy.Prototype
             _nextDragAttempt = Time.time + DragAcquireInterval;
             Vector3 origin = transform.position + Vector3.up * EyeHeight;
             Vector3 direction = Quaternion.Euler(_serverPitch, _serverYaw, 0) * Vector3.forward;
-            if (!Physics.Raycast(origin, direction, out RaycastHit hit, DragAcquireRange, ~0, QueryTriggerInteraction.Ignore))
+            if (!InteractionRay(origin, direction, out RaycastHit hit, DragAcquireRange, ~0, QueryTriggerInteraction.Ignore))
             {
                 _dragStatus = "Aim at a close, downed body";
                 return;
@@ -97,9 +187,17 @@ namespace ClawCanopy.Prototype
                 _dragStatus = target == null ? "Aim at a close, downed body" : "Body is secured, claimed, blocked, or out of reach";
         }
 
+        private float DragSeparation(PrototypeCarcass body)
+        {
+            Vector3 delta=transform.position-body.Body.worldCenterOfMass;
+            // Ignore the vertical arc of a jump, retaining the horizontal leash.
+            if (Jumping) delta.y=0;
+            return delta.magnitude;
+        }
+
         private bool TryBeginDragging(PrototypeCarcass body, Collider aimedCollider)
         {
-            if (!isServer || !IsAlive || _truck != null || _draggedCarcass != null || body == null ||
+            if (CarryingCrew || !isServer || !IsAlive || _truck != null || _draggedCarcass != null || body == null ||
                 body.IsDelivered || body.IsSecured || body.IsAttached || body.Body == null || body.Body.isKinematic)
                 return false;
 
@@ -204,6 +302,7 @@ namespace ClawCanopy.Prototype
             if (!isServer)
                 return;
             PrototypeCarcass body = _draggedCarcass;
+            _gripLatched = false;
             _draggedCarcass = null;
             _draggedCarcassNetId = 0;
             _dragStatus = status;

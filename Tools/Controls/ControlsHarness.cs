@@ -123,19 +123,34 @@ namespace ClawCanopy.Prototype
         bool _debugMenu = false, debugFlight = false;
         internal bool Seated, IsSpectator;
         internal bool IsAlive => !IsSpectator && !dead;
+        // The default input fixture has no carried teammate.
+        bool CarryingCrew => false;
         bool DevelopmentCheatsEnabled, _debugPreviousCursor, inspecting;
         int truckId = 0;
         float _lastSpaceTap = -10;
         float _sendTimer, _yaw, _pitch, _nextStandRequest, _localFocus = .5f;
         bool _sentDrag, _sentReel;
         void SetWildlifeInspection(bool open) => inspecting = open;
-        void CmdDevelopmentAction(int action) => events.Add("development" + action);
+        void CmdDevelopmentAction(int action)
+        {
+            events.Add("development" + action);
+            if (flightHost != null)
+            {
+                flightHost.Deliver("development" + action);
+                if (ackFlight) debugFlight = flightHost.debugFlight;
+            }
+        }
         void SetFieldCursor() => _cursorLocked = !_menu.Open;
 
         readonly List<string> events = new();
+        // Existing scenarios aim away from bodies. Body targeting gets its own fixture.
+        uint _pendingBody { set { if (bodyUse != null) bodyUse.Pending = value; } }
+        bool HandleBodyUse(bool pressed, bool held) =>
+            bodyUse?.Use(pressed,held,_yaw,_pitch) ?? false;
         void CmdAction(int n)
         {
             events.Add("action" + n);
+            jumpGrip?.Deliver("action" + n);
             recovery?.Deliver(n);
         }
         void CmdLamp(bool lens) { events.Add("lamp"); lamp.Toggle(lens); }
@@ -146,6 +161,7 @@ namespace ClawCanopy.Prototype
                       bool reel, bool drag, bool brake, bool interact)
         {
             recovery?.Receive(reel,drag);
+            jumpGrip?.SampleGrip(drag);
             drive?.Receive(move);
             if (podTest) pendingHold = interact;
             if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
@@ -201,6 +217,26 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("crew/"))
+            {
+                CrewFixture.PrototypePlayer.CheckCarry(test.Substring(5));
+                return;
+            }
+            if (test.StartsWith("body/"))
+            {
+                CheckBody(test.Substring(5));
+                return;
+            }
+            if (test.StartsWith("jump/"))
+            {
+                CheckJump(test.Substring(5));
+                return;
+            }
+            if (test == "cab-view")
+            {
+                CheckCabView();
+                return;
+            }
             if (test == "drive-axes")
             {
                 CheckDriveAxes();
@@ -251,12 +287,13 @@ namespace ClawCanopy.Prototype
                 case "reload-reset":
                     Check(FieldKeys.For(FieldAction.Brake)==Key.E, "swapped binding lost");
                     Frame(new Keyboard(Key.Space,Key.L), null, "input","action0","lamp");
-                    Frame(new Keyboard(Key.E,Key.F), null, "neutral");
+                    Frame(new Keyboard(Key.E,Key.F), null, "neutral","action9");
                     FieldKeys.Reset();
                     break;
                 case "defaults":
                     Check(FieldKeys.For(FieldAction.Brake)==Key.Space, "reset brake");
                     Frame(new Keyboard(Key.E,Key.F), null, "input","action0","lamp");
+                    Frame(new Keyboard(Key.Space), null, "neutral","action9");
                     break;
                 case "invalid":
                     var defaults = FieldKeys.Load("");

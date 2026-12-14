@@ -9,7 +9,7 @@ namespace ClawCanopy.Prototype
     /// death disables its controller and releases the cargo Rigidbody for recovery.
     /// </summary>
     [RequireComponent(typeof(CharacterController), typeof(PrototypeCarcass))]
-    public sealed class PrototypeHuntTarget : NetworkBehaviour, IDamageable
+    public sealed partial class PrototypeHuntTarget : NetworkBehaviour, IDamageable
     {
         [SerializeField, Min(1)] private float maxHealth = 60;
         [Header("Perception")]
@@ -116,6 +116,7 @@ namespace ClawCanopy.Prototype
                 if (_target != shooter) _memory.Clear();
                 _target = shooter; _memory.SetNoise(shooter.transform.position, Time.time, 0.7f);
             }
+            if (shooter && damage>0) MarkGroupProvoked();
             TakeDamage(damage);
         }
 
@@ -123,6 +124,8 @@ namespace ClawCanopy.Prototype
         {
             if (!CanMutate || dead || !_controller.enabled) return;
             Animal?.Age(Time.deltaTime);
+            RefreshGroup();
+            if (AdvanceLeap(Time.deltaTime)) return;
             _attackTimer -= Time.deltaTime; _thinkTimer -= Time.deltaTime;
             if (_thinkTimer <= 0)
             {
@@ -137,7 +140,8 @@ namespace ClawCanopy.Prototype
                 // A grazer or Pachy may freeze before defending its space.
                 // Avoid trapping an animal in an endless stare or stopping flight.
                 bool defensive=_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "Pachycephalosaurus";
-                if(defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
+                if (seen) AlertGroup(seen,nearest);
+                if(!HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
                 {
                     if(nearest<=2.5f)
                     {
@@ -167,7 +171,7 @@ namespace ClawCanopy.Prototype
                 WaitingInCover = _shelter != null && (seen || Time.time<_coverUntil) &&
                     (Animal==null || !Animal.NeedsAttention || Time.time<_coverUntil-7 ||
                      (seen && (!defensive || _provoked || nearest<=2.5f)));
-                if (WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
+                if (!HerdFleeing && WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
                 {
                     _provoked = true;
                     WaitingInCover = false;
@@ -183,6 +187,7 @@ namespace ClawCanopy.Prototype
                     _memory.SetSight(seen.transform.position, Time.time);
                 }
             }
+            if (HerdFleeing) { MoveHerdFlight(Time.deltaTime); return; }
             if(Watching && !_provoked)
             {
                 RecordMovementMode("Watch");
@@ -224,8 +229,9 @@ namespace ClawCanopy.Prototype
             _meal = Wildlife.Activity.Rest;
             // Never refresh a pursuit destination from the live hidden target Transform.
             Vector3 delta = _memory.LastKnownPosition - transform.position; delta.y = 0;
+            if (TryLeap(delta)) return;
             if (delta.sqrMagnitude > 2.5f * 2.5f)
-                _controller.Move((delta.normalized * 3 + Vector3.down * 9) * Time.deltaTime);
+                _controller.Move((delta.normalized * (Stampeding ? 4.5f : 3f) + Vector3.down * 9) * Time.deltaTime);
             else if (_attackTimer <= 0 && _seesTarget && HasSight(_target) &&
                 Vector3.Distance(transform.position, _target.transform.position) <= 2.5f)
             {

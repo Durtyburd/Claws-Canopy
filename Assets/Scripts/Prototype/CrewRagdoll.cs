@@ -236,8 +236,11 @@ namespace ClawCanopy.Prototype
             Active = true;
         }
 
+        private bool _carried;
+
         private void Restore()
         {
+            _carried=false;
             foreach (var part in _parts)
             {
                 part.Body.isKinematic = true;
@@ -266,6 +269,28 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (!Active) Begin();
+            // Translate the complete fallen pose together, including the release frame.
+            var carrier = _owner.CrewCarrier;
+            if (carrier || _carried)
+            {
+                Vector3 anchor = carrier
+                    ? carrier.transform.position - carrier.transform.forward*.55f + Vector3.up*1.15f
+                    : _owner.transform.position + Vector3.up*.65f;
+                Vector3 delta = anchor - PelvisPosition;
+                foreach (var part in _parts)
+                {
+                    part.Body.isKinematic = true;
+                    part.Hull.enabled = false;
+                    part.Body.position += delta;
+                }
+                if (!carrier)
+                    foreach (var part in _parts)
+                    {
+                        part.Hull.enabled = true;
+                        part.Body.isKinematic = false;
+                    }
+                _carried = carrier != null;
+            }
             Vector3 eye = _owner.transform.position + Vector3.up * _owner.EyeHeight;
             // Preview physics has no spawned Mirror identity or local camera.
             bool localView = Application.isPlaying && _owner.isLocalPlayer;

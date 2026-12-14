@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     /// <summary>Scene anchor for both transport systems. Each peer builds the same static
-    /// set. Only the server accepts cargo or kills occupants, once per button press.</summary>
+    /// set. The server processes specimens, rescues and casualties once per launch.</summary>
     [RequireComponent(typeof(BoxCollider))]
     public sealed class PrototypeDeliveryBay : MonoBehaviour
     {
@@ -81,11 +81,24 @@ namespace ClawCanopy.Prototype
             int count = 0;
             foreach (var body in FindObjectsByType<PrototypeCarcass>(FindObjectsSortMode.None))
                 if (!body.IsAttached && !body.IsSecured && OnPad(body.transform.position) && body.TryDeliver(run)) count++;
-            if (count == 0) return "Place an unhooked carcass on the pad";
+
+            // Resolve dead crew before killing any occupants. A casualty or a body
+            // released when its carrier dies can only qualify on a later launch.
+            int rescued = 0;
+            foreach (var player in PrototypePlayer.Active)
+            {
+                if (!player || !player.RecoverableBody || player.IsCarriedByCrew ||
+                    !OnPad(player.transform.position)) continue;
+                player.ReviveAtPod();
+                if (player.IsAlive) rescued++;
+            }
+            if (count == 0 && rescued == 0) return "Place a loose carcass or fallen crewmate on the pad";
             run.LaunchTime = NetworkTime.time;
             foreach (var player in PrototypePlayer.Active)
                 if (player && player.IsAlive && OnPad(player.transform.position)) player.LostOnExpedition();
-            return $"Launched {count} specimens";
+            if (rescued == 0) return $"Launched {count} specimens";
+            return count == 0 ? $"Crew revived at pod ({rescued})" :
+                $"Launched {count} specimens. Crew revived at pod ({rescued})";
         }
     }
 }

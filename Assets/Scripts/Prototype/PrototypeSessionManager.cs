@@ -185,7 +185,7 @@ namespace ClawCanopy.Prototype
                 if (player && player.IsAlive && !player.Seated) player.LostOnExpedition();
             ClearExpeditionCargo();
             Run.EndNightEarly();
-            StartCoroutine(ResetCrewAfterSettlement());
+            StartCoroutine(ResetCrewAfterSettlement(returning:true));
             return true;
         }
 
@@ -237,7 +237,13 @@ namespace ClawCanopy.Prototype
             if (additionalLargeTargetPrefabs == null || additionalLargeHuntLocations == null) return;
             for (int i = 0; i < Mathf.Min(additionalLargeTargetPrefabs.Length, additionalLargeHuntLocations.Length); i++)
                 if (additionalLargeTargetPrefabs[i] != null && additionalLargeHuntLocations[i] != null)
-                    SpawnTarget(additionalLargeTargetPrefabs[i], additionalLargeHuntLocations[i].position);
+                {
+                    var prefab=additionalLargeTargetPrefabs[i];
+                    var point=additionalLargeHuntLocations[i].position;
+                    SpawnTarget(prefab,point);
+                    if (prefab.GetComponent<PrototypeCarcass>()?.SpeciesKey=="Parasaurolophus")
+                        SeedGroup(prefab,2,point);
+                }
         }
 
         private void SpawnTarget(GameObject prefab, Vector3 position)
@@ -317,23 +323,23 @@ namespace ClawCanopy.Prototype
             StartCoroutine(ResetCrewAfterSettlement(true));
         }
 
-        private IEnumerator ResetCrewAfterSettlement(bool showFall=false)
+        private IEnumerator ResetCrewAfterSettlement(bool showFall=false,bool returning=false)
         {
             // Deadline handlers run inside ledger settlement. Wait until it has published the next
             // day before preparing active crew. Spectators wait for deployment.
             if (showFall) yield return new WaitForSeconds(3f);
             else yield return null;
             if (NetworkServer.active)
-                ResetActorsAtBase();
+                ResetActorsAtBase(returning);
             _transitioning = false;
         }
 
-        private void ResetActorsAtBase()
+        private void ResetActorsAtBase(bool returning)
         {
             // Clear seat references before moving the truck. Already-cleared expedition cargo is
             // discarded; this is free prototype safety recovery, not the final repair/charging economy.
             foreach (PrototypePlayer player in PrototypePlayer.Active)
-                if (player != null) player.PrepareForNight();
+                if (player != null) player.PrepareForNight(false,returning);
             foreach (PrototypeTruck truck in FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None))
                 truck.ResetAtBase(new Vector3(0f, 0.3f, 0f), Quaternion.identity);
         }

@@ -32,21 +32,61 @@ namespace ClawCanopy.Prototype
         private float _lastYaw, _yawRate;
         private bool _pivoting, _running, _gaitChecked, _gaitReady;
         private float _walkReference, _runReference, _pivotRadius, _runThreshold;
-        private int _idleHash, _walkHash, _runHash;
+        private int _idleHash, _walkHash, _runHash, _attackHash;
+        private bool _directStrike;
         private bool _deathPlayed;
         private bool _hasWalking, _hasRunning, _hasIdling, _hasAttacking, _hasDead;
         private bool _isVelociraptor;
         private string _deathState;
         private PrototypeCreatureRagdoll _ragdoll;
 
+        private WildlifeStrikePose _strikePose;
         private WildlifeMealPose _mealPose;
         private WildlifeTurnPose _turnPose;
+        private readonly Transform[] _leapBones = new Transform[7];
+        private readonly Quaternion[] _leapRest = new Quaternion[7];
+        private bool _leapApplied;
+        internal bool LeapPoseActive => _leapApplied && _leapBones[0] && _leapBones[1] &&
+            _leapBones[2] && _leapBones[3] && _leapBones[4] && _leapBones[5] && _leapBones[6];
+        private float _landing;
+        private static readonly string[] LeapNames = { "Hip_L","Hip_R","Knee_L","Knee_R","Tail1_M","Neck1_M","Head_M" };
+
+        private void PoseLeap(bool airborne)
+        {
+            if (airborne) _landing = 1;
+            else _landing = Mathf.MoveTowards(_landing,0,Time.deltaTime*7);
+            if (_landing<=0) return;
+            float phase=airborne ? _target.LeapPhase : 1;
+            float tuck=Mathf.Sin(Mathf.PI*phase);
+            float pitch=Mathf.Lerp(-12,10,phase)*_landing;
+            // Small Compys use the same bone chain, with a faster, lower arc.
+            for(int i=0;i<_leapBones.Length;i++)
+            {
+                var bone=_leapBones[i];
+                if (!bone) continue;
+                _leapRest[i]=bone.localRotation;
+                float angle=i switch {
+                    0 => -24*tuck, 1 => -19*tuck,
+                    2 => 37*tuck, 3 => 32*tuck,
+                    4 => -pitch, 5 => pitch*.6f, _ => pitch*.4f
+                };
+                bone.Rotate(transform.right,angle,Space.World);
+            }
+            _leapApplied=true;
+        }
 
         private void Update() => RestoreLivePose();
 
         private void RestoreLivePose()
         {
             if (!_target || _target.IsDead) return;
+            _strikePose?.Restore();
+            if (_leapApplied)
+            {
+                for (int i=0;i<_leapBones.Length;i++)
+                    if (_leapBones[i]) _leapBones[i].localRotation=_leapRest[i];
+                _leapApplied=false;
+            }
             _turnPose?.Restore();
             _mealPose?.Restore();
         }
@@ -63,7 +103,8 @@ namespace ClawCanopy.Prototype
             _lastPosition = transform.position;
             _lastYaw = transform.eulerAngles.y;
             _smoothedSpeed = _yawRate = 0;
-            _pivoting = _running = false;
+            _pivoting = _running = _directStrike = false;
+            _attackRemaining = 0;
         }
 
         private void Awake()
@@ -71,6 +112,12 @@ namespace ClawCanopy.Prototype
             CacheReferences();
             if (_animator)
             {
+                foreach(var bone in _animator.GetComponentsInChildren<Transform>(true))
+                {
+                    int index=System.Array.IndexOf(LeapNames,bone.name);
+                    if (index>=0) _leapBones[index]=bone;
+                }
+                _strikePose = new WildlifeStrikePose(_animator,transform,GetComponent<PrototypeCarcass>()?.SpeciesKey);
                 _mealPose = new WildlifeMealPose(_animator, transform);
                 _turnPose = new WildlifeTurnPose(_animator, transform.eulerAngles.y);
             }
@@ -90,11 +137,20 @@ namespace ClawCanopy.Prototype
         }
 
         /// <summary>Starts a short local attack pose; call on observers after the server validates a hit.</summary>
-        public void PlayAttack()
+        public void PlayAttack(bool finishing=false)
         {
             if (_animator == null || _target == null || _target.IsDead || !_hasAttacking) return;
             _animator.speed = 1f;
+            _strikePose?.Begin(finishing);
             _attackRemaining = AttackWindowSeconds;
+            // The controller's authored idle transition can exceed the entire hit window.
+            // Start the fitted strike from any gait, including a chase or a defensive pivot.
+            _directStrike = _animator.isInitialized && _attackHash != 0 && _animator.HasState(0, _attackHash);
+            if (_directStrike)
+            {
+                _animator.SetBool("isAttacking", true);
+                _animator.CrossFadeInFixedTime(_attackHash, .065f, 0, 0f);
+            }
         }
 
         private void LateUpdate()
@@ -119,33 +175,47 @@ namespace ClawCanopy.Prototype
             Vector3 delta = transform.position - _lastPosition;
             delta.y = 0f;
             // Ignore teleport/spawn jumps, then soften transform-snapshot jitter on remote clients.
-            bool jumped = delta.sqrMagnitude > 100;
-            _smoothedSpeed = jumped ? 0 : Mathf.MoveTowards(_smoothedSpeed, delta.magnitude / deltaTime, deltaTime * 12f);
+            bool teleported = delta.sqrMagnitude > 100;
+            _smoothedSpeed = teleported ? 0 : Mathf.MoveTowards(_smoothedSpeed, delta.magnitude / deltaTime, deltaTime * 12f);
             float speed = _smoothedSpeed;
             _lastPosition = transform.position;
 
             _attackRemaining = Mathf.Max(0f, _attackRemaining - Time.deltaTime);
+            if (_directStrike && _animator.isInitialized)
+            {
+                var state = _animator.GetCurrentAnimatorStateInfo(0);
+                // Release on the actual strike recovery. Do not wait for a looping clip
+                // or cut a longer defensive swing at the default timer.
+                if (state.fullPathHash == _attackHash)
+                    _attackRemaining = state.normalizedTime < .91f ? AttackWindowSeconds : 0;
+                if (_attackRemaining <= 0) _directStrike = false;
+            }
             bool attacking = _attackRemaining > 0f && _hasAttacking;
             bool eating = _target.Meal != Wildlife.Activity.Rest;
             float yaw = transform.eulerAngles.y;
             float turn = Mathf.DeltaAngle(_lastYaw, yaw);
             _lastYaw = yaw;
-            bool blocked = attacking || eating || _mealPose.IsBlending || jumped;
+            bool airborne = _target.Leaping;
+            bool blocked = airborne || attacking || eating || _mealPose.IsBlending || teleported;
             // Filter signed yaw so alternating snapshot noise does not start a walk.
             _yawRate = blocked || deltaTime > .2f || Mathf.Abs(turn) > 45f ? 0 :
                 Mathf.Lerp(_yawRate, turn / deltaTime, 1f - Mathf.Exp(-14f * deltaTime));
             CheckGaitStates();
             _pivoting = _gaitReady && speed < MoveThreshold && Mathf.Abs(_yawRate) >= (_pivoting ? 15f : 30f);
-            bool moving = (speed >= MoveThreshold || _pivoting) && !attacking && !eating;
+            bool moving = (speed >= MoveThreshold || _pivoting) && !attacking && !eating && !airborne;
             _running = moving && _hasRunning && speed >= _runThreshold * (_running ? .9f : 1f);
             bool walking = moving && !_running && _hasWalking;
             SetBool("isRunning", _hasRunning, _running);
             SetBool("isWalking", _hasWalking, walking);
-            SetBool("isIdling", _hasIdling, !moving && !attacking);
+            // In the shared Raptor/Compy controller isIdling actually selects Eat.
+            // Use the default idle state. WildlifeMealPose owns genuine meals.
+            SetBool("isIdling", _hasIdling, false);
             SetBool("isAttacking", _hasAttacking, attacking);
             ApplyGait(blocked, walking, speed);
             _mealPose?.Sample(attacking || moving ? Wildlife.Activity.Rest : _target.Meal, Time.deltaTime);
-            _turnPose?.Sample(yaw, Time.deltaTime, turnLagDegrees, attacking || jumped || _mealPose.IsBlending);
+            _turnPose?.Sample(yaw, Time.deltaTime, turnLagDegrees, airborne || attacking || teleported || _mealPose.IsBlending);
+            PoseLeap(airborne);
+            _strikePose?.Sample(Time.deltaTime);
         }
 
         private void CheckGaitStates()
@@ -171,7 +241,7 @@ namespace ClawCanopy.Prototype
             if (current != desired)
             {
                 _animator.speed = 1f;
-                if (current == _idleHash || current == _walkHash || current == _runHash)
+                if (current == _idleHash || current == _walkHash || current == _runHash || current == _attackHash)
                     _animator.CrossFadeInFixedTime(desired, GaitFadeSeconds, 0);
                 return;
             }
@@ -184,6 +254,7 @@ namespace ClawCanopy.Prototype
         private void CacheGait()
         {
             _gaitChecked = _gaitReady = false;
+            _attackHash = 0;
             _runThreshold = RunThreshold;
             _walkReference = 0;
             var body = GetComponent<PrototypeCarcass>();
@@ -209,6 +280,7 @@ namespace ClawCanopy.Prototype
             _idleHash = Animator.StringToHash("Base Layer." + state + "_Idle");
             _walkHash = Animator.StringToHash("Base Layer." + state + "_Walk");
             _runHash = Animator.StringToHash("Base Layer." + state + "_Run");
+            _attackHash = Animator.StringToHash("Base Layer." + (state == "T-Rex" ? "TRex" : state) + "_Attack");
         }
 
         private void SetRates(float walk, float run, float radius)

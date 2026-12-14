@@ -33,11 +33,12 @@ namespace ClawCanopy.Prototype
         bool HasCargoRoom(PrototypeCarcass body) => true;
     }
 
-    partial class RecoveryHost
+    partial class RecoveryHost : JumpState
     {
         public readonly TestWinch nearby = new();
         public bool _dragHeld, _reel, _dragSuppressedUntilRelease;
-        public object _truck, _draggedCarcass;
+        bool _gripLatched => false; // These scenarios exercise the legacy hold only.
+        public object _draggedCarcass;
         public int winchId, Drops;
         TestWinch _winch;
         float _actionTime;
@@ -225,7 +226,7 @@ namespace ClawCanopy.Prototype
                     break;
                 case "driver":
                     truckId = 1;
-                    host._truck = new object();
+                    host._truck = new JumpTruck();
                     Step(new Keyboard(Key.R,Key.G),"input","action2");
                     Check(host._reel && !winch.Requested && cargo.Released,"driver routing");
                     break;

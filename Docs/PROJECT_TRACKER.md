@@ -11,6 +11,20 @@ Updated 2026-12-13. This is the single authoritative taskboard for current owner
 5. **Co-op.** Finish rescue, spectating, voice, disconnect recovery and Steam invites. Run four-player checks, including driving and hauling with a remote driver.
 6. **Persistence and performance.** Verify host checkpoints after extraction and purchases, interrupted saves, frame times and memory. Expand species, events and landmarks after the full run works.
 
+### December 14, 02:42 UTC - movement and recovery
+
+- CrewPreview passed two 0.96 m player jumps, rejection of airborne duplicates, and 26 animation frames across six species including two actual leaps. At 02:41 the real host E grip, jump, release and hand-to-hook transfer passed after filtering self hits. The 02:47 UTC CrewPreview rerun passed jump, grip and 26/26 gait captures. RecoveryPrototype rebuilt at 02:47:49 UTC. Packaged environment checks passed at 02:48:42 UTC.
+- Seth confirmed immediate spectator downs, body launches for pod revival and unrecovered crew at 1 HP on successful ship return. Multiplayer owns pad revival, Controls owns carrying. Lead integrates ship, combat, spectator and recovery state.
+- Ecosystem owns herd reactions, Animator owns strike pose and mesh audit, HUD owns readable prompts and Sound owns original ambient studies. Large Rex tow cleared both spans but the mesh clips the deck. No clearance signoff for large cargo.
+- Carry, pad revival, ship return, group response and basic strike poses are integrated. Paired rescue verification is pending. Pod HP is provisional. Ship healing interaction is pending Seth’s choice.
+- Next combat work covers Iguanodon turn warning and lethal rear grab, Raptor freeze and decision, territorial Pachy, species-specific strikes and confirmed lethal follow-through. Independent T. rex jaw motion needs reviewed weights.
+- Lead owns serialized builds. Multiplayer is preparing paired rescue, Controls checks pickup and loss, HUD checks warning space, Sound prepares cues, Animator trials jaw weights outside Assets, Ecosystem checks herd ordering.
+
+### December 14, 02:19 UTC - playtest and recovery
+
+- Main Windows package 02:16:54 UTC passed environment and six cab captures. Source and pictures pushed through a94179b. Seth is playing the main dev build. Hold automated player launches during play.
+- Animator owns the sole isolated build slot and full-size Rex bridge test fixture. Test both directions on both spans when play ends. Multiplayer owns paired pose analysis, Controls owns cab follow regressions, HUD reviews final screenshots and Ecosystem checks East bridge rail clearance. Lead retains main packaging and scene ownership.
+
 ### Truck and bridge checkpoint
 
 The one-truck forest passed empty and loaded driving across the two timber crossings. Deck and rail collision stayed unchanged during the final marker and sill pass. Check remote driver view and towing in co-op next to the local animal recovery checks. Re-stage the Pachy approach from inside the East bridge, since a new railing now intersects the archived approach.

@@ -17,7 +17,7 @@ namespace ClawCanopy.Prototype
         public int Departures, Wipes;
         void SubscribeToRun() {}
         void ClearExpeditionCargo() {}
-        bool ResetCrewAfterSettlement(bool showFall=false) => showFall;
+        bool ResetCrewAfterSettlement(bool showFall=false, bool returning=false) => showFall;
         void StartCoroutine(bool showFall) {}
         void EndNightEarly() { Departures++; DepartureTime=0; IsNightActive=false; }
         void CrewWipe() { Wipes++; DepartureTime=0; IsNightActive=false; }

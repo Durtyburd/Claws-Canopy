@@ -72,7 +72,8 @@ class Campaign(unittest.TestCase):
         for role in c.ROLES:
             (self.root / (role + ".log")).write_text("fixture")
         (self.root / "processes.json").write_text(json.dumps(dict(
-            token=self.token, pids=self.pids, exits=dict(host=1, client=0, fresh=0))))
+            token=self.token, pids=self.pids, checkpoints=c.checkpoint(self.root),
+            logs=c.log_hashes(self.root), exits=dict(host=1, client=0, fresh=0))))
 
     def test_recovery(self):
         self.complete()

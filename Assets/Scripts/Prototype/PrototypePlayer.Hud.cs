@@ -165,6 +165,8 @@ namespace ClawCanopy.Prototype
                 Keyboard.current?[FieldKeys.For(FieldAction.Drag)].isPressed==true);
             string recovery=RecoveryHint(winch,dragging);
             if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Light)} Lights   {KeyName(FieldAction.Use)} Exit truck");
+            else if (!InShip && !debugFlight && HookAimHint(dragHit) is string correction)
+                Prompt(620,correction);
             else if (dragging)
                 Prompt(620,IsDragging ? BodyHint(aimed,true,winch) ?? DragStatus :
                     $"{KeyName(FieldAction.Drag)} Drag  /  {DragStatus}");
@@ -234,6 +236,18 @@ namespace ClawCanopy.Prototype
             return $"Hold {KeyName(FieldAction.Reel)} Reel when stopped   {unhook}";
         }
 
+        // HandleBodyUse pins the network identity on press. A different limb of
+        // the same body is still valid, but another body cannot inherit the hold.
+        private string HookAimHint(Collider part)
+        {
+            if (_pendingBody==0) return null;
+            var body=part ? part.GetComponentInParent<PrototypeCarcass>() : null;
+            if (body && body.netId==_pendingBody) return null;
+            string use=KeyName(FieldAction.Use);
+            return _dropOnTap ? $"Re-aim at held body to hook   /   Release {use} early to drop" :
+                $"Release {use}, then re-aim and hold again";
+        }
+
         private string BodyHint(Collider part,bool useInReach,PrototypeWinch winch)
         {
             if (!part) return null;
@@ -269,7 +283,7 @@ namespace ClawCanopy.Prototype
             if (!truck) return "Hook unavailable";
             if (Vector3.Distance(truck.WinchPoint.position,body.Body.worldCenterOfMass)>HudCableRange)
                 return "Beyond 30 m cable";
-            if (winch.SecuredCount>=3 || (body.IsLarge && winch.SecuredCount>0))
+            if (!winch.CanFit(body.IsLarge))
                 return "Unload truck to hook";
             if (isServer && truck.SpeedMetresPerSecond>1f) return "Stop truck to hook";
             return null;

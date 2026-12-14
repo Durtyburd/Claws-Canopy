@@ -67,10 +67,12 @@ def clean(folder, token):
 
 
 def checkpoint(folder):
+    hashes = {}
     previous = set()
     fixed = None
     for index, name in enumerate(("initial", "host-paid", "guest-paid")):
         raw = (folder / (name + ".camp")).read_bytes()
+        hashes[name] = hashlib.sha256(raw).hexdigest()
         envelope = json.loads(raw)
         data = envelope["json"].encode("utf-8")
         require(base64.b64encode(hashlib.sha256(data).digest()).decode() == envelope["digest"],
@@ -93,11 +95,17 @@ def checkpoint(folder):
             path = folder / "slots" / ("camp-1.json.bak" if index == 1 else "camp-1.json")
             require(path.read_bytes() == raw, name + " bytes changed")
         fixed = q
+    return hashes
+
+
+def log_hashes(folder):
+    return {role: hashlib.sha256((folder / (role + ".log")).read_bytes()).hexdigest()
+            for role in ROLES}
 
 
 def evidence(folder, token, pids, restored=False):
     clean(folder, token)
-    checkpoint(folder)
+    hashes = checkpoint(folder)
     ids = {}
     for phase, expected in EXPECTED.items():
         recovery = phase == "restored"
@@ -121,33 +129,40 @@ def evidence(folder, token, pids, restored=False):
             require(s["offline"] is (recovery and role == "client") and
                     s["hunt"] is (phase == "armed") and math.isfinite(s["seconds"]) and
                     (s["seconds"] > 0 if s["hunt"] else s["seconds"] == 0), path.name + " lifecycle")
+    return hashes
 
 
 def lose_original(folder, token, original, guest):
     # No PID lookup, process enumeration, cleanup kill or fallback termination.
     require(folder.parent == Path(tempfile.gettempdir()) and original is not guest and
             original.pid != guest.pid, "invalid child scope")
-    evidence(folder, token, {"host": original.pid, "client": guest.pid})
+    hashes = evidence(folder, token, {"host": original.pid, "client": guest.pid})
     for name in ("host-ready", "client-ready", "buy", "client-paid"):
         marker(folder, name, token)
-    require(not any((folder / x).exists() for x in ("host-ended", "client-offline", "fresh.started"))
+    require(not any((folder / x).exists() for x in (
+        "host-ended", "client-offline", "fresh.started", "fresh-ready", "fresh-done",
+        "client-done", "fresh.log", "fresh-restored.json", "client-restored.json", "processes.json"))
             and original.poll() is None and guest.poll() is None, "not live before loss")
     original.terminate()
     code = original.wait(timeout=10)
-    require(code != 0, "unexpected normal host exit")
+    require(type(code) is int and code != 0, "unexpected normal host exit")
     clean(folder, token)
-    checkpoint(folder)
+    require(checkpoint(folder) == hashes, "checkpoint changed during host exit")
     signal(folder, "host-ended", token)
-    return code
+    return code, hashes
 
 
 def verify(folder):
     report = json.loads((folder / "processes.json").read_bytes())
     token = report["token"]
     pids, exits = report["pids"], report["exits"]
-    require(set(pids) == set(ROLES) and pids["client"] not in (pids["host"], pids["fresh"]) and
+    require(set(pids) == set(exits) == set(ROLES) and
+            all(type(n) is int for n in exits.values()) and
+            all(type(n) is int and n > 0 for n in pids.values()) and pids["client"] not in (pids["host"], pids["fresh"]) and
             exits["host"] != 0 and exits["fresh"] == exits["client"] == 0, "process lifecycle")
-    evidence(folder, token, pids, True)
+    require(evidence(folder, token, pids, True) == report.get("checkpoints"),
+            "missing or mismatched pre-loss checkpoint hashes")
+    require(log_hashes(folder) == report.get("logs"), "missing or mismatched final log hashes")
     for name in ("host-ready", "client-ready", "buy", "client-paid", "host-ended",
                  "client-offline", "fresh-ready", "fresh-done", "client-done"):
         marker(folder, name, token)
@@ -185,17 +200,20 @@ def launch(build):
         marker(folder, "host-ready", token)
         start("client")
         wait(["host-armed.json", "client-armed.json"], ["host", "client"], 100)
-        exits = {"host": lose_original(folder, token, players["host"], players["client"])}
+        host_exit, hashes = lose_original(folder, token, players["host"], players["client"])
+        exits = {"host": host_exit}
         wait(["client-offline"], ["client"], 60)
         marker(folder, "client-offline", token)
         clean(folder, token)
-        checkpoint(folder)
+        require(checkpoint(folder) == hashes, "checkpoint changed before replacement")
         start("fresh")
         for role in ("fresh", "client"):
             exits[role] = players[role].wait(timeout=115)
             require(exits[role] == 0, role + " failed")
-        report = dict(token=token, pids={r: p.pid for r, p in players.items()}, exits=exits)
-        (folder / "processes.json").write_text(json.dumps(report), encoding="ascii")
+        report = dict(token=token, pids={r: p.pid for r, p in players.items()}, exits=exits,
+                      checkpoints=hashes, logs=log_hashes(folder))
+        with (folder / "processes.json").open("x", encoding="ascii") as output:
+            json.dump(report, output)
         return verify(folder)
     except BaseException:
         signal(folder, "abort", token)

@@ -58,6 +58,7 @@ public class PodHints {
     Manager Session=>null;
     PrototypeWinch NearestHudWinch()=>null;
     string RecoveryHint(PrototypeWinch w,bool d)=>null;
+    string HookAimHint(Collider c)=>null;
     string BodyHint(Collider c,bool near,PrototypeWinch w)=>null;
     enum FieldAction { Use,Brake,Drag,Light,Deploy,Buy,Service,Sprint,Forward }
     string KeyName(FieldAction a)=>"["+a+"]";
@@ -70,7 +71,11 @@ public class PodHints {
     }
     Input Keyboard=new Input(), Mouse=new Input();
     static class Time {public static float unscaledTime=>1;}
-    static class Mathf {public static float Abs(float f)=>Math.Abs(f); public static float Clamp01(float f)=>f;}
+    static class Mathf {
+        public static float Abs(float f)=>Math.Abs(f);
+        public static float Clamp01(float f)=>f;
+        public static float Min(float a,float b)=>Math.Min(a,b);
+    }
     class Rect {public Rect(params float[] values){}}
     class Color32 {public Color32(params int[] values){}}
     Color32 Amber=>null;

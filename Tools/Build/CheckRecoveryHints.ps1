@@ -7,6 +7,7 @@ $assets = Join-Path $PSScriptRoot '../../Assets'
 $hud = Get-Content (Join-Path $assets 'Scripts/Prototype/PrototypePlayer.Hud.cs') -Raw
 $drag = Get-Content (Join-Path $assets 'Scripts/Prototype/PrototypePlayer.Drag.cs') -Raw
 $player = Get-Content (Join-Path $assets 'Scripts/Prototype/PrototypePlayer.cs') -Raw
+$winchSource = Get-Content (Join-Path $assets 'Scripts/Recovery/PrototypeWinch.cs') -Raw
 
 function Get-RecoverySnippet($source, $pattern) {
     $found = [regex]::Matches($source, $pattern)
@@ -34,6 +35,8 @@ if ([regex]::Matches($player, 'NearestWinch\(\s*5f?\s*\)').Count -ne 2 -or
 $reach = Get-RecoverySnippet $drag 'private const float DragAcquireRange\s*=[^;]+;'
 $lag = Get-RecoverySnippet $drag 'private const float DragMaximumLag\s*=[^;]+;'
 $hold = Get-RecoverySnippet $drag 'private const float HookHoldSeconds\s*=[^;]+;'
+$capacity = Get-RecoverySnippet $winchSource 'private int smallCapacity\s*=[^;]+;'
+$canFit = Get-RecoverySnippet $winchSource '(?s)internal bool CanFit\(bool large\).*?\n        \}'
 $ray = Get-RecoverySnippet $hud '(?s)Collider aimed\s*=.*?(?=\s*if \(inField\))'
 $limits = Get-RecoverySnippet $hud 'private const float HudCableRange\s*=[^;]+;'
 $dispatch = Get-RecoverySnippet $hud '(?s)private void DrawFieldPrompts\(.*?\n        \}'
@@ -72,7 +75,11 @@ public class RecoveryHintRegression {
     }
     class PrototypeWinch : Node {
         public PrototypeCarcass Target;
-        public int SecuredCount;
+        public int _securedCount;
+        public int SecuredCount { get=>_securedCount; set=>_securedCount=value; }
+        public bool _largeTow;
+        $capacity
+        $canFit
         public string Status = "Hooked";
     }
     class PrototypeCarcass : Node {
@@ -174,6 +181,13 @@ public class RecoveryHintRegression {
         winch.SecuredCount = 3;
         Check(ManualOnly(Aim()),"full bed");
         winch.SecuredCount = 1;
+        Check(Aim().Contains("s hook"),"small candidate fits behind small cargo");
+        winch._largeTow = true;
+        Check(ManualOnly(Aim()) && Aim().Contains("Unload truck to hook"),"small candidate blocked behind large tow");
+        isServer = false;
+        Check(ManualOnly(Aim()) && Aim().Contains("Unload truck to hook"),"remote small candidate blocked behind large tow");
+        isServer = true;
+        winch._largeTow = false;
         body.IsLarge = true;
         Check(ManualOnly(Aim()),"large tow needs empty truck");
         winch.position = 5;

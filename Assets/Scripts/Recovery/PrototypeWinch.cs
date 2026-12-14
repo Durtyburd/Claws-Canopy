@@ -22,6 +22,7 @@ namespace ClawCanopy.Prototype
         [SyncVar] private uint _targetNetId;
         [SyncVar] private string _status = "Hook ready";
         [SyncVar] private int _securedCount;
+        [SyncVar] private bool _largeTow;
 
         private PrototypeTruck _truck;
         private PrototypeCarcass _target;
@@ -114,7 +115,7 @@ namespace ClawCanopy.Prototype
             SetTruckCollisions(body, false);
             _cargo.Add(body);
             _cargoRotations[body] = Quaternion.Inverse(_truck.transform.rotation) * body.Body.rotation;
-            _securedCount = _cargo.Count;
+            PublishCargo();
             ClearTarget();
             _status = body.IsLarge ? "Large tow secured" : $"Small cargo secured ({_cargo.Count}/{smallCapacity})";
             return true;
@@ -148,7 +149,7 @@ namespace ClawCanopy.Prototype
                 else body.Body.position = unloadPosition;
             }
             SetTruckCollisions(body, true);
-            _securedCount = _cargo.Count;
+            PublishCargo();
             _status = "Cargo released";
         }
 
@@ -159,7 +160,7 @@ namespace ClawCanopy.Prototype
             if (_target == body) ClearTarget();
             _cargo.Remove(body);
             _cargoRotations.Remove(body);
-            _securedCount = _cargo.Count;
+            PruneCargo();
         }
 
         private void FixedUpdate()
@@ -212,8 +213,19 @@ namespace ClawCanopy.Prototype
 
         private bool HasCargoRoom(PrototypeCarcass candidate)
         {
-            if (candidate.IsLarge) return _cargo.Count == 0;
-            return _cargo.Count < smallCapacity && (_cargo.Count == 0 || !_cargo[0].IsLarge);
+            return CanFit(candidate.IsLarge);
+        }
+
+        // Count alone cannot distinguish a single bed load from a full large tow.
+        internal bool CanFit(bool large)
+        {
+            return large ? _securedCount == 0 : !_largeTow && _securedCount < smallCapacity;
+        }
+
+        private void PublishCargo()
+        {
+            _securedCount = _cargo.Count;
+            _largeTow = _securedCount != 0 && _cargo[0].IsLarge;
         }
 
         private bool PathBlocked(Vector3 from, Vector3 to, PrototypeCarcass body, Transform actor)
@@ -245,7 +257,7 @@ namespace ClawCanopy.Prototype
                     _cargoRotations.Remove(_cargo[i]);
                     _cargo.RemoveAt(i);
                 }
-            _securedCount = _cargo.Count;
+            PublishCargo();
         }
 
         private void ClearTarget() { _target = null; _targetNetId = 0; _reeling = false; }
@@ -257,6 +269,15 @@ namespace ClawCanopy.Prototype
             if (!_cable.enabled) return;
             _cable.SetPosition(0, _truck.WinchPoint.position);
             _cable.SetPosition(1, body.Body.worldCenterOfMass);
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            // A scene truck can survive a host stop and restart.
+            PruneCargo();
+            if (_target == null) ClearTarget();
+            if (_target == null && _securedCount == 0) _status = "Hook ready";
         }
 
         private void OnDestroy()

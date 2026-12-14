@@ -510,7 +510,8 @@ namespace ClawCanopy.Prototype
             _move = DriveAxes(movement,_truck!=null); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
             viewPitch = _serverPitch;
             ReceiveDragInput(drag);
-            if (reel && !_reel)
+            // Holding Reel before reaching the truck must also acquire it on entry.
+            if (reel)
             {
                 var nearby = NearestWinch(5);
                 if (nearby != null) { _winch = nearby; winchId = nearby.netId; }
@@ -694,6 +695,19 @@ namespace ClawCanopy.Prototype
         private PrototypeWinch NearestWinch(float range)
         {
             PrototypeWinch closest = null;
+            // Match the nearest spawned winch shown by the HUD without allocating
+            // a scene-wide results array for every held input packet.
+            if (NetworkServer.active)
+            {
+                foreach (var identity in NetworkServer.spawned.Values)
+                {
+                    if (!identity || !identity.TryGetComponent<PrototypeWinch>(out var candidate)) continue;
+                    float distance = Vector3.Distance(transform.position, candidate.transform.position);
+                    if (distance < range) { closest = candidate; range = distance; }
+                }
+                return closest;
+            }
+            // Offline physics fixtures have no Mirror spawn registry.
             foreach (var winch in FindObjectsByType<PrototypeWinch>(FindObjectsSortMode.None))
             {
                 float distance = Vector3.Distance(transform.position, winch.transform.position);

@@ -69,8 +69,18 @@ namespace ClawCanopy.Prototype
             private int _slotRow;
             private bool _choosingSlot;
             private int _heldEnterMask;
+            private bool _unfocused;
+            private int _refocusFrame=-1;
             private string _notice="";
             private GUIStyle _input;
+
+            // IMGUI may lose KeyUp outside the window. Keep held keys latched
+            // through the first frame back while the Input System resyncs.
+            internal void FocusChanged(bool focused)
+            {
+                if (focused && _unfocused) _refocusFrame=Time.frameCount;
+                _unfocused=!focused;
+            }
 
             internal void Disconnected()
             {
@@ -113,8 +123,23 @@ namespace ClawCanopy.Prototype
                 var key=e.type==EventType.KeyDown ? e.keyCode : KeyCode.None;
                 // Both return keys must be released before another keyboard action.
                 int bit=e.keyCode==KeyCode.Return ? 1 : e.keyCode==KeyCode.KeypadEnter ? 2 : 0;
-                bool enter=e.type==EventType.KeyDown && bit!=0 && _heldEnterMask==0;
-                if (e.type==EventType.KeyUp) _heldEnterMask &= ~bit;
+                bool released=e.type==EventType.KeyUp && bit!=0;
+                if (released) _heldEnterMask &= ~bit;
+                if (!_unfocused && _refocusFrame>=0 && Time.frameCount!=_refocusFrame &&
+                    (e.type==EventType.Repaint || released))
+                {
+                    var keyboard=UnityEngine.InputSystem.Keyboard.current;
+                    // Without a device snapshot, only an actual release can rearm Enter.
+                    bool neutral=keyboard==null ? released && _heldEnterMask==0 :
+                        !keyboard.enterKey.isPressed && !keyboard.numpadEnterKey.isPressed;
+                    if (neutral)
+                    {
+                        _heldEnterMask=0;
+                        _refocusFrame=-1;
+                    }
+                }
+                bool enter=e.type==EventType.KeyDown && bit!=0 && _heldEnterMask==0 &&
+                    !_unfocused && _refocusFrame<0;
                 if (e.type==EventType.KeyDown && bit!=0) _heldEnterMask |= bit;
                 if ((bit!=0 && e.type==EventType.KeyDown) || key==KeyCode.Escape) e.Use();
                 if (NetworkClient.active)

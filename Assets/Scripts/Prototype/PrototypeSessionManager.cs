@@ -420,6 +420,11 @@ namespace ClawCanopy.Prototype
             base.OnClientDisconnect();
         }
 
+        private void OnApplicationFocus(bool focused)
+        {
+            _lobby.FocusChanged(focused);
+        }
+
         private void OnGUI()
         {
             // Deliberately limited to the pre-session lobby; gameplay input/HUD belongs to the local player.

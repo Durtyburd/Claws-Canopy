@@ -2,6 +2,18 @@
 // the boundaries of the extracted lobby, slot and Mirror startup methods.
 using System;
 using static KeyCode;
+using UnityEngine.InputSystem;
+
+namespace UnityEngine.InputSystem
+{
+    class Keyboard
+    {
+        public static Keyboard current=new();
+        public class Key { public bool isPressed; }
+        public Key enterKey=new(), numpadEnterKey=new();
+    }
+}
+static class Time { public static int frameCount; }
 
 enum KeyCode { None, Return, KeypadEnter, UpArrow, DownArrow, Escape }
 enum EventType { KeyDown, KeyUp, MouseDown, MouseUp, Repaint, Used }
@@ -103,7 +115,9 @@ class FileStream
 partial class PrototypeSessionManager
 {
     static PrototypeSessionManager singleton;
-    public PrototypeSessionManager() => singleton=this;
+    readonly Lobby _lobby;
+    public PrototypeSessionManager(Lobby lobby) { singleton=this; _lobby=lobby; }
+    public void Focus(bool focused) => OnApplicationFocus(focused);
     public static implicit operator bool(PrototypeSessionManager value) => value!=null;
     public NetworkManagerMode mode;
     public string networkAddress="localhost", SaveError;
@@ -151,7 +165,8 @@ partial class Lobby
     void Label(Rect area,string text,int color,int size=0,bool align=false,int font=0) {}
     bool Button(Rect area,string text,bool primary=false) =>
         Event.current.type==EventType.MouseUp && area.Contains(Event.current.mousePosition);
-    readonly PrototypeSessionManager host=new();
+    readonly PrototypeSessionManager host;
+    public Lobby() => host=new PrototypeSessionManager(this);
     int starts => Transport.active.starts;
     static void Check(bool ok,string note)
     {
@@ -191,9 +206,88 @@ partial class Lobby
         host.StopHost();
         Check(!FileStream.locked,"lock after stop");
     }
+    void FocusGap(string mode)
+    {
+        var first=mode.EndsWith("keypad") ? KeypadEnter : Return;
+        var other=first==Return ? KeypadEnter : Return;
+        bool failed=mode=="failed", back=mode=="back";
+        if (failed || back)
+        {
+            Picker();
+            if (back) Send(UpArrow);
+            else { Send(DownArrow); Transport.failure=Fault.Bind; }
+        }
+        Send(first);
+        if (mode=="both" || mode=="held-both") Send(other);
+        if (mode=="released") Up(first);
+        Transport.failure=Fault.None;
+        int before=failed ? 1 : 0;
+        Check(starts==before && _choosingSlot==!back,"wrong state before focus gap");
+
+        host.Focus(false);
+        Send(None,EventType.Repaint);
+        Time.frameCount++;
+        host.Focus(true);
+        // A reset keyboard can look neutral in the first frame back.
+        Send(None,EventType.Repaint);
+        Send(None,EventType.Repaint);
+        Check(starts==before && _choosingSlot==!back,"refocus alone activated the menu");
+        if (mode=="missing" || mode=="mouse") Keyboard.current=null;
+        if (mode.StartsWith("held"))
+        {
+            Send(first);
+            Check(starts==0,"first-frame device reset accepted held key");
+            Keyboard.current.enterKey.isPressed=first==Return;
+            Keyboard.current.numpadEnterKey.isPressed=first==KeypadEnter || mode=="held-both" || mode=="held-new";
+        }
+        Time.frameCount++;
+        Send(None,EventType.Repaint);
+        if (mode=="mouse")
+        {
+            Click(470);
+            Started(3);
+            return;
+        }
+        if (mode=="missing")
+        {
+            Repeat(first);
+            Check(starts==0,"missing keyboard treated as released");
+            Up(first);
+            Send(first);
+            Started(1);
+            return;
+        }
+        if (mode.StartsWith("held"))
+        {
+            Repeat(first);
+            Check(starts==0 && _choosingSlot,"held repeat launched on refocus");
+            if (first==Return) Keyboard.current.enterKey.isPressed=false;
+            else Keyboard.current.numpadEnterKey.isPressed=false;
+            Up(first);
+            if (mode=="held-both" || mode=="held-new")
+            {
+                Repeat(other);
+                Check(starts==0,"released only one of two held keys");
+                Keyboard.current.numpadEnterKey.isPressed=false;
+                Up(other);
+            }
+            Send(first);
+            Started(1);
+            return;
+        }
+        // Physically released off-window. The first new press must work.
+        Send(mode.StartsWith("same") ? first : other);
+        if (back) Check(_choosingSlot && starts==0,"Back did not reopen cleanly");
+        else Started(failed ? 2 : 1,before+1);
+    }
     void Run(string mode)
     {
         NetworkClient.interrupted=Disconnected;
+        if (mode.StartsWith("focus-"))
+        {
+            FocusGap(mode.Substring(6));
+            return;
+        }
         if (mode=="mouse")
         {
             Click(340);

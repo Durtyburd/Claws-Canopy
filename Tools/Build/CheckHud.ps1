@@ -9,8 +9,14 @@ $backup = Get-Content (Join-Path $root 'PrototypePlayer.BackupView.cs') -Raw
 $dev = Get-Content (Join-Path $root 'PrototypePlayer.Development.cs') -Raw
 $player = Get-Content (Join-Path $root 'PrototypePlayer.cs') -Raw
 
-# Verify that cancelling cannot expose Host while the transport is still closing.
-if ($menus -notmatch 'manager.mode\s*!=\s*NetworkManagerMode.Offline' -or
+# Both transports must be inactive. Only a failed bind with completed shutdown
+# may re-enter the picker while Mirror still reports Host mode.
+$saveGate = (Get-Content (Join-Path $root 'PrototypeSessionManager.Saves.cs') -Raw) -replace '\s+',''
+if ($menus -notmatch 'if\s*\(!manager\.LobbyReady\)\s*\{[^{}]*return;\s*\}\s*if\s*\(_choosingSlot\)' -or
+    !$saveGate.Contains('LobbyReady=>!NetworkServer.active&&!NetworkClient.active&&(mode==NetworkManagerMode.Offline||(_hostStartRecovered&&mode==NetworkManagerMode.Host));') -or
+    !$saveGate.Contains('if(!LobbyReady)returnfalse;') -or
+    !$saveGate.Contains('_hostStartRecovered=false;StartHost();') -or
+    !$saveGate.Contains('NetworkServer.Shutdown();_hostStartRecovered=!NetworkServer.active&&!NetworkClient.active;') -or
     $menus -notmatch 'GUI.FocusControl\(null\);\s*manager.StartClient' -or
     $player -notmatch '!_menu.Open\s*&&\s*NetworkClient.isConnected' -or
     $dev -notmatch '(?s)void SetDebugMenu.*?if \(open\)\s*\{[^}]*_sendTimer\s*=\s*0') {

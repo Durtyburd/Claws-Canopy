@@ -32,6 +32,13 @@ namespace ClawCanopy.Prototype
         private bool _finished;
         private Camera _camera;
         private RenderTexture _image;
+        private bool _legs;
+        private Camera _front;
+        private RenderTexture _frontImage;
+        private Texture2D _legPixels;
+        private Transform _follow;
+        private int _legFrames;
+        private long _legBytes;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
@@ -77,7 +84,10 @@ namespace ClawCanopy.Prototype
             _trace = Path.Combine(_folder, "states.txt");
             File.WriteAllText(_result, "RUNNING " + _folder);
             var args = Environment.GetCommandLineArgs();
+            _legs = Array.IndexOf(args, "-cs-leg-check") >= 0;
             bool sweep = Array.IndexOf(args, "-cs-foot-sweep") >= 0;
+            Require(!_legs || !sweep, "Leg check and foot sweep are separate modes");
+            sweep |= _legs;
             if (Array.IndexOf(args, "-cs-eye-sample") >= 0)
             {
                 Require(!sweep && Array.IndexOf(args, "-cs-step-audio") < 0 && Array.IndexOf(args, "-cs-field-motion") < 0,
@@ -200,6 +210,7 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime = .02f;
             if (sweep)
             {
+                if (_legs) SetupLegViews();
                 File.WriteAllText(Path.Combine(_folder, "sweep.csv"),
                     "species,phase,file,frame,seconds,normalized,leap,grounded,support_y,root_y,root_above_m,controller_min_y,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23\n");
                 var walkPad = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -246,11 +257,16 @@ namespace ClawCanopy.Prototype
             pad.transform.localScale=new Vector3(20,1,20);
             pad.GetComponent<Renderer>().enabled=false;
             Require(player.ApplyDevelopmentAction(0),"Cannot stage leap target");
+            // Keep the staged target from obscuring the animal in the head-on camera.
+            if (_legs)
+                foreach (var renderer in player.GetComponentsInChildren<Renderer>(true))
+                    renderer.forceRenderingOff = true;
             foreach (string key in new[]{"Raptor","Compsognathus"})
             {
                 var actor=_actors[key];
                 var motor=actor.GetComponent<CharacterController>();
                 var start=new Vector3(0,150.06f,0);
+                if (_legs) _follow = actor.transform;
                 actor.transform.SetPositionAndRotation(start,Quaternion.identity);
                 motor.enabled=true;
                 Physics.SyncTransforms();
@@ -259,6 +275,7 @@ namespace ClawCanopy.Prototype
                     "Cannot stage ground or target for "+key);
                 yield return _rendered;
                 var feet=actor.transform.position;
+                if (_legs) SweepFrame(key, "Ready", actor, pad.GetComponent<Collider>());
                 _camera.orthographicSize=1.7f;
                 _camera.transform.position=feet+new Vector3(15,1.1f,1.5f);
                 actor.ReceiveShot(1,player);
@@ -273,7 +290,11 @@ namespace ClawCanopy.Prototype
                         if (sweep) SweepFrame(key, "Landing", actor, pad.GetComponent<Collider>());
                         break;
                     }
-                    if (!actor.Leaping) continue;
+                    if (!actor.Leaping)
+                    {
+                        if (_legs) SweepFrame(key, captured ? "Descent" : "Approach", actor, pad.GetComponent<Collider>());
+                        continue;
+                    }
                     if (sweep) SweepFrame(key, "Leap", actor, pad.GetComponent<Collider>());
                     peak=Mathf.Max(peak,actor.transform.position.y-feet.y);
                     if(!captured && actor.LeapPhase>=.45f)
@@ -288,7 +309,16 @@ namespace ClawCanopy.Prototype
                 File.AppendAllText(_trace,$"{key} leap captured={captured} peak={peak:F3} delta={displacement:F3} grounded={motor.isGrounded}\n");
                 Require(captured && peak>.30f && !actor.Leaping && motor.isGrounded && displacement.z>1 &&
                     displacement.z < (key=="Raptor"?2.1f:2.55f),"Leap failed "+key+" "+displacement);
-                if (sweep)
+                if (_legs)
+                {
+                    // Landing was recorded above with server AI still active.
+                    actor.enabled=false;
+                    Require(player.StageDevelopmentView(start + Vector3.left * 7, start), "Cannot clear recovery lane");
+                    var recovery = StagedRecovery(key, actor, pad.GetComponent<Collider>());
+                    while (recovery.MoveNext()) yield return recovery.Current;
+                    _passed++;
+                }
+                else if (sweep)
                 {
                     for (int i = 0; i < 10; i++)
                     {
@@ -302,7 +332,8 @@ namespace ClawCanopy.Prototype
                 motor.enabled=false;
                 actor.transform.position=new Vector3(0,300,0);
             }
-            if (sweep) Finish(_passed == 6 && _screens == 2, "Four grounded cycles and two landings. Evaluate sweep.csv offline.");
+            if (_legs) Finish(_passed == 6 && _screens == 2, "Two cycles per gait. Natural leaps through landing, staged hold and walk.");
+            else if (sweep) Finish(_passed == 6 && _screens == 2, "Four grounded cycles and two landings. Evaluate sweep.csv offline.");
         }
 
         private IEnumerator GroundCycle(string key, string prefix, string phase, float speed, Collider pad)
@@ -311,12 +342,14 @@ namespace ClawCanopy.Prototype
             var motor = actor.GetComponent<CharacterController>();
             var animator = actor.GetComponentInChildren<Animator>();
             int expected = Animator.StringToHash("Base Layer." + prefix + "_" + phase);
+            if (_legs) _follow = actor.transform;
             actor.transform.SetPositionAndRotation(new Vector3(60, 150.06f, 0), Quaternion.identity);
             motor.enabled = true;
             Physics.SyncTransforms();
             motor.Move(Vector3.down * .2f);
             _camera.orthographicSize = 1.7f;
-            float first = -1, last = -1;
+            float first = -1, last = -1, warm = -1;
+            int cycles = _legs ? 2 : 1;
             for (int tick = 0; tick < 250; tick++)
             {
                 yield return null;
@@ -335,10 +368,15 @@ namespace ClawCanopy.Prototype
                 Require(info.normalizedTime > last, "Frozen " + key + phase);
                 if (first < 0) first = info.normalizedTime;
                 last = info.normalizedTime;
+                if (_legs)
+                {
+                    if (warm < 0) warm = last;
+                    if (last-warm < 1) { first = -1; continue; }
+                }
                 SweepFrame(key, phase, actor, pad);
-                if (last - first >= 1) break;
+                if (last - first >= cycles) break;
             }
-            Require(first >= 0 && last - first >= 1, "Incomplete " + key + phase);
+            Require(first >= 0 && last - first >= cycles, "Incomplete " + key + phase);
             motor.enabled = false;
             actor.transform.position = new Vector3(0, 300, 0);
         }
@@ -357,6 +395,121 @@ namespace ClawCanopy.Prototype
             var world = actor.transform.localToWorldMatrix;
             for (int i = 0; i < 12; i++) row += FormattableString.Invariant($",{world[i/4,i%4]:R}");
             File.AppendAllText(Path.Combine(_folder, "sweep.csv"), row + "\n");
+            if (_legs) LegEvidence(key, phase, actor, pad);
+        }
+
+        private IEnumerator StagedRecovery(string key, PrototypeHuntTarget actor, Collider pad)
+        {
+            var motor = actor.GetComponent<CharacterController>();
+            var animator = actor.GetComponentInChildren<Animator>();
+            var test = Array.Find(Cases, t => t.species == key);
+            int walk = Animator.StringToHash("Base Layer." + test.state + "_Walk");
+            float first = -1, last = -1;
+            for (int tick = 0; tick < 170; tick++)
+            {
+                yield return null;
+                bool hold = tick < 15;
+                var before = actor.transform.position;
+                float travel = hold ? 0 : test.walk * Time.deltaTime;
+                motor.Move(Vector3.forward * travel + Vector3.down * (9 * Time.deltaTime));
+                yield return _rendered;
+                Require(!actor.Leaping && motor.isGrounded &&
+                    Mathf.Abs(actor.transform.position.z-before.z-travel) < .002f, "Staged recovery lost travel " + key);
+                var state = animator.GetCurrentAnimatorStateInfo(0);
+                bool settled = !hold && !animator.IsInTransition(0) && state.fullPathHash == walk;
+                SweepFrame(key, hold ? "StagedHold" : settled ? "StagedWalk" : "StagedTransition", actor, pad);
+                if (!settled)
+                {
+                    Require(first < 0, "Interrupted recovery walk " + key);
+                    continue;
+                }
+                if (first < 0) first = state.normalizedTime;
+                Require(state.normalizedTime > last, "Frozen recovery walk " + key);
+                last = state.normalizedTime;
+                if (last-first >= 1) yield break;
+            }
+            throw new InvalidOperationException("Incomplete recovery walk " + key);
+        }
+
+        private void SetupLegViews()
+        {
+            _frontImage = new RenderTexture(_image);
+            Require(_frontImage.Create(), "Cannot allocate leg front view");
+            _front = new GameObject("Leg front view").AddComponent<Camera>();
+            _front.CopyFrom(_camera);
+            _front.targetTexture = _frontImage;
+            _legPixels = new Texture2D(_image.width, _image.height, TextureFormat.RGB24, false);
+            File.WriteAllText(Path.Combine(_folder, "pivots.csv"),
+                "frame,bone,x,y,z,pad_x,pad_y,pad_z,nx,ny,nz\n");
+            File.WriteAllText(Path.Combine(_folder, "views.csv"),
+                "frame,side,front,state,transition,ai_enabled,ortho_size\n");
+        }
+
+        private void LateUpdate()
+        {
+            if (!_legs || !_follow || _finished) return;
+            bool small = _follow.GetComponent<PrototypeCarcass>().SpeciesKey == "Compsognathus";
+            Vector3 aim = _follow.position + Vector3.up * (small ? .19f : .55f);
+            _camera.orthographicSize = _front.orthographicSize = small ? .49f : 1.35f;
+            _camera.transform.SetPositionAndRotation(aim + Vector3.right * 15, Quaternion.LookRotation(Vector3.left));
+            _front.transform.SetPositionAndRotation(aim + Vector3.forward * 15, Quaternion.LookRotation(Vector3.back));
+        }
+
+        private static readonly string[] LegBones = { "Hip", "Knee", "Ankle", "Toes", "ToesEnd", "Toe2", "Toe6" };
+
+        private void LegEvidence(string key, string phase, PrototypeHuntTarget actor, Collider pad)
+        {
+            Require(++_legFrames <= 720, "Leg capture frame limit");
+            int frame = Time.frameCount;
+            var skin = Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            var animator = actor.GetComponentInChildren<Animator>();
+            var bones = skin.bones;
+            var rows = new System.Text.StringBuilder();
+            foreach (var side in new[] { "_L", "_R" })
+            foreach (var joint in LegBones)
+            {
+                string name = joint + side;
+                var bone = Array.Find(bones, t => t && t.name == name);
+                Require(bone, "Missing leg pivot " + name);
+                Vector3 p = actor.transform.InverseTransformPoint(bone.position);
+                Require(pad.Raycast(new Ray(bone.position + Vector3.up * 3, Vector3.down), out var hit, 8),
+                    "Missing pad beneath " + name);
+                var h = hit.point;
+                var n = hit.normal;
+                rows.Append(FormattableString.Invariant(
+                    $"{frame},{name},{p.x:R},{p.y:R},{p.z:R},{h.x:R},{h.y:R},{h.z:R},{n.x:R},{n.y:R},{n.z:R}\n"));
+            }
+            string id = key + "-" + phase + "-" + frame;
+            string sideView = id + "-side.jpg", frontView = id + "-front.jpg";
+            SaveLegView(_image, sideView);
+            SaveLegView(_frontImage, frontView);
+            File.AppendAllText(Path.Combine(_folder, "pivots.csv"), rows.ToString());
+            File.AppendAllText(Path.Combine(_folder, "views.csv"), FormattableString.Invariant(
+                $"{frame},{sideView},{frontView},{animator.GetCurrentAnimatorStateInfo(0).fullPathHash},{(animator.IsInTransition(0)?1:0)},{(actor.enabled?1:0)},{_camera.orthographicSize:R}\n"));
+        }
+
+        private void SaveLegView(RenderTexture source, string filename)
+        {
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = source;
+                _legPixels.ReadPixels(new Rect(0,0,source.width,source.height),0,0,false);
+                _legPixels.Apply(false);
+                var pixels = _legPixels.GetRawTextureData<byte>();
+                int low = 255, high = 0;
+                for (int i = 1; i < pixels.Length; i += 213)
+                {
+                    low = Math.Min(low, pixels[i]);
+                    high = Math.Max(high, pixels[i]);
+                }
+                Require(high-low >= 8, "Blank leg frame " + filename);
+                var jpg = _legPixels.EncodeToJPG(85);
+                _legBytes += jpg.Length;
+                Require(_legBytes <= 96L*1024*1024, "Leg image budget exceeded");
+                File.WriteAllBytes(Path.Combine(_folder,filename),jpg);
+            }
+            finally { RenderTexture.active = previous; }
         }
 
         // Diagnostic pivots only. A rig can have no eye joints, or unused eye
@@ -546,7 +699,7 @@ namespace ClawCanopy.Prototype
             _camera.backgroundColor = new Color(.26f, .32f, .39f);
             _camera.farClipPlane = 30;
             _camera.transform.rotation = Quaternion.LookRotation(Vector3.left);
-            _image = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);
+            _image = new RenderTexture(_legs ? 640 : 960, _legs ? 360 : 540, 24, RenderTextureFormat.ARGB32);
             Require(_image.Create(), "No gait camera target");
             _camera.targetTexture = _image;
             _camera.aspect = 960f / 540;
@@ -589,8 +742,12 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime = _previousDelta;
             if (_camera) _camera.targetTexture = null;
             if (_image) _image.Release();
+            if (_front) _front.targetTexture = null;
+            if (_frontImage) _frontImage.Release();
+            if (_legPixels) Destroy(_legPixels);
             var args = Environment.GetCommandLineArgs();
             string scope = Array.IndexOf(args, "-cs-step-audio") >= 0 ? "local footsteps" :
+                _legs ? $"{_passed}/6 leg cases {_legFrames} view pairs {_legBytes} JPG bytes" :
                 Array.IndexOf(args, "-cs-foot-sweep") >= 0 ? $"{_passed}/6 foot cases {_screens}/2 leap frames" :
                 Array.IndexOf(args, "-cs-field-motion") >= 0 ? $"{_passed}/6 species in field" :
                 $"{_passed}/6 species {_screens}/26 frames";

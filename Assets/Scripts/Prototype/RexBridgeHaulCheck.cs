@@ -106,6 +106,8 @@ namespace ClawCanopy.Prototype
         private BinaryWriter _poses;
         private bool _trialEnvelope;
         private TowEnvelope _envelope;
+        private bool _traceContacts;
+        private ContactTrace _contacts;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
@@ -116,7 +118,7 @@ namespace ClawCanopy.Prototype
             foreach (var a in args)
                 if (a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) && a != "-csdev" &&
                     a != "-cs-rex-bridge-check" && a != "-cs-head-fit" && a != "-cs-crossing" &&
-                    a != "-cs-tow-pose-sweep" && a != "-cs-tow-envelope") return;
+                    a != "-cs-tow-pose-sweep" && a != "-cs-tow-envelope" && a != "-cs-tow-contact-trace") return;
             bool envelope = Array.IndexOf(args, "-cs-tow-envelope") >= 0;
             if (envelope && Array.IndexOf(args, "-cs-head-fit") >= 0)
             {
@@ -126,6 +128,13 @@ namespace ClawCanopy.Prototype
             }
             int index = Array.IndexOf(args, "-cs-crossing");
             string trial = index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+            bool contacts = Array.IndexOf(args, "-cs-tow-contact-trace") >= 0;
+            if (contacts && (!envelope || trial != "west-north"))
+            {
+                Debug.LogError("Contact trace requires -cs-tow-envelope -cs-crossing west-north");
+                Application.Quit(2);
+                return;
+            }
             if (index != Array.LastIndexOf(args, "-cs-crossing") ||
                 (trial != "west-north" && trial != "west-south" && trial != "east-north" && trial != "east-south") ||
                 Application.isBatchMode)
@@ -137,11 +146,13 @@ namespace ClawCanopy.Prototype
             var test = new GameObject("Local Rex crossing").AddComponent<RexBridgeHaulCheck>();
             test._trialHead=Array.IndexOf(args,"-cs-head-fit")>=0;
             test._trialEnvelope = envelope;
+            test._traceContacts = contacts;
             test._exportPoses = envelope || Array.IndexOf(args, "-cs-tow-pose-sweep") >= 0;
             test._trial = trial;
             test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, test._trialHead ? "RexHeadFitChecks" : "RexBridgeChecks", trial);
             if (envelope)
-                test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "RexEnvelopeChecks", trial);
+                test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                    contacts ? "RexTowContactChecks" : "RexEnvelopeChecks", trial);
             else if (test._exportPoses)
                 test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName,
                     "RexTowPoseChecks", test._trialHead ? "head-fit" : "baseline", trial);
@@ -155,7 +166,11 @@ namespace ClawCanopy.Prototype
             if (!ok) throw new InvalidOperationException(detail);
         }
 
-        private void FixedUpdate() => _ticks++;
+        private void FixedUpdate()
+        {
+            _ticks++;
+            _contacts?.BeginStep();
+        }
 
         private void Update()
         {
@@ -181,6 +196,7 @@ namespace ClawCanopy.Prototype
         private IEnumerator Run()
         {
             Directory.CreateDirectory(_folder);
+            if (_traceContacts) _contacts = new ContactTrace(this);
             if (_exportPoses)
                 _poses = new BinaryWriter(new FileStream(Path.Combine(_folder, "towPose.bin"),
                     FileMode.Create, FileAccess.Write, FileShare.Read, 65536));
@@ -279,6 +295,7 @@ namespace ClawCanopy.Prototype
             _lastProgress = Time.time;
             bool entered = false, passed = false, stopping = false;
             int stopped = 0, previous = _ticks;
+            if (_traceContacts) _pair.AttachContacts(_contacts);
             for (int i = 0; i < 2300; i++)
             {
                 // Start the first measured sample on the next frame even if
@@ -287,6 +304,7 @@ namespace ClawCanopy.Prototype
                 yield return end;
                 Require(_ticks == previous + 1, $"Physics step discontinuity {previous} to {_ticks}");
                 previous = _ticks;
+                _contacts?.EndStep();
                 Require(_cargo.IsSecured && _winch.SecuredCount == 1 && !_cargo.Body.isKinematic &&
                     _truck.CanDrive && manager.Run.IsNightActive, "Lost dynamic tow or driver");
                 _envelope?.Check(true);
@@ -898,6 +916,8 @@ namespace ClawCanopy.Prototype
                 foreach (int index in t._indices) w.Write(index);
             }
 
+            internal void AttachContacts(ContactTrace trace) => trace.Attach(_body);
+
             internal void WritePose(RexBridgeHaulCheck t, BinaryWriter w)
             {
                 Require(t._points.Count == _rest.Length, "Tow topology changed");
@@ -1152,6 +1172,275 @@ namespace ClawCanopy.Prototype
             finally { RenderTexture.active = old; }
         }
 
+        // Opt-in measured haul only. All coordinates are world metres except the
+        // original mesh vertices in the envelope sidecar. Step zero matches tow.csv.
+        private sealed class ContactTrace : IDisposable
+        {
+            [Serializable] private sealed class Shape
+            {
+                public string kind = "shape", name, type, role;
+                public int id, owner, layer;
+                public bool enabled, trigger;
+                public Vector3 initialMin, initialMax;
+                public float contactOffset;
+            }
+
+            [Serializable] private sealed class Motion
+            {
+                public int id;
+                public string name, mode;
+                public bool asleep;
+                public Vector3 position, com, velocity, angularVelocity, transformPosition;
+                public Quaternion rotation, transformRotation;
+
+                public Motion(Rigidbody body)
+                {
+                    id = body.GetInstanceID();
+                    name = body.name;
+                    mode = body.collisionDetectionMode.ToString();
+                    asleep = body.IsSleeping();
+                    position = body.position;
+                    rotation = body.rotation;
+                    com = body.worldCenterOfMass;
+                    velocity = body.linearVelocity;
+                    angularVelocity = body.angularVelocity;
+                    transformPosition = body.transform.position;
+                    transformRotation = body.transform.rotation;
+                }
+            }
+
+            [Serializable] private sealed class Support
+            {
+                public int id;
+                public Vector3 position, scale, min, max, low, high, lowVelocity, originVelocity;
+                public Quaternion rotation;
+                public Matrix4x4 world;
+
+                public Support(Collider c)
+                {
+                    id = c.GetInstanceID();
+                    position = c.transform.position;
+                    rotation = c.transform.rotation;
+                    scale = c.transform.lossyScale;
+                    world = c.transform.localToWorldMatrix;
+                    var bounds = c.bounds;
+                    min = bounds.min;
+                    max = bounds.max;
+                    originVelocity = c.attachedRigidbody.GetPointVelocity(position);
+                }
+            }
+
+            [Serializable] private sealed class Snapshot
+            {
+                public string kind;
+                public int step, tick;
+                public float fixedTime, truckProgress, loadProgress;
+                public Motion ankle, truck, load;
+                public Support primitive, hull;
+                public Vector3 capsuleCenter, capsuleA, capsuleB, capsuleVelocity, inputMin, inputMax;
+                public float radius;
+                public int callbacks, points;
+            }
+
+            [Serializable] private struct Hit
+            {
+                public int thisId, otherId;
+                public Vector3 point, normal, impulse;
+                public float separation;
+            }
+
+            [Serializable] private sealed class Pair
+            {
+                public string kind, ownerName;
+                public int step, tick, owner, incoming, count;
+                public Vector3 impulse, relativeVelocity;
+                public Hit[] contacts;
+            }
+
+            private readonly RexBridgeHaulCheck _test;
+            private readonly StreamWriter _writer;
+            private readonly HashSet<int> _known = new HashSet<int>();
+            private readonly List<RexTowContactObserver> _listeners = new List<RexTowContactObserver>();
+            private Rigidbody _ankle;
+            private CapsuleCollider _primitive;
+            private MeshCollider _hull;
+            private Vector3[] _vertices;
+            private Exception _error;
+            private bool _active, _open;
+            private int _steps, _events, _points, _stepEvents, _stepPoints;
+
+            internal ContactTrace(RexBridgeHaulCheck test)
+            {
+                _test = test;
+                _writer = new StreamWriter(Path.Combine(test._folder, "contacts.jsonl"), false);
+            }
+
+            internal void Attach(Rigidbody[] bodies)
+            {
+                Require(bodies.Length == 15, "Expected 15 contact owners");
+                _ankle = Array.Find(bodies, b => b.name == "Ankle_L");
+                Require(_ankle, "Missing left ankle");
+                foreach (var c in _test._hulls)
+                {
+                    if (!c.enabled || c.isTrigger) continue;
+                    Register(c, c is MeshCollider ? "envelope" : "primitive");
+                    if (c.attachedRigidbody != _ankle) continue;
+                    if (c is CapsuleCollider capsule) _primitive = capsule;
+                    if (c is MeshCollider mesh) _hull = mesh;
+                }
+                Require(_primitive && _hull && _hull.convex && _hull.name == "Envelope_Ankle_L",
+                    "Missing ankle capsule or convex envelope");
+                _vertices = _hull.sharedMesh.vertices;
+                Require(_vertices.Length >= 4, "Empty ankle mesh");
+                foreach (var rail in _test._rails) Register(rail, "rail");
+                Register(_test._rails[0].transform.parent.GetComponent<MeshCollider>(), "road");
+                // Inventory the separate support even if it sends no callbacks.
+                foreach (var box in UnityEngine.Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+                    if (box.name == "West bridge") Register(box, "bridgeBox");
+                foreach (var body in bodies)
+                {
+                    var listener = body.gameObject.AddComponent<RexTowContactObserver>();
+                    listener.Owner = body;
+                    listener.Receive = Receive;
+                    _listeners.Add(listener);
+                }
+                _active = true;
+            }
+
+            // Keep the exact collider ID even for the two boxes sharing a rail object.
+            private int Register(Collider c, string role = null)
+            {
+                if (!c) return 0;
+                int id = c.GetInstanceID();
+                if (_known.Add(id))
+                {
+                    var bounds = c.bounds;
+                    _writer.WriteLine(JsonUtility.ToJson(new Shape
+                    {
+                        id = id, name = c.name, type = c.GetType().Name,
+                        owner = c.attachedRigidbody ? c.attachedRigidbody.GetInstanceID() : 0,
+                        role = role ?? (c is BoxCollider && c.name == "West bridge" ? "bridgeBox" : "external"),
+                        enabled = c.enabled, trigger = c.isTrigger, layer = c.gameObject.layer,
+                        initialMin = bounds.min, initialMax = bounds.max,
+                        contactOffset = c.contactOffset
+                    }));
+                }
+                return id;
+            }
+
+            // Collision.impulse belongs to the whole callback. Preserve raw
+            // this/other order and point impulses without duplicating that total.
+            // A zero-point exit has no confirmed local shape. Never guess one.
+            private void Receive(Rigidbody owner, string kind, Collision collision)
+            {
+                if (!_open || _error != null) return;
+                try
+                {
+                    var other = collision.collider;
+                    if (other && other.transform.IsChildOf(_test._cargo.transform)) return;
+                    var pair = new Pair
+                    {
+                        kind = kind, ownerName = owner.name, owner = owner.GetInstanceID(),
+                        incoming = Register(other), step = _steps, tick = _test._ticks,
+                        impulse = collision.impulse, relativeVelocity = collision.relativeVelocity,
+                        count = collision.contactCount, contacts = new Hit[collision.contactCount]
+                    };
+                    for (int i = 0; i < pair.count; i++)
+                    {
+                        var p = collision.GetContact(i);
+                        pair.contacts[i] = new Hit
+                        {
+                            thisId = Register(p.thisCollider), otherId = Register(p.otherCollider),
+                            point = p.point, normal = p.normal, impulse = p.impulse, separation = p.separation
+                        };
+                    }
+                    _writer.WriteLine(JsonUtility.ToJson(pair));
+                    _stepEvents++;
+                    _stepPoints += pair.count;
+                }
+                catch (Exception ex) { _error = ex; }
+            }
+
+            // Pre is this fixture's FixedUpdate, not a guarantee of ordering
+            // relative to other scripts. Post follows the existing one-tick gate.
+            internal void BeginStep()
+            {
+                if (!_active || _error != null) return;
+                try
+                {
+                    Require(!_open && _steps == _test._samples, "Contact trace step discontinuity");
+                    _stepEvents = _stepPoints = 0;
+                    SnapshotStep("pre");
+                    _open = true;
+                }
+                catch (Exception ex) { _error = ex; }
+            }
+
+            internal void EndStep()
+            {
+                if (_error != null) throw new InvalidOperationException("Contact trace failed", _error);
+                Require(_open && _steps == _test._samples, "Missing contact pre-step");
+                _open = false;
+                SnapshotStep("post");
+                _events += _stepEvents;
+                _points += _stepPoints;
+                if (++_steps % 50 == 0) _writer.Flush();
+            }
+
+            private void SnapshotStep(string kind)
+            {
+                var s = new Snapshot
+                {
+                    kind = kind, step = _steps, tick = _test._ticks, fixedTime = Time.fixedTime,
+                    ankle = new Motion(_ankle), truck = new Motion(_test._truck.Body),
+                    load = new Motion(_test._cargo.Body), primitive = new Support(_primitive),
+                    hull = new Support(_hull), callbacks = _stepEvents, points = _stepPoints
+                };
+                s.truckProgress = _test.Progress(s.truck.position);
+                s.loadProgress = _test.Progress(s.load.com);
+                var c = s.primitive;
+                int axis = _primitive.direction;
+                var scale = c.scale;
+                s.radius = _primitive.radius * Mathf.Max(Mathf.Abs(scale[(axis + 1) % 3]),
+                    Mathf.Abs(scale[(axis + 2) % 3]));
+                var unit = axis == 0 ? Vector3.right : axis == 1 ? Vector3.up : Vector3.forward;
+                var half = c.rotation * unit * Mathf.Max(0f, _primitive.height * Mathf.Abs(scale[axis]) * .5f - s.radius);
+                s.capsuleCenter = c.world.MultiplyPoint3x4(_primitive.center);
+                s.capsuleVelocity = _ankle.GetPointVelocity(s.capsuleCenter);
+                s.capsuleA = s.capsuleCenter - half;
+                s.capsuleB = s.capsuleCenter + half;
+                c.low = (half.y >= 0 ? s.capsuleA : s.capsuleB) - Vector3.up * s.radius;
+                c.high = (half.y >= 0 ? s.capsuleB : s.capsuleA) + Vector3.up * s.radius;
+                c.lowVelocity = _ankle.GetPointVelocity(c.low);
+
+                // Transformed input extrema are independent of cooked shape
+                // bounds and actual contact witnesses. Retain all three.
+                var h = s.hull;
+                s.inputMin = s.inputMax = h.low = h.high = h.world.MultiplyPoint3x4(_vertices[0]);
+                for (int i = 1; i < _vertices.Length; i++)
+                {
+                    var v = h.world.MultiplyPoint3x4(_vertices[i]);
+                    if (v.y < h.low.y) h.low = v;
+                    if (v.y > h.high.y) h.high = v;
+                    s.inputMin = Vector3.Min(s.inputMin, v);
+                    s.inputMax = Vector3.Max(s.inputMax, v);
+                }
+                h.lowVelocity = _ankle.GetPointVelocity(h.low);
+                _writer.WriteLine(JsonUtility.ToJson(s));
+            }
+
+            internal string Summary() =>
+                $"contacts.jsonl owners={_listeners.Count} steps={_steps} callbacks={_events} points={_points} incomplete={_open}";
+
+            public void Dispose()
+            {
+                _active = false;
+                foreach (var listener in _listeners)
+                    if (listener) listener.Receive = null;
+                _writer.Dispose();
+            }
+        }
+
         private void Finish(bool ok, string message)
         {
             _done = true;
@@ -1170,7 +1459,11 @@ namespace ClawCanopy.Prototype
                         }
                     }
                 }
-                finally { _trace?.Dispose(); }
+                finally
+                {
+                    try { _trace?.Dispose(); }
+                    finally { _contacts?.Dispose(); }
+                }
                 string report = (ok ? "PASS " : "FAIL ") + DateTime.UtcNow.ToString("O") + " " + _trial + "\n" +
                     message + "\n" + FormattableString.Invariant($"samples={_samples} photos={_photos} rear={_rear:F3} minMargin={_minMargin:F4} railFrames={_railFrames} truckHits={_observer?.TruckHits} rexHits={_observer?.LoadHits} gap={_maxGap:F5} growth={_maxGrowth:F6} ratio={_maxRatio:F4} triangle={_peakTriangle} peakTick={_peakTick} stretched={_maxStretched}");
                 report += FormattableString.Invariant($"\nskinFrames={_skinFrames} hullFrames={_hullFrames} skinMargin={_minSkin:F4} hullBoundsMargin={_minHull:F4} blank={_blank} {_closest}");
@@ -1191,12 +1484,22 @@ namespace ClawCanopy.Prototype
                     _envelope.Save();
                     report += "\n" + _envelope.Summary();
                 }
+                if (_contacts != null) report += "\n" + _contacts.Summary();
                 File.WriteAllText(Path.Combine(_folder, "result.txt"), report);
                 Debug.Log(report);
             }
             catch (Exception error) { Debug.LogException(error); ok = false; }
             Application.Quit(ok ? 0 : 1);
         }
+    }
+
+    internal sealed class RexTowContactObserver : MonoBehaviour
+    {
+        internal Rigidbody Owner;
+        internal Action<Rigidbody, string, Collision> Receive;
+        private void OnCollisionEnter(Collision hit) => Receive?.Invoke(Owner, "enter", hit);
+        private void OnCollisionStay(Collision hit) => Receive?.Invoke(Owner, "stay", hit);
+        private void OnCollisionExit(Collision hit) => Receive?.Invoke(Owner, "exit", hit);
     }
 
     // Both solid rail boxes share a static object. Contact callbacks complement

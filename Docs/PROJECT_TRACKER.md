@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 12:32 AM Eastern
+
+CrewPreview captured 477 paired leg views over two cycles per gait and both leaps through landing, followed by staged recovery. The west-north experimental tow stalled again. The full trace retained 18,487 callbacks and 52,412 contact points on 15 bodies for offline review. Controls 41/41 and six slot layouts passed after focus handling changes. Physical keyboard focus timing remains unverified. Play build CEE2A62A unchanged.
+
 ## December 14, 12:28 AM Eastern
 
 RecoveryPrototype CEE2A62A built 12:26 AM Eastern includes the sprint exhaustion and co-op retry fixes. Environment and temporary slot checks passed, including startup failure and retry. Experimental collision shapes require explicit test flags and remain disabled in play.

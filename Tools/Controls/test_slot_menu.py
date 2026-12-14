@@ -40,6 +40,7 @@ def lobby_source():
         block(saves, "internal bool TryHostSlot("), block(saves, "private void CloseSlot("),
         start[:start.index("SetupServer();")] + "SetupServer(); FinishStartHost(); }",
         block(manager, "public void StopHost()"), block(manager, "public void StopClient()"),
+        block(session, "private void OnApplicationFocus("),
         block(session, "public override void OnServerDisconnect("),
         block(manager, "public virtual void OnApplicationQuit()"),
         reset[:reset.index("startPositions.Clear();")] + "}",
@@ -75,3 +76,10 @@ class SlotMenuTests(unittest.TestCase):
                      "mixed", "mixed-keypad", "mixed-back", "mixed-bind", "mixed-late"):
             with self.subTest(case=case):
                 subprocess.run([self.dotnet, self.cwd / "Menu.dll", case], cwd=self.cwd, check=True)
+
+    def test_slot_focus_gap(self):
+        for case in ("return", "keypad", "both", "failed", "back", "held", "held-keypad",
+                     "same", "same-keypad", "released", "missing", "held-both", "held-new", "mouse"):
+            with self.subTest(case=case):
+                subprocess.run([self.dotnet, self.cwd / "Menu.dll", "focus-"+case],
+                               cwd=self.cwd, check=True)

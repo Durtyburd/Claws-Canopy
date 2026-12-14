@@ -131,7 +131,7 @@ namespace ClawCanopy.Prototype
         int _chair;
         float _lastCabYaw,_cabGrade,_footFov,_yaw,_pitch,_sendTimer=.05f,_serverYaw,_serverPitch,
               viewPitch,_lastInput,health=100,stamina=100;
-        bool _waitingForDeployment,_debugMenu,_runningSteps,_sprint,_brake,_reel,low,isLocalPlayer=true;
+        bool _waitingForDeployment,_debugMenu,_sprintExhausted,_runningSteps,_sprint,_brake,_reel,low,isLocalPlayer=true;
         bool CarryingCrew => false;
         bool IsDragging => false;
         bool IsDraggingLarge => false;

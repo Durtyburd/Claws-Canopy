@@ -132,6 +132,7 @@ namespace ClawCanopy.Prototype
         }
         private Vector2 _move;
         private bool _sprint, _reel, _brake;
+        private bool _sprintExhausted;
         // Local send history is independent of the host's recovery state.
         private bool _sentDrag, _sentReel;
         private float _yaw, _pitch, _serverYaw, _serverPitch, _sendTimer, _lastInput, _actionTime;
@@ -518,7 +519,10 @@ namespace ClawCanopy.Prototype
                 _controller.detectCollisions = true;
                 _controller.height = low ? 0.8f : 1.8f;
                 _controller.center = Vector3.up * (_controller.height / 2);
-                bool running = !CarryingCrew && fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0 && !IsDragging;
+                // Recover one second of stamina after exhaustion so held sprint cannot alternate every tick.
+                if (stamina <= 0) _sprintExhausted = true;
+                else if (stamina >= 12f) _sprintExhausted = false;
+                bool running = !CarryingCrew && fresh && _sprint && !low && !_sprintExhausted && _move.sqrMagnitude > 0 && !IsDragging;
                 _runningSteps = running;
                 stamina = Mathf.Clamp(stamina + Time.fixedDeltaTime * (running ? -18 : 12), 0, 100);
                 var move = Quaternion.Euler(0, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
@@ -694,7 +698,7 @@ namespace ClawCanopy.Prototype
                 health=100;
             }
             if (!deploy) health = returning && health <= 0 ? RecoveryHealth : 100;
-            charge = 100; stamina = 100;
+            charge = 100; stamina = 100; _sprintExhausted = false;
             _chair = 0; _boarding = 0; _holdingScreen = false; _launchNotice = null; low = false;
             if (_truck != null) { _truck.SetDriven(false); _truck = null; truckId = 0; }
             float offset = -2.25f + Players.IndexOf(this)*1.5f;

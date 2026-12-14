@@ -56,7 +56,7 @@ def reverse_source():
         "}", "void Hud() {", section(hud, "if (IsSpectator)", "Block(new Rect(24,606"), "}",
         "Vector3 Motion() {", line(fixed, r"bool fresh = Time.time - _lastInput[^;]+;"),
         "if (_truck != null) {", line(fixed, r"_truck\.SetDriverInput\([^;]+;"), "return default; }",
-        section(fixed, "bool running =", "if (launch &&"),
+        section(fixed, "if (stamina <= 0)", "if (launch &&"),
         line(fixed, r"float moveSpeed =[^;]+;"), "return move * moveSpeed; } } }",
     ])
 

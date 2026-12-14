@@ -2,6 +2,16 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 12:00 AM Eastern
+
+Preview only. Sprint requires 12 stamina to resume after reaching zero, about one second of ordinary regeneration. Held input no longer alternates speed on consecutive physics ticks. All 39 controls tests passed. RecoveryPrototype D47446AE predates this fix.
+
+Four RexTowPoseChecks baseline crossings completed with 342 readable samples. All failed deck clearance. West-south also recorded one rail hit and 130 overlap frames. No fix accepted. Online is comparing simulated and rendered poses. Do not increase the meal retry cap globally. Offline tests found slower rediscovery of newly reachable food.
+
+## December 13, 11:57 PM Eastern
+
+D47446AE passed local two-player rescue qan2ty3w and paired gait zf810iie (1.420 m common travel). Online owns an opt-in, separate RexTowPoseChecks export to diagnose bridge clipping. Animator tests small dinosaur stance constraints offline. Ecosystem checks failed meal selection. Controls covers sprint state replication at the source. HUD reviews tow feedback. Sound compares gains offline. Lead owns serial builds and integration. No production mix, rig or tow changes in this check.
+
 ## December 13, 11:54 PM Eastern
 
 RecoveryPrototype D47446AE built 11:52 PM Eastern, environment package passed. The truck exit fix is included. Host vision and tree and fog selection now share fixed species heights from three animated phase medians rounded to 5 cm. Compy 0.40 m, Raptor 1.20, Pachy 1.35, Iguanodon 3.70, Para 3.90 and Rex 4.00. These are rig estimates. Range, hearing and damage rules unchanged. At 18 m with red light the three tallest now miss the synthetic range boundary.

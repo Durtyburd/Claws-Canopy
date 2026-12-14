@@ -2,6 +2,14 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 12:16 AM Eastern
+
+CrewPreview SaveCheck injected a failing transport before network activation, verified an intact unlocked temporary slot and retried it with the same manager. All three wipes and the quota reset passed. The later disconnect null guard and mixed-key protection passed the 40-group offline suite including 19 menu paths. No live port conflict or user save involved. RecoveryPrototype still D47446AE.
+
+## December 14, 12:12 AM Eastern
+
+The post-exhaustion preview passed nine local playback cases at 05:11 UTC. All four tow datasets rule out a fixed anchor and modest pose correction as a complete deck repair. Online owns an isolated convex support test. Preserve all existing checks. Animator owns analytic leg motion tests. Ecosystem compares alternative food selection. Controls investigates failed host startup. HUD tests reverse boarding layout. Sound owns offline dinosaur footfalls. Lead retains serial builds. D47446AE remains the play package.
+
 ## December 14, 12:00 AM Eastern
 
 Preview only. Sprint requires 12 stamina to resume after reaching zero, about one second of ordinary regeneration. Held input no longer alternates speed on consecutive physics ticks. All 39 controls tests passed. RecoveryPrototype D47446AE predates this fix.

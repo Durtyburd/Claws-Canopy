@@ -336,7 +336,7 @@ class ControlsTests(unittest.TestCase):
                            cwd=directory, check=True)
 
     def test_save_slots(self):
-        for case in ("roundtrip", "corrupt", "duplicates", "failed-read", "failed-write", "gates"):
+        for case in ("roundtrip", "corrupt", "duplicates", "failed-read", "failed-write", "gates", "startup"):
             with self.subTest(case=case):
                 self.run_case("slots/" + case)
 

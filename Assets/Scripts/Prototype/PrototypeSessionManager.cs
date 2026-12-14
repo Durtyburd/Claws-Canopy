@@ -408,6 +408,8 @@ namespace ClawCanopy.Prototype
 
         public override void OnServerDisconnect(NetworkConnectionToClient connection)
         {
+            // Mirror may quit in Host mode after a bind failed before local connection setup.
+            if (connection == null) return;
             // Player.OnStopServer owns seat and interaction cleanup before its object is destroyed.
             base.OnServerDisconnect(connection);
         }

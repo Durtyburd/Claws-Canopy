@@ -25,12 +25,13 @@ namespace ClawCanopy.Prototype.SlotFixture
         public static void LogError(string message) {}
         public static void LogException(Exception error, object sender) => throw error;
     }
-    enum NetworkManagerMode { Offline }
+    enum NetworkManagerMode { Offline, Host }
     static class NetworkClient { public static bool active; }
     static class NetworkServer
     {
         public static bool active;
         public static readonly Connection localConnection = new();
+        public static void Shutdown() => active=false;
     }
     class Connection { public PrototypePlayer identity; }
     public sealed partial class PrototypePlayer
@@ -69,7 +70,8 @@ namespace ClawCanopy.Prototype.SlotFixture
     record WaitForSeconds(float seconds);
     public sealed partial class PrototypeSessionManager : ManagerBase
     {
-        NetworkManagerMode mode => NetworkManagerMode.Offline;
+        NetworkManagerMode mode;
+        bool failBind;
         internal readonly Shop Run = new();
         Shop _subscribedRun;
         readonly List<int> _spawnedTargets = new();
@@ -98,16 +100,20 @@ namespace ClawCanopy.Prototype.SlotFixture
         void StartHost()
         {
             starts++;
+            mode=NetworkManagerMode.Host;
+            if (failBind) throw new IOException("simulated bind error");
             NetworkServer.active = true;
             SubscribeToRun();
             Join(NetworkServer.localConnection);
         }
-        void StopHost()
+        void StopHost() => StopServer();
+        void StopServer()
         {
             PrototypePlayer.Active.Clear();
             NetworkServer.localConnection.identity = null;
             OnStopServer();
-            NetworkServer.active = false;
+            NetworkServer.Shutdown();
+            mode=NetworkManagerMode.Offline;
         }
         static void Require(bool ok,string reason)
         {
@@ -290,6 +296,24 @@ namespace ClawCanopy.Prototype.SlotFixture
             string saved = File.ReadAllText(path);
             switch (scenario)
             {
+                case "startup":
+                    StopHost();
+                    byte[] original=File.ReadAllBytes(path);
+                    failBind=true;
+                    int before=starts;
+                    for (int i=1;i<=2;i++)
+                    {
+                        Require(!TryHostSlot(1) && LobbyReady && starts==before+i &&
+                                !NetworkServer.active && _slotLock==null && _loaded==null &&
+                                _campPath==null && !string.IsNullOrEmpty(SaveError),"bind recovery");
+                        using (File.Open(path+".lock",FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
+                        Require(original.AsSpan().SequenceEqual(File.ReadAllBytes(path)),"bind failure changed bytes");
+                    }
+                    failBind=false;
+                    Open(1);
+                    Require(Run.ledger.Cash==124 && original.AsSpan().SequenceEqual(File.ReadAllBytes(path)),
+                            "retry changed original checkpoint");
+                    return;
                 case "owner":
                     Console.WriteLine("locked");
                     Require(Console.ReadLine() == "release","lost owner handshake");

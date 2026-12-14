@@ -67,13 +67,15 @@ namespace ClawCanopy.Prototype
             private bool _joining, _focusAddress;
             private readonly string[] _slots=new string[3];
             private int _slotRow;
-            private bool _choosingSlot, _waitForEnterRelease;
+            private bool _choosingSlot;
+            private int _heldEnterMask;
             private string _notice="";
             private GUIStyle _input;
 
             internal void Disconnected()
             {
-                _joining=_focusAddress=_choosingSlot=_waitForEnterRelease=false;
+                _joining=_focusAddress=_choosingSlot=false;
+                _heldEnterMask=0;
                 _notice="Disconnected from session.";
             }
 
@@ -109,12 +111,12 @@ namespace ClawCanopy.Prototype
             {
                 var e=Event.current;
                 var key=e.type==EventType.KeyDown ? e.keyCode : KeyCode.None;
-                bool enter=key==KeyCode.Return || key==KeyCode.KeypadEnter;
-                if (enter || key==KeyCode.Escape) e.Use();
-                // One press per host action, including Back and failed reads.
-                if (e.type==EventType.KeyUp && (e.keyCode==KeyCode.Return || e.keyCode==KeyCode.KeypadEnter))
-                    _waitForEnterRelease=false;
-                if (_waitForEnterRelease) enter=false;
+                // Both return keys must be released before another keyboard action.
+                int bit=e.keyCode==KeyCode.Return ? 1 : e.keyCode==KeyCode.KeypadEnter ? 2 : 0;
+                bool enter=e.type==EventType.KeyDown && bit!=0 && _heldEnterMask==0;
+                if (e.type==EventType.KeyUp) _heldEnterMask &= ~bit;
+                if (e.type==EventType.KeyDown && bit!=0) _heldEnterMask |= bit;
+                if ((bit!=0 && e.type==EventType.KeyDown) || key==KeyCode.Escape) e.Use();
                 if (NetworkClient.active)
                 {
                     Label(new Rect(72,338,680,45),"Connecting to "+manager.networkAddress,Paper,20,false,_body);
@@ -123,7 +125,7 @@ namespace ClawCanopy.Prototype
                     return;
                 }
                 // Mirror clears active before the transport finishes disconnecting.
-                if (manager.mode!=NetworkManagerMode.Offline)
+                if (!manager.LobbyReady)
                 {
                     Label(new Rect(72,338,432,45),"Disconnecting...",Paper,20,false,_body);
                     return;
@@ -174,7 +176,6 @@ namespace ClawCanopy.Prototype
                         for (int slot=1;slot<=_slots.Length;slot++) _slots[slot-1]=manager.SlotLabel(slot);
                         _slotRow=0;
                         _choosingSlot=true;
-                        _waitForEnterRelease=enter;
                     }
                     else if (i==1) _joining=_focusAddress=true;
                     else Application.Quit();
@@ -202,10 +203,14 @@ namespace ClawCanopy.Prototype
                     var area=new Rect(72,356+i*53,432,45);
                     if (e.type==EventType.MouseDown && area.Contains(e.mousePosition)) _slotRow=i;
                     if (!Button(area,back ? "BACK" : _slots[i],i==_slotRow) && !(enter && i==_slotRow)) continue;
-                    _waitForEnterRelease=enter;
                     _notice="";
                     if (back || manager.TryHostSlot(i+1)) _choosingSlot=false;
-                    else _notice=manager.SaveError;
+                    else
+                    {
+                        _choosingSlot=true;
+                        if (enter) _heldEnterMask |= key==KeyCode.Return ? 1 : 2;
+                        _notice=manager.SaveError;
+                    }
                     return;
                 }
             }

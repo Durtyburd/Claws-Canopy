@@ -102,14 +102,39 @@ namespace ClawCanopy.Prototype
             }
         }
 
-        private IEnumerator Open(int slot, bool fresh)
+        // Exercise real Mirror partial initialization without opening a network port.
+        private void RejectBind(string before)
+        {
+            var original = manager.transport;
+            var obj = new GameObject("Save check failing transport");
+            var fail = obj.AddComponent<FailedBindTransport>();
+            try
+            {
+                manager.transport = Transport.active = fail;
+                NetworkServer.listen = true;
+                Require(!manager.TryHostSlot(1) && fail.attempted && fail.stopped &&
+                    manager.LobbyReady && manager.SaveCheckClosed && !string.IsNullOrEmpty(manager.SaveError),
+                    "Failed host did not return to a clean retry state");
+                Require(File.ReadAllText(PathFor(1)) == before, "Failed host changed the checkpoint");
+                Note("Rejected transport startup, slot intact and unlocked");
+            }
+            finally
+            {
+                NetworkServer.listen = false;
+                manager.transport = Transport.active = original;
+                Destroy(obj);
+            }
+        }
+
+        private IEnumerator Open(int slot, bool fresh, string failBeforeRetry = null)
         {
             phase = $"open slot {slot} fresh={fresh}";
             CheckIsolation();
-            Require(manager.mode == NetworkManagerMode.Offline && !NetworkClient.active &&
+            Require(manager.LobbyReady && !NetworkClient.active &&
                 !NetworkServer.active && manager.SaveCheckClosed, "Previous host or lock still active");
             Require(File.Exists(PathFor(slot)) != fresh, "Unexpected pre-open file state");
             EmptyThird();
+            if (failBeforeRetry != null) RejectBind(failBeforeRetry);
             NetworkServer.listen = false; // Mirror resets this on every shutdown.
             Require(manager.TryHostSlot(slot), "Slot activation failed: " + manager.SaveError);
             yield return Until("host spawn", () => NetworkClient.ready && NetworkClient.localPlayer && RunState);
@@ -247,7 +272,7 @@ namespace ClawCanopy.Prototype
             string second = File.ReadAllText(PathFor(2));
             yield return Close();
             Require(File.ReadAllText(PathFor(1)) == first, "Slot 2 changed slot 1");
-            yield return Open(1, false);
+            yield return Open(1, false, first);
             CheckShop(1, 1, 125, true);
             yield return Wipe(1, switchDuringFall:true);
             yield return Close();

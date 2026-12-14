@@ -62,9 +62,16 @@ namespace ClawCanopy.Prototype
             catch (Exception) { return slot+"   SAVE UNREADABLE"; }
         }
 
+        // Mirror sets Host before binding. StopServer cannot reset its private mode
+        // when Listen throws before active, so allow retry only after clean shutdown.
+        private bool _hostStartRecovered;
+        internal bool LobbyReady => !NetworkServer.active && !NetworkClient.active &&
+            (mode == NetworkManagerMode.Offline || (_hostStartRecovered && mode == NetworkManagerMode.Host));
+
         internal bool TryHostSlot(int slot)
         {
-            if (mode!=NetworkManagerMode.Offline || NetworkClient.active || NetworkServer.active) return false;
+            if (!LobbyReady) return false;
+            bool starting = false;
             SaveError=null;
             try
             {
@@ -73,15 +80,31 @@ namespace ClawCanopy.Prototype
                 _slotLock=new FileStream(_campPath+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
                 _slot=slot;
                 _loaded=File.Exists(_campPath) ? ReadCamp(_campPath,slot) : null;
+                starting = true;
+                _hostStartRecovered = false;
                 StartHost();
                 if (NetworkServer.active) return true;
                 throw new IOException("Could not start host.");
             }
             catch (Exception error)
             {
-                if (NetworkServer.active) StopHost();
-                CloseSlot();
-                SaveError="Cannot open slot. Check save files and other running games.";
+                try
+                {
+                    if (starting && NetworkServer.active)
+                    {
+                        if (NetworkServer.localConnection != null) StopHost();
+                        else StopServer();
+                    }
+                    else if (starting && mode == NetworkManagerMode.Host && !NetworkClient.active)
+                    {
+                        NetworkServer.Shutdown();
+                        _hostStartRecovered = !NetworkServer.active && !NetworkClient.active;
+                    }
+                }
+                catch (Exception cleanup) { Debug.LogWarning(cleanup.ToString()); }
+                finally { CloseSlot(); }
+                SaveError = starting ? "Could not host. Check the network port and retry." :
+                    "Cannot open slot. Check save files and other running games.";
                 Debug.LogWarning(error.ToString());
                 return false;
             }

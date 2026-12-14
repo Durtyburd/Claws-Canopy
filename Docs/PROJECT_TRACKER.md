@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 6:22 AM Eastern
+
+M1 lead reverified 30 winch race schedules, 16 revision controls, eight cargo and receipt scenarios and the matched open/band approach. CrewPreview is idle. Animation owns a separate six-case UnloadCheck with real small cargo, a parked truck and flat, blocked and ledge controls. Lead owns any eventual gameplay change. Online audits safe refusal, Controls checks repeated input, HUD reviews available denial messages, Ecosystem reviews the boundary evidence and Sound checks existing listener transitions only. No recovery cue implementation pending Seth's choice. No change to the playable boundary or cargo policy.
+
+## December 14, 6:19 AM Eastern
+
+Forest edge comparison 111909-968 open and 111916-272 band passed after extending the truck approach and retreat windows at unchanged throttle. Initial 111721/111727 pair stopped 2.089 m short and stays excluded. At X 0 south the temporary exterior band stopped foot and truck approach for 20 held ticks. Retreat measured 5.68 and 3.409 m. Open leading faces crossed while roots remained supported. Projected forced exits and small unloads can intersect the barrier. These projections use the raw anchor and do not test the corrected voluntary exit. No boundary geometry shipped. Next check actual cargo release placement and safe fallback before adoption.
+
 ## December 14, 6:17 AM Eastern
 
 RecoveryPrototype 73E17ECE passed environment and highlight checks. Normal driver exits now use the authored side relative to a level heading, bounded ground support and full standing clearance. Forced cleanup and death still release the seat independently. The original +90° exit put the driver 1.89 m below a thin road. Windows capture 11:14:10 verified eight clear landings and eight refusals across mesh and solid decks, including low ceilings and missing ground. Controls 56/56. Moving trucks, steep slopes and guest replication still need coverage.

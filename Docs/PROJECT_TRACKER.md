@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:17 AM Eastern
+
+354399b published. Independent reviews agree on both payouts, 40 switch hits and eight readable guest captures. All 28 peer checkpoints had one listener and playing canopy, with no continuous audio measurement. Controls traced a candidate 32 m walk after exit. The Rex center remained within the pad in 300/300 loose samples while the root qualified in 200/300. Earlier braking remains a hypothesis because the root rotates during stopping. Animator owns the next preview-only Rex pickup and pad comparison in ReturnHaulCheck and Tools/Art/RexReturn. Lead retains serial builds.
+
 ## December 14, 8:15 AM Eastern
 
 Lead verified the Windows preview and two local guest switch runs. Contract a46fe560 paid $112 including $22 bonus. Base d5d13dfb paid $90. Both updated quota once, removed the staged Raptor, recorded one receipt and rejected two empty retries and a duplicate. Seven verifier groups pass after comparing the expiry to the dispatch plus four seconds in the same arithmetic order as the server. All eight guest captures show expected totals and prompts. Singular receipt wording needs polish. Online and HUD own independent evidence reviews, Sound checks listener evidence. Controls is tracing the walk to the switch. Full player-operated hunt to payout remains open.

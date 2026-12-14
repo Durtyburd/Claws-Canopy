@@ -1,6 +1,16 @@
 # Project tracker
 
-Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
+Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
+
+## December 14, 12:28 AM Eastern
+
+RecoveryPrototype CEE2A62A built 12:26 AM Eastern includes the sprint exhaustion and co-op retry fixes. Environment and temporary slot checks passed, including startup failure and retry. Experimental collision shapes require explicit test flags and remain disabled in play.
+
+Online owns west-north contact tracing. Controls owns narrow focus recovery after missed Enter release. HUD verifies slot layout. Animator investigates leg alignment, Ecosystem compares terrain escape routes and Sound tests gait events offline. Lead runs all packages in sequence.
+
+## December 14, 12:18 AM Eastern
+
+Reject the experimental full-body convex shapes. CrewPreview RexEnvelopeChecks 05:17 UTC had rail hits on all four routes, a six-second west-north stall and 0.822â€“1.309 m peak below-deck depths. The remaining three routes cleared but exceeded the deck and stretch limits. Keep this opt-in diagnostic separate from play. Online reviews contact ownership.
 
 ## December 14, 12:16 AM Eastern
 
@@ -62,7 +72,7 @@ The play build is in use. Leave it running and keep graphical trials queued. Lob
 
 ## December 13, 11:03 PM Eastern
 
-CrewPreview reran all four adult Rex crossings serially after the animation fix. All cleared with zero rail hits. All failed the 5 cm deck limit. In west south, west north, east north and east south order, worst skin depths were 2.422, 2.435, 2.512 and 2.298 m. Reconstructed source depths still reached 2.011, 2.009, 2.040 and 1.991 m. The nearest hull was Head_M in every case. Inspect head support before adjusting the visual rotation limits. West north also exceeded 3× on seven samples. See Builds/CrewPreview/RexBridgeChecks per-crossing deckPair.txt.
+CrewPreview reran all four adult Rex crossings serially after the animation fix. All cleared with zero rail hits. All failed the 5 cm deck limit. In west south, west north, east north and east south order, worst skin depths were 2.422, 2.435, 2.512 and 2.298 m. Reconstructed source depths still reached 2.011, 2.009, 2.040 and 1.991 m. The nearest hull was Head_M in every case. Inspect head support before adjusting the visual rotation limits. West north also exceeded 3Ã— on seven samples. See Builds/CrewPreview/RexBridgeChecks per-crossing deckPair.txt.
 
 Online owns the grass-free observer fix after the first fog shelter staging failure. Animation tests foot weights offline. Ecosystem tests bounded spawn fallback, Controls tests footstep reach, Audio prototypes travel-based footsteps and HUD reviews build identification. Lead holds the build queue.
 
@@ -353,19 +363,19 @@ Windows host check passed for six species, three offers tied to the roster, move
 
 [Pause menu studies](PauseMenus.html) compare logging crew, orbital and field notebook designs. Press 1, 2 or 3 to switch. The selected logging crew design now opens on Escape. Crew list and quota use the session state. Contract selection is live. Voice is pending. Check mouse and keyboard interaction against a second player. The local Roman CHACORNAC Fire package includes campfire, flame, firelight and firefly prefabs. No fire placement or vendor redistribution in this checkpoint.
 
-## River and lighting — December 13
+## River and lighting â€” December 13
 
 Both channel edges now descend into the bed. Reduced visibility follows the camera depth. The current game lets players walk along the bed. Swimming, drowning and winch-based vehicle recovery remain open. The three darkest periods are prototype timing choices. No remote player acceptance yet.
 
 Pachycephalosaurus is archived in SourceArt/Creatures/Originals. Its 4,394 triangles, 26 skin joints and three images imported in Blender. No clips are embedded. Raw height 0.557 m. Check limb mapping and scale before authoring animation. Both species now spawn in the forest with adapted rigs.
 
-## Orbital shop, pod and cargo pad — December 13
+## Orbital shop, pod and cargo pad â€” December 13
 
 The host test deploys from the ship, verifies the truck interlock, launches an unloaded carcass once, checks the seated screen hold and returns to the ship. A second deployment checks a fatal pad launch. Boarding uses four exclusive seats with a two-second hold. Test with a remote player before accepting the 30-second warning, disconnects and simultaneous chair claims. The shop is a separate room in the same scene with a prototype health purchase. Travel is instantaneous and seating still needs character poses.
 
 The user-supplied Compy is archived under SourceArt/Creatures. Blender removed a disconnected eight-triangle strip from the processed copy. The model has skinning and no embedded clips. The adapted rig is in the Windows build. Group carrying remains open.
 
-## Northern ridge, stalking and light · December 13
+## Northern ridge, stalking and light Â· December 13
 
 Three northern strips follow ForestRidgeRoad, with grades up to 3.15 m above the junction and bends up to 8.4 m from the former straight route. Existing bridge and turnout connections remain. The host drove an unloaded truck up the ridge and back down to the next junction. Full throttle on the forest soil probe reached 3.18 m/s. The loaded recovery test now follows the curved ridge, crosses both bridges with one small carcass and verifies one payout and removal on manual launch. Large tows and remote co-op still need testing.
 
@@ -375,17 +385,17 @@ The original split landmark stays in place. The second user-supplied GLB is arch
 
 The darker night keeps the road visible in silhouette. F switches power, middle click selects the lens and scrolling up concentrates the light. See [Windows comparisons](ForestReview.md) for staged beam settings. Physical mouse input and a second networked player still need a hands-on check.
 
-## Earlier forest floor and old logging loop · December 13
+## Earlier forest floor and old logging loop Â· December 13
 
 The existing return loop connects camp, west bridge, north logging road, east bridge and return road. ForestFloorBuilder now plants the shoulders and fragments of the centre strip while preserving the wheel paths. The bake adds 90,317 verge grass clumps, 22,406 broadleaf plants, 3,564 small ferns, 8,655 creeping plants and 19,843 leaf clusters. These are authored counts across the map. Camera distance and frustum tests control how many cells submit draws. The separate 50 hiding patches remain intact.
 
 The first Windows review showed an abrupt clearing around logs and the river camera faced a trunk. The follow-up adds low growth near obstacles and moves the camera. Review [the matched views](ForestReview.md) for remaining transitions. The environment owner should address road junction seams, straight banks and abrupt distant foliage transitions next. The performance owner still needs to measure frame times with a loaded truck.
 
-## Forest checkpoint · December 13, west spur
+## Forest checkpoint Â· December 13, west spur
 
 - The host test drove the revised truck across both bridges and along the west spur to the log barrier. A separate scripted walk dragged an articulated raptor through the gap, then tested release and expired input. The winch test restages the cargo at the truck. Loaded turning, remote co-op and a continuous recovery still need playtesting.
 - Use the 1.8 m player as the scale reference. The playable truck keeps the original proportions at 6.2 m long, 2.61 m wide and 3.34 m to the top of the boom. Wheel contacts follow the imported tire positions. Driver eye height is about 2.36 m above the truck origin. Inspect the cab view, seat animation, physical envelope and other props in play.
-- Giant redwoods use 76.2–91.44 m nominal height. LOD0 triangle sections at 1.4 m indicate about 5.8–8.1 m across on upright trees. The split landmark uses two leaning stems. Preserve the existing [forest reference](ArtReferences/RedwoodForestConcept.jpg).
+- Giant redwoods use 76.2â€“91.44 m nominal height. LOD0 triangle sections at 1.4 m indicate about 5.8â€“8.1 m across on upright trees. The split landmark uses two leaning stems. Preserve the existing [forest reference](ArtReferences/RedwoodForestConcept.jpg).
 - The current bake has 50 tall patches and 43,301 clumps across 210 grass cells. Animals already in fitting cover can wait for a close approach. Iguanodon may wait in undersized patches. Protruding anatomy stays visible. Active cover selection and pose changes remain open.
 - The standalone host check verified all seven wet road sections with solid bed below water and dry shoulder above it. The tall grass check exercises centred and edge cases, a large animal, and the Iguanodon exception.
 - Visual acceptance remains pending. Review road texture, inset water, foliage, silhouettes and rock visibility from the actual driver view. Waterfall, ridge work and measured frame times remain open.

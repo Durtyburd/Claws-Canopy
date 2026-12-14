@@ -102,6 +102,10 @@ namespace ClawCanopy.Prototype
         private Texture2D _pixels;
         private RexRailObserver _observer;
         private DeckPair _pair;
+        private bool _exportPoses, _crossed;
+        private BinaryWriter _poses;
+        private bool _trialEnvelope;
+        private TowEnvelope _envelope;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartRequested()
@@ -111,7 +115,15 @@ namespace ClawCanopy.Prototype
                 !Array.Exists(args, a => a == "-cs-rex-bridge-check")) return;
             foreach (var a in args)
                 if (a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) && a != "-csdev" &&
-                    a != "-cs-rex-bridge-check" && a != "-cs-head-fit" && a != "-cs-crossing") return;
+                    a != "-cs-rex-bridge-check" && a != "-cs-head-fit" && a != "-cs-crossing" &&
+                    a != "-cs-tow-pose-sweep" && a != "-cs-tow-envelope") return;
+            bool envelope = Array.IndexOf(args, "-cs-tow-envelope") >= 0;
+            if (envelope && Array.IndexOf(args, "-cs-head-fit") >= 0)
+            {
+                Debug.LogError("Head fit and envelope are separate trials");
+                Application.Quit(2);
+                return;
+            }
             int index = Array.IndexOf(args, "-cs-crossing");
             string trial = index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
             if (index != Array.LastIndexOf(args, "-cs-crossing") ||
@@ -124,8 +136,15 @@ namespace ClawCanopy.Prototype
             }
             var test = new GameObject("Local Rex crossing").AddComponent<RexBridgeHaulCheck>();
             test._trialHead=Array.IndexOf(args,"-cs-head-fit")>=0;
+            test._trialEnvelope = envelope;
+            test._exportPoses = envelope || Array.IndexOf(args, "-cs-tow-pose-sweep") >= 0;
             test._trial = trial;
             test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, test._trialHead ? "RexHeadFitChecks" : "RexBridgeChecks", trial);
+            if (envelope)
+                test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "RexEnvelopeChecks", trial);
+            else if (test._exportPoses)
+                test._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                    "RexTowPoseChecks", test._trialHead ? "head-fit" : "baseline", trial);
             test._deadline = Time.realtimeSinceStartup + 155;
             test._previousDt = Time.captureDeltaTime;
             test.StartCoroutine(test.Guard(test.Run()));
@@ -162,6 +181,9 @@ namespace ClawCanopy.Prototype
         private IEnumerator Run()
         {
             Directory.CreateDirectory(_folder);
+            if (_exportPoses)
+                _poses = new BinaryWriter(new FileStream(Path.Combine(_folder, "towPose.bin"),
+                    FileMode.Create, FileAccess.Write, FileShare.Read, 65536));
             File.WriteAllText(Path.Combine(_folder, "deckPair.txt"), "Awaiting peak deck sample");
             File.WriteAllText(Path.Combine(_folder, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             yield return null;
@@ -221,10 +243,18 @@ namespace ClawCanopy.Prototype
             Require(rig && rig.IsActive && _joints.Length == 14 && rig.ArticulatedBodyCount == 14 &&
                 _skin.sharedMesh.name.StartsWith("Fallen "), "Missing adult articulated skin");
             _pair = new DeckPair(this);
+            if (_trialEnvelope)
+            {
+                _envelope = new TowEnvelope(this);
+                _pair.InstallEnvelope(this, _envelope);
+                _hulls = _cargo.GetComponentsInChildren<Collider>();
+            }
+            if (_exportPoses) _pair.WriteHeader(this, _poses);
             _observer = _rails[0].gameObject.AddComponent<RexRailObserver>();
             _observer.Load = _cargo.transform;
             _observer.Truck = _truck.transform;
             yield return new WaitForSeconds(2f);
+            _envelope?.Check(false);
             var com = _cargo.Body.worldCenterOfMass;
             Require(player.StageDevelopmentView(com + Vector3.right * 2, com), "Cannot position observer");
             Physics.SyncTransforms();
@@ -239,6 +269,8 @@ namespace ClawCanopy.Prototype
                 yield return null;
             }
 
+            _envelope?.Check(true);
+            _envelope?.Save();
             SetupCamera();
             _truck.SetDriven(true);
             _trace = new StreamWriter(Path.Combine(_folder, "tow.csv"), false);
@@ -257,7 +289,9 @@ namespace ClawCanopy.Prototype
                 previous = _ticks;
                 Require(_cargo.IsSecured && _winch.SecuredCount == 1 && !_cargo.Body.isKinematic &&
                     _truck.CanDrive && manager.Run.IsNightActive, "Lost dynamic tow or driver");
+                _envelope?.Check(true);
                 Sample();
+                if (_exportPoses && (_samples - 1) % 10 == 0) _pair.WritePose(this, _poses);
                 float at = Progress(_cargo.Body.worldCenterOfMass);
                 if (i == 0)
                 {
@@ -283,8 +317,10 @@ namespace ClawCanopy.Prototype
                     Drive(at);
                 }
             }
+            if (_exportPoses && (_samples - 1) % 10 != 0) _pair.WritePose(this, _poses);
             Capture("stop");
             Require(entered && passed && stopped >= 50 && _rear > _halfSpan, "Incomplete crossing");
+            _crossed = true;
             Require(_deckFrames > 0, "No skin sampled over the flat bridge deck");
             Require(_maxDepth <= DeckTolerance, "Skin below bridge deck by more than 5 cm");
             Require(_observer.LoadHits == 0 && _observer.TruckHits == 0 && _railFrames == 0, "Rail contact or overlap");
@@ -438,6 +474,308 @@ namespace ClawCanopy.Prototype
             _samples++;
         }
 
+        // Fixture-only collision experiment. TOWPOSE1 stays byte-compatible:
+        // its supports remain authored primitives, the sidecar adds body-local hulls.
+        private sealed class TowEnvelope
+        {
+            [Serializable]
+            private sealed class Hull
+            {
+                public int slot, regionVertices;
+                public string owner;
+                public Vector3[] vertices;
+                public int[] triangles;
+                public Vector3 com, inertia;
+                public Quaternion inertiaRotation;
+                public float mass;
+            }
+
+            [Serializable]
+            private sealed class Evidence
+            {
+                public string format = "TOWENVELOPE1";
+                public string coordinates = "Unshrunk input mesh in TOWPOSE1 body slot source space. Cooked faces may differ.";
+                public string metrics = "Binary and signed deck distances use authored primitives only. Rail gates and live closest gap include added hulls.";
+                public string trial;
+                public int originalPairs, selfIgnores, truckIgnores, checks, initialGroundPairs;
+                public float initialGroundMax, maxComDelta, maxInertiaDelta, maxRotationDelta;
+                public List<string> initialOverlaps = new List<string>();
+                public List<Hull> hulls = new List<Hull>();
+            }
+
+            private readonly Evidence _data = new Evidence();
+            private readonly MeshCollider[] _added = new MeshCollider[15];
+            private readonly List<(Collider a, Collider b, bool ignored)> _pairs = new List<(Collider, Collider, bool)>();
+            private readonly List<(Collider a, Collider b)> _ignored = new List<(Collider, Collider)>();
+            private readonly string _path;
+            private Rigidbody[] _bodies;
+            private Collider[] _truckSolids;
+
+            internal TowEnvelope(RexBridgeHaulCheck test)
+            {
+                _data.trial = test._trial;
+                _path = Path.Combine(test._folder, "envelope.json");
+                Save();
+            }
+
+            internal void Save() => File.WriteAllText(_path, JsonUtility.ToJson(_data, true));
+
+            private static bool Finite(Vector3 v) => float.IsFinite(v.sqrMagnitude);
+
+            // Incremental convex hull of at most 26 directional extrema. Seed with
+            // a noncoplanar tetrahedron, replace visible faces along their horizon.
+            private static int[] Triangulate(Vector3[] v)
+            {
+                Require(v.Length >= 4, "Too few support points");
+                int Farthest(Func<Vector3, float> score)
+                {
+                    float best = -1;
+                    int id = -1;
+                    for (int i = 0; i < v.Length; ++i)
+                    {
+                        float value = score(v[i]);
+                        if (value > best) { best = value; id = i; }
+                    }
+                    Require(best > 1e-6f, "Degenerate envelope");
+                    return id;
+                }
+                int b = Farthest(p => (p-v[0]).magnitude);
+                int c = Farthest(p => Vector3.Cross(v[b]-v[0], p-v[0]).magnitude);
+                var normal = Vector3.Cross(v[b]-v[0], v[c]-v[0]).normalized;
+                int d = Farthest(p => Mathf.Abs(Vector3.Dot(normal, p-v[0])));
+                var inside = (v[0]+v[b]+v[c]+v[d])*.25f;
+                var faces = new List<(int i, int j, int k, Vector3 n)>();
+                void Face(int x, int y, int z)
+                {
+                    var n = Vector3.Cross(v[y]-v[x], v[z]-v[x]);
+                    Require(n.magnitude > 1e-7f, "Degenerate support face");
+                    n /= n.magnitude;
+                    if (Vector3.Dot(n, inside-v[x]) > 0) { (y,z) = (z,y); n = -n; }
+                    faces.Add((x,y,z,n));
+                }
+                Face(0,b,c); Face(0,c,d); Face(0,d,b); Face(b,c,d);
+                var edges = new List<(int,int)>();
+                void Edge(int x, int y)
+                {
+                    if (!edges.Remove((y,x))) edges.Add((x,y));
+                }
+                for (int i = 1; i < v.Length; ++i)
+                {
+                    if (i == b || i == c || i == d) continue;
+                    edges.Clear();
+                    for (int j = faces.Count-1; j >= 0; --j)
+                    {
+                        var f = faces[j];
+                        if (Vector3.Dot(f.n, v[i]-v[f.i]) <= 1e-6f) continue;
+                        Edge(f.i,f.j); Edge(f.j,f.k); Edge(f.k,f.i);
+                        faces.RemoveAt(j);
+                    }
+                    foreach (var e in edges) Face(e.Item1, e.Item2, i);
+                }
+                var indices = new List<int>();
+                edges.Clear();
+                foreach (var f in faces)
+                {
+                    foreach (var p in v) Require(Vector3.Dot(f.n, p-v[f.i]) < .0001f, "Nonconvex support");
+                    Edge(f.i,f.j); Edge(f.j,f.k); Edge(f.k,f.i);
+                    indices.Add(f.i); indices.Add(f.j); indices.Add(f.k);
+                }
+                Require(edges.Count == 0 && faces.Count >= 4 && faces.Count <= 48, "Open or invalid support");
+                return indices.ToArray();
+            }
+
+            private static Vector3[] Extrema(List<Vector3> region, Matrix4x4 local)
+            {
+                Require(region.Count > 0, "Empty dominant region");
+                var points = new List<Vector3>();
+                for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    var direction = new Vector3(x,y,z);
+                    float best = float.NegativeInfinity;
+                    Vector3 chosen = default;
+                    foreach (var p in region)
+                    {
+                        float score = Vector3.Dot(p, direction);
+                        if (score > best) { chosen = p; best = score; }
+                    }
+                    var vertex = local.MultiplyPoint3x4(chosen);
+                    Require(Finite(vertex), "Nonfinite support point");
+                    if (!points.Exists(p => (p-vertex).sqrMagnitude < 1e-10f)) points.Add(vertex);
+                }
+                return points.ToArray();
+            }
+
+            internal void Install(RexBridgeHaulCheck test, Rigidbody[] bodies, Collider[] solids,
+                Matrix4x4[] bind, Vector3[] rest, BoneWeight[] weights)
+            {
+                Require(bodies.Length == _added.Length && solids.Length == bodies.Length, "Unexpected envelope baseline");
+                _bodies = bodies;
+                _truckSolids = Array.FindAll(test._truck.GetComponentsInChildren<Collider>(),
+                    h => h.enabled && !h.isTrigger);
+                Require(_truckSolids.Length > 0, "Missing truck colliders");
+                for (int i = 0; i < solids.Length; i++)
+                for (int j = 0; j < i; j++)
+                    _pairs.Add((solids[i], solids[j], Physics.GetIgnoreCollision(solids[i], solids[j])));
+                _data.originalPairs = _pairs.Count;
+
+                var groups = new List<Vector3>[bodies.Length];
+                for (int i = 0; i < groups.Length; i++) groups[i] = new List<Vector3>();
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    var w = weights[i];
+                    Require(Finite(rest[i]) && float.IsFinite(w.weight0+w.weight1+w.weight2+w.weight3),
+                        "Nonfinite fallen binding");
+                    int slot = w.boneIndex0;
+                    float best = w.weight0;
+                    if (w.weight1 > best) { slot = w.boneIndex1; best = w.weight1; }
+                    if (w.weight2 > best) { slot = w.boneIndex2; best = w.weight2; }
+                    if (w.weight3 > best) slot = w.boneIndex3;
+                    groups[slot].Add(bind[0].MultiplyPoint3x4(rest[i]));
+                }
+                // Freeze the original numerical properties before registering any
+                // new shape. Automatic recomputation would move the cable endpoint.
+                var inverse = bind[0].inverse;
+                for (int i = 0; i < bodies.Length; i++)
+                {
+                    var body = bodies[i];
+                    var h = new Hull { slot=i, owner=body.name, regionVertices=groups[i].Count,
+                        vertices=Extrema(groups[i], bind[i]*inverse), mass=body.mass, com=body.centerOfMass,
+                        inertia=body.inertiaTensor, inertiaRotation=body.inertiaTensorRotation };
+                    h.triangles = Triangulate(h.vertices);
+                    Require(!body.isKinematic && Finite(h.com) && Finite(h.inertia) &&
+                        h.inertia.x > 0 && h.inertia.y > 0 && h.inertia.z > 0 &&
+                        float.IsFinite(h.mass) && h.mass > 0 && float.IsFinite(Quaternion.Dot(h.inertiaRotation,h.inertiaRotation)),
+                        "Invalid original rigidbody " + body.name);
+                    _data.hulls.Add(h);
+                }
+                Save();
+                foreach (var h in _data.hulls)
+                {
+                    var body = bodies[h.slot];
+                    body.automaticCenterOfMass = false;
+                    body.automaticInertiaTensor = false;
+                    body.centerOfMass = h.com;
+                    body.inertiaTensorRotation = h.inertiaRotation;
+                    body.inertiaTensor = h.inertia;
+                }
+                foreach (var h in _data.hulls)
+                {
+                    var body = bodies[h.slot];
+                    var template = Array.Find(solids, item => item.attachedRigidbody == body);
+                    var go = new GameObject("Envelope_" + body.name) { layer = template.gameObject.layer };
+                    go.transform.SetParent(body.transform, false);
+                    var mesh = new Mesh { name = go.name, vertices = h.vertices, triangles = h.triangles };
+                    mesh.RecalculateBounds();
+                    var added = go.AddComponent<MeshCollider>();
+                    added.convex = true;
+                    added.sharedMaterial = template.sharedMaterial;
+                    added.contactOffset = template.contactOffset;
+                    added.sharedMesh = mesh;
+                    _added[h.slot] = added;
+                }
+                Physics.SyncTransforms();
+                void Ignore(Collider a, Collider b)
+                {
+                    if (a.attachedRigidbody == b.attachedRigidbody) return;
+                    Physics.IgnoreCollision(a, b, true);
+                    _ignored.Add((a,b));
+                }
+                for (int i = 0; i < _added.Length; i++)
+                {
+                    foreach (var old in solids) Ignore(_added[i], old);
+                    for (int j = 0; j < i; j++) Ignore(_added[i], _added[j]);
+                }
+                _data.selfIgnores = _ignored.Count;
+                Check(false);
+                bool unexpected = false;
+                foreach (var h in _added)
+                {
+                    // Probe the cooked solid along a line through an interior point.
+                    Vector3 center = Vector3.zero;
+                    var vertices = _data.hulls[Array.IndexOf(_added,h)].vertices;
+                    foreach (var v in vertices) center += h.transform.TransformPoint(v);
+                    center /= vertices.Length;
+                    Require(h.Raycast(new Ray(center+Vector3.up*12, Vector3.down), out var hit, 24) &&
+                        hit.collider == h && Finite(hit.point), "No cooked convex support " + h.name);
+                    var bounds = h.bounds;
+                    foreach (var other in Physics.OverlapBox(bounds.center, bounds.extents, Quaternion.identity,
+                                 ~0, QueryTriggerInteraction.Ignore))
+                    {
+                        if (other.transform.IsChildOf(test._cargo.transform)) continue;
+                        if (!Physics.ComputePenetration(h,h.transform.position,h.transform.rotation,
+                            other,other.transform.position,other.transform.rotation,out _,out float depth)) continue;
+                        Require(float.IsFinite(depth), "Invalid initial penetration");
+                        bool ground = other is MeshCollider && (other.name.StartsWith("Dirt route - ") ||
+                            other.name.EndsWith("shaped forest terrain"));
+                        _data.initialOverlaps.Add(FormattableString.Invariant(
+                            $"{h.name} other={other.name} ground={ground} depth={depth:F6}"));
+                        if (!ground) unexpected = true;
+                        else
+                        {
+                            _data.initialGroundPairs++;
+                            _data.initialGroundMax = Mathf.Max(_data.initialGroundMax, depth);
+                        }
+                    }
+                }
+                Save();
+                Require(!unexpected, "Unexpected initial non-ground penetration, see envelope.json");
+            }
+
+            internal void Check(bool secured)
+            {
+                foreach (var pair in _pairs)
+                    Require(Physics.GetIgnoreCollision(pair.a,pair.b) == pair.ignored, "Authored self pair changed");
+                foreach (var pair in _ignored)
+                    Require(Physics.GetIgnoreCollision(pair.a,pair.b), "Added self filter lost");
+                int truckPairs = 0;
+                foreach (var h in _data.hulls)
+                {
+                    var body = _bodies[h.slot];
+                    var collider = _added[h.slot];
+                    Require(collider && collider.attachedRigidbody == body && collider.transform.parent == body.transform &&
+                        collider.convex && collider.sharedMesh && !collider.isTrigger && collider.enabled &&
+                        collider.gameObject.activeInHierarchy && Finite(collider.bounds.center) &&
+                        Finite(collider.bounds.size) && collider.bounds.size.sqrMagnitude > 0 &&
+                        Finite(body.position) && Finite(body.linearVelocity) && Finite(body.angularVelocity) &&
+                        float.IsFinite(Quaternion.Dot(body.rotation,body.rotation)), "Invalid envelope owner or geometry");
+                    float com = Vector3.Distance(h.com,body.centerOfMass);
+                    float inertia = Vector3.Distance(h.inertia,body.inertiaTensor);
+                    float angle = Quaternion.Angle(h.inertiaRotation,body.inertiaTensorRotation);
+                    Require(com < .00001f && inertia < .00001f * Mathf.Max(1,h.inertia.magnitude) &&
+                        angle < .1f && h.mass == body.mass && !body.automaticCenterOfMass &&
+                        !body.automaticInertiaTensor, "Envelope changed mass properties on " + h.owner);
+                    _data.maxComDelta = Mathf.Max(_data.maxComDelta,com);
+                    _data.maxInertiaDelta = Mathf.Max(_data.maxInertiaDelta,inertia);
+                    _data.maxRotationDelta = Mathf.Max(_data.maxRotationDelta,angle);
+                    if (!secured) continue;
+                    foreach (var truck in _truckSolids)
+                    {
+                        Require(Physics.GetIgnoreCollision(collider,truck), "Missing winch truck ignore");
+                        truckPairs++;
+                    }
+                }
+                _data.truckIgnores = truckPairs;
+                _data.checks++;
+            }
+
+            internal void Closest(Vector3 vertex, ref float nearest, ref string name)
+            {
+                foreach (var collider in _added)
+                {
+                    float gap = Vector3.Distance(vertex,collider.ClosestPoint(vertex));
+                    Require(float.IsFinite(gap), "Invalid envelope clearance");
+                    if (gap < nearest) { nearest = gap; name = collider.name; }
+                }
+            }
+
+            internal string Summary() => FormattableString.Invariant(
+                $"envelope.json added={_data.hulls.Count} initialGroundPairs={_data.initialGroundPairs} initialGroundMax={_data.initialGroundMax:F6} truckIgnores={_data.truckIgnores} checks={_data.checks}");
+        }
+
+
         // Hold only the worst deck frame. All poses, collider queries and baked
         // vertices come from the same post-Follow sample, before the next solver step.
         private sealed class DeckPair
@@ -494,6 +832,123 @@ namespace ClawCanopy.Prototype
                 _end = new Vector3[_solid.Length];
                 _radius = new float[_solid.Length];
             }
+
+            // tow_pose.py reads this little-endian stream. Reuse the paired source
+            // mapping and exact post-Follow bake from Sample, without a second bake.
+            internal int Frames { get; private set; }
+
+            internal void InstallEnvelope(RexBridgeHaulCheck test, TowEnvelope envelope) =>
+                envelope.Install(test, _body, _solid, _bind, _rest, _weights);
+
+            private static void Point(BinaryWriter w, Vector3 p)
+            {
+                w.Write(p.x); w.Write(p.y); w.Write(p.z);
+            }
+
+            private static void Affine(BinaryWriter w, Matrix4x4 m)
+            {
+                for (int row = 0; row < 3; row++)
+                    for (int col = 0; col < 4; col++) w.Write(m[row, col]);
+            }
+
+            private static void Label(BinaryWriter w, string text)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+                w.Write(bytes.Length);
+                w.Write(bytes);
+            }
+
+            internal void WriteHeader(RexBridgeHaulCheck t, BinaryWriter w)
+            {
+                w.Write(System.Text.Encoding.ASCII.GetBytes("TOWPOSE1"));
+                Label(w, t._trial);
+                w.Write(t._trialHead ? 1 : 0);
+                w.Write(Dt); w.Write(10);
+                w.Write(_body.Length); w.Write(_solid.Length);
+                w.Write(_rest.Length); w.Write(t._indices.Length);
+                for (int i = 0; i < _body.Length; i++)
+                {
+                    Label(w, _body[i].name);
+                    Affine(w, _bind[i]);
+                }
+                foreach (var hull in _solid)
+                {
+                    int slot = Array.IndexOf(_body, hull.attachedRigidbody);
+                    Require(slot >= 0, "Unmapped support " + hull.name);
+                    Label(w, hull.name);
+                    w.Write(slot);
+                    if (hull is CapsuleCollider c)
+                    {
+                        w.Write(c.direction); Point(w, c.center);
+                        w.Write(c.radius); w.Write(c.height);
+                    }
+                    else if (hull is SphereCollider s)
+                    {
+                        w.Write(-1); Point(w, s.center);
+                        w.Write(s.radius); w.Write(0f);
+                    }
+                    else throw new InvalidOperationException("Unknown tow support " + hull.GetType().Name);
+                }
+                foreach (var p in _rest) Point(w, p);
+                foreach (var b in _weights)
+                {
+                    w.Write(b.boneIndex0); w.Write(b.boneIndex1); w.Write(b.boneIndex2); w.Write(b.boneIndex3);
+                    w.Write(b.weight0); w.Write(b.weight1); w.Write(b.weight2); w.Write(b.weight3);
+                }
+                foreach (int index in t._indices) w.Write(index);
+            }
+
+            internal void WritePose(RexBridgeHaulCheck t, BinaryWriter w)
+            {
+                Require(t._points.Count == _rest.Length, "Tow topology changed");
+                int step = t._samples - 1;
+                w.Write(step); w.Write(step * Dt);
+                Point(w, t._center); w.Write(t._flatHalfWidth); w.Write(t._halfSpan);
+                foreach (var rail in t._rails)
+                {
+                    var bounds = rail.bounds;
+                    Point(w, bounds.min); Point(w, bounds.max);
+                }
+                var local = t._cargo.transform.worldToLocalMatrix;
+                for (int i = 0; i < _body.Length; i++)
+                {
+                    var q = _body[i].rotation;
+                    Point(w, _body[i].position);
+                    w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w);
+                    Affine(w, _source[i].localToWorldMatrix);
+                    Affine(w, local * _render[i].localToWorldMatrix);
+                }
+                foreach (var hull in _solid)
+                {
+                    Require(hull && hull.enabled && !hull.isTrigger && hull.gameObject.activeInHierarchy,
+                        "Inactive tow support");
+                    var transform = hull.transform;
+                    Affine(w, transform.localToWorldMatrix);
+                    var scale = transform.lossyScale;
+                    scale = new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
+                    Vector3 center, half = Vector3.zero;
+                    float radius;
+                    if (hull is CapsuleCollider c)
+                    {
+                        int axis = c.direction;
+                        center = transform.TransformPoint(c.center);
+                        radius = c.radius * Mathf.Max(scale[(axis + 1) % 3], scale[(axis + 2) % 3]);
+                        half[axis] = Mathf.Max(0, c.height * scale[axis] * .5f - radius);
+                        half = transform.TransformDirection(half);
+                    }
+                    else
+                    {
+                        var sphere = (SphereCollider)hull;
+                        center = transform.TransformPoint(sphere.center);
+                        radius = sphere.radius * Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
+                    }
+                    Point(w, center - half); Point(w, center + half); w.Write(radius);
+                }
+                var toLocal = local * t._skin.transform.localToWorldMatrix;
+                foreach (var p in t._points) Point(w, toLocal.MultiplyPoint3x4(p));
+                Frames++;
+            }
+
 
             private static string V(Vector3 v) => FormattableString.Invariant($"({v.x:F6} {v.y:F6} {v.z:F6})");
 
@@ -560,6 +1015,11 @@ namespace ClawCanopy.Prototype
                     float gap = Vector3.Distance(closest, worst);
                     if (gap < _nearest) { _nearest = gap; _nearestName = h.name; }
                     _rows.AppendLine(FormattableString.Invariant($"{slot} {h.GetType().Name} {h.name} {V(centre)} {radius:F6} {V(centre-half)} {V(centre+half)} {V(closest)} {gap:F6} {bounds.min.y-test._center.y:F6} {flat}"));
+                }
+                if (test._envelope != null)
+                {
+                    _rows.AppendLine("Signed clearances and outsideHullBelow use authored primitives only. nearestHull and outsideM include live convex supports in envelope.json.");
+                    test._envelope.Closest(worst, ref _nearest, ref _nearestName);
                 }
                 _step = test._samples;
             }
@@ -698,7 +1158,19 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime = _previousDt;
             try
             {
-                _trace?.Dispose();
+                try
+                {
+                    if (_poses != null)
+                    {
+                        using (_poses)
+                        {
+                            _poses.Write(_crossed ? -1 : -2);
+                            _poses.Write(_pair?.Frames ?? 0);
+                            _poses.Write(_samples);
+                        }
+                    }
+                }
+                finally { _trace?.Dispose(); }
                 string report = (ok ? "PASS " : "FAIL ") + DateTime.UtcNow.ToString("O") + " " + _trial + "\n" +
                     message + "\n" + FormattableString.Invariant($"samples={_samples} photos={_photos} rear={_rear:F3} minMargin={_minMargin:F4} railFrames={_railFrames} truckHits={_observer?.TruckHits} rexHits={_observer?.LoadHits} gap={_maxGap:F5} growth={_maxGrowth:F6} ratio={_maxRatio:F4} triangle={_peakTriangle} peakTick={_peakTick} stretched={_maxStretched}");
                 report += FormattableString.Invariant($"\nskinFrames={_skinFrames} hullFrames={_hullFrames} skinMargin={_minSkin:F4} hullBoundsMargin={_minHull:F4} blank={_blank} {_closest}");
@@ -711,6 +1183,13 @@ namespace ClawCanopy.Prototype
                         ok = false;
                         report = "FAIL " + report.Substring(5) + "\nDeck comparison failed: " + error;
                     }
+                }
+                if (_exportPoses)
+                    report += $"\ntowPose.bin frames={_pair?.Frames ?? 0} crossingComplete={_crossed}";
+                if (_envelope != null)
+                {
+                    _envelope.Save();
+                    report += "\n" + _envelope.Summary();
                 }
                 File.WriteAllText(Path.Combine(_folder, "result.txt"), report);
                 Debug.Log(report);

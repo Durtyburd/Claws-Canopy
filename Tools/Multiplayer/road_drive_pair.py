@@ -14,6 +14,7 @@ import uuid
 
 ROLES = ("host","guest")
 BARRIERS = ("aboard","deployed","ready","start","cab","stop","foot","clear","clearConsumed","clean","done")
+PICKUP_BARRIERS = ("looseAim","pinnedReady","hooked","operate","reelReady","secureReady","pickupBed","approach","pickupEnd")
 STABLE = ("start","cab","stop","foot")
 ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:A crash has been intercepted by the crash handler|Overflow in memory allocator|Crash(?=!!!)|Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
 
@@ -361,13 +362,14 @@ def delivery_check(h,g):
     return dict(stamp=stamp,host=finish_peer(h,hc,stamp),guest=finish_peer(g,gc,stamp))
 
 
-def verify(root,dock=False,delivery=False):
-    check(not (dock and delivery),"exclusive route")
+def verify(root,dock=False,delivery=False,pickup=False):
+    check(sum((dock,delivery,pickup))<=1,"exclusive route")
+    delivery=delivery or pickup
     dock=dock or delivery
     meta=json.loads((root/"report.json").read_bytes())
     token=meta["run"]
     check(uuid.UUID(token).hex==token and uuid.UUID(token).version==4 and
-          root.name=="road-drive-pair-"+token and meta["mode"]==("delivery" if delivery else "dock" if dock else "road-drive"),"run identity")
+          root.name=="road-drive-pair-"+token and meta["mode"]==("pickup-delivery" if pickup else "delivery" if delivery else "dock" if dock else "road-drive"),"run identity")
     signals={"listening","loaded","park","run.txt"} | {r+"."+s for r in ROLES for s in BARRIERS}
     if dock:
         signals.add("observed")
@@ -375,6 +377,10 @@ def verify(root,dock=False,delivery=False):
     if delivery:
         signals.add("park2")
         signals.update(r+"."+s for r in ROLES for s in DELIVERY_BARRIERS)
+    if pickup:
+        signals.remove("loaded")
+        signals.update(("looseSpawn","crossed","reelExpired"))
+        signals.update(r+"."+s for r in ROLES for s in PICKUP_BARRIERS)
     expected=signals | {"load.txt"} | {r+"."+s for r in ROLES for s in ("json","log")}
     check(set(meta["files"])==expected and meta["files"]==hashes(root),"missing or modified evidence")
     check(all((root/s).read_text()==token for s in signals),"stale barrier")
@@ -383,7 +389,7 @@ def verify(root,dock=False,delivery=False):
         log=(root/(role+".log")).read_text(encoding="utf-8",errors="replace")
         check(log.strip() and not ERROR.search(log),"unclean "+role)
         p=peers[role]=json.loads((root/(role+".json")).read_bytes())
-        check(p.get("dock",False) is dock and p.get("delivery",False) is delivery and
+        check(p.get("pickup",False) is pickup and p.get("dock",False) is dock and p.get("delivery",False) is delivery and
               p["role"]==role and p["token"]==token and p["pid"]==meta["pids"][role]>0 and
               meta["exit"][role]==0 and p["error"]=="" and p["phase"]=="clean" and
               all(p[k] is True for k in ("complete","slotless","cleaned")),"role or cleanup")
@@ -396,14 +402,17 @@ def verify(root,dock=False,delivery=False):
     result=compare(host,guest)
     if delivery:
         result["delivery"]=delivery_check(host,guest)
+    if pickup:
+        from road_drive_pair_pickup import pickup_check
+        result["pickup"]=pickup_check(host,guest)
     return "PASS "+json.dumps(result,allow_nan=False)
 
 
 def process_summary(root,role,pid,status):
-    names=[role+"."+s for s in (*BARRIERS,*DELIVERY_BARRIERS,"failure")]
+    names=[role+"."+s for s in (*BARRIERS,*DELIVERY_BARRIERS,*PICKUP_BARRIERS,"failure")]
     names.extend([role+".releaseReady",role+".loose"])
     if role=="host":
-        names.extend(("observed","park2"))
+        names.extend(("observed","park2","looseSpawn","crossed","reelExpired"))
         names.extend(("listening","loaded","park"))
     last=max((root/n for n in names if (root/n).is_file()),default=None,key=lambda p:p.stat().st_mtime_ns)
     result=f"{role} pid={pid} exit={status} last={last.name if last else 'none'}"
@@ -411,6 +420,8 @@ def process_summary(root,role,pid,status):
     if report.is_file():
         try:
             p=json.loads(report.read_bytes())
+            if p.get("pickup"):
+                result+=" pickup="+str((p.get("pick") or {}).get("phase"))
             result+=f" phase={p.get('phase')} {str(p.get('error',''))[:240]}"
         except ValueError:
             result+=" unreadable report"
@@ -427,8 +438,8 @@ def process_summary(root,role,pid,status):
     return result
 
 
-def launch(build,dock=False,delivery=False):
-    check(not (dock and delivery),"exclusive route")
+def launch(build,dock=False,delivery=False,pickup=False):
+    check(sum((dock,delivery,pickup))<=1,"exclusive route")
     check(sys.platform=="win32","Windows preview required")
     build=build.resolve()
     exe=build/"ClawCanopyPrototype.exe"
@@ -436,6 +447,8 @@ def launch(build,dock=False,delivery=False):
     binary=dll.read_bytes()
     check(exe.is_file() and all(s.encode("utf-16le") in binary for s in
           ("-cs-road-drive-pair","clearConsumed")),"missing road-drive teardown barrier")
+    if pickup:
+        check("-cs-road-pickup-delivery".encode("utf-16le") in binary,"missing pickup fixture")
     if delivery:
         check("-cs-road-delivery".encode("utf-16le") in binary,"missing delivery fixture")
     if dock:
@@ -462,15 +475,15 @@ def launch(build,dock=False,delivery=False):
     try:
         for role in ROLES:
             players[role]=subprocess.Popen([str(exe),"-csdev","-cs-road-drive-pair","-cs-road-role",role,
-                "-cs-road-drive-run",token,*(["-cs-road-delivery"] if delivery else ["-cs-road-dock"] if dock else []),"-logFile",str(root/(role+".log"))],cwd=build)
+                "-cs-road-drive-run",token,*(["-cs-road-pickup-delivery"] if pickup else ["-cs-road-delivery"] if delivery else ["-cs-road-dock"] if dock else []),"-logFile",str(root/(role+".log"))],cwd=build)
             if role=="host":
                 wait(lambda:(root/"listening").exists(),60)
                 check((root/"listening").read_text()==token and players[role].poll() is None,"host lost")
         wait(lambda:all(p.poll() is not None for p in players.values()),165)
         with (root/"report.json").open("x",encoding="ascii") as report:
-            json.dump(dict(run=token,mode="delivery" if delivery else "dock" if dock else "road-drive",files=hashes(root),pids={r:p.pid for r,p in players.items()},
+            json.dump(dict(run=token,mode="pickup-delivery" if pickup else "delivery" if delivery else "dock" if dock else "road-drive",files=hashes(root),pids={r:p.pid for r,p in players.items()},
                            exit={r:p.returncode for r,p in players.items()}),report)
-        return verify(root,dock,delivery)
+        return verify(root,dock,delivery,pickup)
     finally:
         failed = sys.exc_info()[0] is not None
         if any(c.poll() is None for c in players.values()):
@@ -496,10 +509,11 @@ if __name__=="__main__":
     source.add_argument("--build",type=Path)
     source.add_argument("--verify",type=Path)
     route=parser.add_mutually_exclusive_group()
+    route.add_argument("--pickup-delivery",dest="pickup",action="store_true",help="hook, reel and secure before the full delivery route")
     route.add_argument("--delivery",action="store_true",help="dock, drive clear, walk, launch once and retry empty")
     route.add_argument("--dock",action="store_true",help="both bends, supported exit and unload without launching cargo")
     args=parser.parse_args()
     try:
-        print(verify(args.verify,args.dock,args.delivery) if args.verify else launch(args.build,args.dock,args.delivery))
+        print(verify(args.verify,args.dock,args.delivery,args.pickup) if args.verify else launch(args.build,args.dock,args.delivery,args.pickup))
     except Exception as exc:
         sys.exit("FAIL "+str(exc))

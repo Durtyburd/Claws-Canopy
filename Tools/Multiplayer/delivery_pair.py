@@ -145,8 +145,32 @@ def render(root, peers):
     return sizes.pop()
 
 
-def verify(root, arm=None, *, legacy=False):
+HELD_FLAG="-cs-delivery-held-drag"
+
+
+def check_hold(peers):
+    host,guest=peers["host"],peers["guest"]
+    binding=guest.get("dragBinding")
+    check(isinstance(binding,str) and binding.strip() and binding!=guest["binding"] and
+          guest.get("keyboardRemoved") is True,"Drag binding or keyboard cleanup")
+    for p in (host,guest):
+        for row in p["rows"]:
+            expected=row["phase"]=="success" or (p is guest and row["phase"]=="before")
+            check(row.get("drag") is expected,"wrong Drag state at "+row["phase"])
+    before,success,clear=guest["rows"][:3]
+    frames=[guest.get("dragDownFrame"),before["frame"],guest.get("useDownFrame"),
+            guest.get("useUpFrame"),success["frame"],guest.get("dragUpFrame"),clear["frame"]]
+    packets=[host.get(k) for k in ("dragPacket","combinedPacket","actionPacket","neutralPacket","retryPacket")]
+    for seq,name in ((frames,"guest frames"),(packets,"server packets")):
+        check(all(type(i) is int and i>0 for i in seq) and all(a<b for a,b in zip(seq,seq[1:])),
+              "missing or out-of-order Drag "+name)
+    check(packets[2]==packets[1]+1,"combined input did not precede action")
+
+
+def verify(root, arm=None, *, legacy=False, held_drag=False):
     meta=json.loads((root/"report.json").read_bytes())
+    check(not held_drag or (arm=="base" and not legacy),"held Drag requires current explicit base")
+    check(meta.get("heldDrag",False) is held_drag,"held Drag manifest mismatch")
     token=meta["run"]
     check(uuid.UUID(token).hex==token and uuid.UUID(token).version==4 and root.name=="delivery-pair-"+token
           and meta["arm"] in ("contract","base") and arm in (None,meta["arm"]), "folder or arm")
@@ -160,6 +184,7 @@ def verify(root, arm=None, *, legacy=False):
         log=(root/(role+".log")).read_text(encoding="utf-8",errors="replace")
         check(log.strip() and not ERROR.search(log),"unclean "+role)
         peers[role]=json.loads((root/(role+".json")).read_bytes())
+        check(peers[role].get("heldDrag",False) is held_drag,"held Drag mode mismatch "+role)
         if legacy:
             check("noticeFormat" not in peers[role], "legacy replay requires historical evidence")
         else:
@@ -171,6 +196,10 @@ def verify(root, arm=None, *, legacy=False):
     except Exception as e:
         raise ValueError("setup PASS, accounting FAIL "+str(e)) from e
     label="LEGACY replay (singular notice unverified)" if legacy else "singular notice"
+    if held_drag:
+        check_hold(peers)
+        guest=peers["guest"]
+        label+=f", held Drag {guest['dragBinding']} + Use {guest['binding']} and release PASS"
     result=f"{label}, setup PASS, accounting PASS {meta['arm']} +${payout} and +{payout} quota (bonus ${bonus})"
     try:
         size=render(root,peers)
@@ -179,7 +208,8 @@ def verify(root, arm=None, *, legacy=False):
     return result+f", four guest PNGs {size}, visual review pending"
 
 
-def launch(build, arm):
+def launch(build, arm, *, held_drag=False):
+    check(not held_drag or arm=="base","held Drag requires base")
     check(sys.platform=="win32","Windows preview required")
     build=build.resolve()
     exe=build/"ClawCanopyPrototype.exe"
@@ -187,6 +217,8 @@ def launch(build, arm):
     binary=dll.read_bytes()
     check(exe.is_file() and all(s.encode("utf-16le") in binary for s in ("-cs-delivery-pair",NOTICE_FORMAT)),
           "missing delivery fixture with singular notice")
+    check(not held_drag or HELD_FLAG.encode("utf-16le") in binary,"missing held Drag fixture")
+    extra=[HELD_FLAG] if held_drag else []
     token=uuid.uuid4().hex
     root=Path(tempfile.gettempdir())/("delivery-pair-"+token)
     root.mkdir()
@@ -210,15 +242,16 @@ def launch(build, arm):
     try:
         for role in ROLES:
             players[role]=subprocess.Popen([str(exe),"-csdev","-cs-delivery-pair","-cs-delivery-role",role,
-                "-cs-delivery-run",token,"-cs-delivery-arm",arm,"-logFile",str(root/(role+".log"))],cwd=build)
+                "-cs-delivery-run",token,"-cs-delivery-arm",arm,*extra,"-logFile",str(root/(role+".log"))],cwd=build)
             if role=="host":
                 wait(lambda:(root/"listening").exists(),60)
                 check((root/"listening").read_text()==token and players[role].poll() is None,"host lost")
         wait(lambda:all(c.poll() is not None for c in players.values()),165)
         with (root/"report.json").open("x",encoding="ascii") as report:
             json.dump(dict(run=token, arm=arm, files=hashes(root), pids={r:p.pid for r,p in players.items()},
-                           exit={r:p.returncode for r,p in players.items()}),report)
-        return verify(root,arm)
+                           exit={r:p.returncode for r,p in players.items()},
+                           **({"heldDrag":True} if held_drag else {})),report)
+        return verify(root,arm,held_drag=held_drag)
     finally:
         if any(c.poll() is None for c in players.values()):
             (root/"abort").write_text(token,encoding="ascii")
@@ -237,9 +270,12 @@ if __name__=="__main__":
     source.add_argument("--build",type=Path)
     source.add_argument("--verify",type=Path)
     parser.add_argument("--base",action="store_true",help="no contract selection")
+    parser.add_argument("--held-drag",action="store_true",help="hold unclaimed Drag over first base delivery")
     parser.add_argument("--legacy",action="store_true",help="verify historical plural notices only")
     parser.add_argument("--contention",action="store_true",help="one ungated two-guest contract attempt")
     args=parser.parse_args()
+    if args.held_drag and (not args.base or args.legacy or args.contention):
+        parser.error("--held-drag requires --base without --legacy or --contention")
     if args.contention and (args.base or args.legacy):
         parser.error("--contention requires a current contract trial")
     if args.legacy and not args.verify:
@@ -251,6 +287,7 @@ if __name__=="__main__":
             print(message)
             sys.exit(0 if same else 2)
         arm="base" if args.base else "contract"
-        print(verify(args.verify,arm,legacy=args.legacy) if args.verify else launch(args.build,arm))
+        print(verify(args.verify,arm,legacy=args.legacy,held_drag=args.held_drag) if args.verify
+              else launch(args.build,arm,held_drag=args.held_drag))
     except Exception as e:
         sys.exit("FAIL "+str(e))

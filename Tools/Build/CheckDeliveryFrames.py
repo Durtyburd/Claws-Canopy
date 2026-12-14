@@ -117,15 +117,19 @@ def negatives(images, records):
     replace("cleared", "success", (253, RESULT, 706, RESULT+25), "missed expiry", "stale result")
     replace("cleared", "success", (253, ACTION, 706, ACTION+25), "still busy", "launch action")
     replace("success", "before", (253, ACTION, 706, ACTION+25), "early action", "launch busy")
+    wrong = images["before"].copy()
+    wrong.paste(images["empty1"].crop((253, RESULT, 706, RESULT+25)), (253, ACTION))
+    reject("before", wrong, "long unrelated prompt", "launch action")
+    replace("before", None, (265, ACTION, 700, ACTION+25), "missing initial action", "launch action")
     for phase, y, name in (("before", HAZARD, "pad hazard"), ("success", RESULT, "result"),
                            ("empty1", RESULT, "result"), ("cleared", ACTION, "launch action")):
         replace(phase, None, (265, y, 700, y+25), "blank text with intact stripe", name)
     print(f"PASS {count} in-memory negative controls")
 
 
-def verify(folder, self_test):
+def verify(folder, self_test, *, base=False, held_drag=False):
     root = folder.resolve()
-    delivery_pair.verify(root)
+    delivery_pair.verify(root, "base" if base else None, held_drag=held_drag)
     guest = json.loads((root / "guest.json").read_bytes())
     require(guest["binding"] == "E", "unsupported Use binding")
     records = {r["phase"]: r for r in guest["rows"]}
@@ -148,10 +152,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--base", action="store_true")
+    parser.add_argument("--held-drag", action="store_true")
     args = parser.parse_args()
+    if args.held_drag and not args.base:
+        parser.error("--held-drag requires --base")
     try:
         for folder in args.folders:
-            verify(folder, args.self_test)
+            verify(folder, args.self_test, base=args.base, held_drag=args.held_drag)
         print("Review exact wording and key labels visually.")
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"FAIL: {error}")

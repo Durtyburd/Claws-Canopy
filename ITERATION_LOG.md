@@ -188,3 +188,9 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 
 - A joint-distance pass missed badly stretched skin. Measure rendered triangle edges too, under both pull directions, and inspect the frames. Use a lit test floor to avoid error-pink inspection backgrounds.
 - Read gaze after LateUpdate. A sample between clip restoration and the final pose can miss the entire turn.
+
+## December 14 — Guest pickup through payment
+
+- Worked twice from a loose Raptor to one $90 payout with mapped guest controls. Holding Drag during a separate switch check preserved the launch prompt.
+- The truck hid about 68% of one secured Raptor silhouette in the inspection view.
+- Added matched camera controls to separate shell occlusion from cargo deformation. Leave placement unchanged until supported fit is demonstrated.

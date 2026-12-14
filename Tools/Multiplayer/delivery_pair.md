@@ -10,6 +10,35 @@ python -B Tools/Multiplayer/delivery_pair_test.py
 
 Run the two arms serially. Replace `--build Builds/CrewPreview` with `--verify <closed-folder>` to verify existing records, retaining `--base` for the unselected arm. The offline tests use synthetic evidence. Pillow is required for PNG validation.
 
+## Unclaimed Drag over the switch
+
+Run this additional base trial separately from contention and road driving. Keep the guest focused. The preview must support `-cs-delivery-held-drag`. Supply the closed folder as `$folder` for both offline commands.
+
+```powershell
+python -B Tools/Multiplayer/delivery_pair.py --build Builds/CrewPreview --base --held-drag
+python -B Tools/Multiplayer/delivery_pair.py --verify $folder --base --held-drag
+python -B Tools/Build/CheckDeliveryFrames.py $folder --base --held-drag --self-test
+```
+
+The host records neutral aim and its before row first. The guest presses mapped Drag alone, keeps it down through a repaint and the before capture, then taps mapped Use once without releasing Drag. The host requires an independent Drag input followed by combined input immediately preceding the switch command. The guest must have no grip or pending body. Both peers record Drag through success. The guest then releases it, the host observes neutral input, and both empty retries proceed normally. The guest removes its test keyboard at cleanup.
+
+Replay checks guest frame order, host message order, per-phase holds, keyboard removal and the selected mode on both peers and the manifest. Host message ordinals count observed field inputs and the first two switch dispatches. They are independent of guest frames. Ordinary runs and historical evidence cannot establish this hold.
+
+Review the hazard and mapped Launch cargo prompt before Use, then Launched 1 specimen and Launch in progress with $190 cash and 90/500 quota credit. Check that the action returns after expiry and the empty retry gives the pad rejection without a second payout. No empty-drag guidance should replace the switch row. The pixel check supports 960×540 with Use bound to E and checks row shapes and balances. Read exact wording manually. Active grip, pending hold and crewmate priority remain separate offline cases in `Tools/Build/CheckPodHints.ps1`.
+
+### Held Drag visual review
+
+**PASS** for closed base run `867deb38c8444c299f35a64fcf268736`. All four guest PNGs at 960×540 show the crosshair on the switch and the full warning “Cargo launch kills everyone on the pad. Check it first.” The warning, result and action rows remain legible over the held gear without clipping or overlap. No Drag hint displaces the switch prompt.
+
+| Guest frame | Visible result and action | Cash | Quota |
+| --- | --- | --- | --- |
+| 557 · before | Body on pad. E Launch cargo | $100 | $0 / $500 |
+| 567 · success | Body gone. Launched 1 specimen. Launch in progress | $190 | $90 / $500 |
+| 1386 · cleared | Receipt and busy message gone. E Launch cargo | $190 | $90 / $500 |
+| 1396 · empty1 | Place a loose carcass or fallen crewmate on the pad. E Launch cargo | $190 | $90 / $500 |
+
+The guest recorded V down at frame 556, E down/up at 561/562 and V up at 568, after the success capture. Host ordinals 52, 53, 54, 56 and 136 recorded Drag alone, combined input, first action, neutral and first retry respectively. Three presses produced three commands and one payout. Both peers reported cleanup and the guest removed its test keyboard. Offline replay passed all four frames and rejected 28 in-memory negative controls. Input timing comes from the peer records. The second empty retry has no screenshot.
+
 ## What the fixture stages
 
 Both players deploy together. The host removes competing animals, spawns one real Raptor over the pad and suspends only that live target's updates until the selection barrier. A singleton RollOffers board makes the species deterministic. The contract guest uses CmdPickOffer at base. The base guest leaves the same offer unselected. The host restores the Raptor component immediately before normal lethal TakeDamage, stages the guest at the console and leaves the crew off the pad. These controls exclude natural offer frequency, pursuit, transport and unloading.

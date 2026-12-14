@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 10:24 AM Eastern
+
+CrewPreview built once. Guest pickup through payment passed twice on local Windows pairs 6fabf97e and cadaa1ce. Lead replayed both. Each guest hooked a staged loose Raptor, reeled across 3.5 m, secured, drove both bends, unloaded, drove clear, walked to the switch and earned $90 and 90 quota once. Empty retry paid nothing. Virtual mapped input, competing wildlife paused, no internet or hunt pressure. Packet logging pauses between pickup and cab checks. Controls and Ecosystem confirmed the approach and cadence. Online owns the detailed run notes. All 20 road and 17 delivery test groups passed.
+
+HUD 867deb38 passed with Drag held during Use, correct visible prompts and one payment. Four frames and 28 negative controls verified. Animator 152222-571 measured the truck shell hiding about 68% of the projected Raptor in one secured inspection view. Placement remains unresolved. No production changes. Next priorities are recovery under close wildlife pressure and cargo fit. Unsafe unload policy and dedicated audio choices remain open.
+
+## December 14, 10:06 AM Eastern
+
+Published e1a21fe. Lead reverified both guest deliveries. Online owns the continuous loose pickup to payment check in RoadDrivePairCheck and road_drive_pair tools. Controls and Ecosystem review edge timing and approach clearance. Animator owns the optional secured camera comparison in BedFitCapture, Tools/Art/BedFit and one ReturnHaulCheck call. HUD reviews held Drag coverage separately and Sound reviews post-unload observation. Hold the next shared serial build until ready. No changes to unload policy, cargo geometry or sound design.
+
 ## December 14, 9:59 AM Eastern
 
 Guest delivery 1e2982aa and 9f67e387 passed on two local Windows processes each. Same guest drove the preloaded Raptor, unloaded, re-entered, drove clear, exited on support and walked to the switch. Host saw OrbitalButton at 2.250 and 2.236 m. Both players observed cash $100 to $190 and quota credit 0 to 90. Host ledger contained the original receipt once through expiry, empty retry and final clearance. Host retry intervals 4.126 and 4.153 s. Lead checked all 130 hashes and four zero exits. Dock control aba7d945 and 15 offline groups passed. No contract, wildlife paused, virtual mapped keys. Pickup and delivery in one guest trip, internet play and active pressure remain unverified. No production changes.

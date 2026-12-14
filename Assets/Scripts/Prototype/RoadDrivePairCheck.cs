@@ -26,7 +26,8 @@ namespace ClawCanopy.Prototype
             public float scaled,yaw,pitch,range,axis;
             public int keyAxis;
             public string revision;
-            public uint winch;
+            public uint winch,target;
+            public string limb;
             public Vector3 eye,direction,point;
             public string hit;
             public bool brake,use;
@@ -51,7 +52,8 @@ namespace ClawCanopy.Prototype
             public int pid,day,cash,credit,owner,parts,paused;
             public bool slotless,cleaned,complete,retained;
             public Vector3 exit,pad,beforeRoot,beforeRb;
-            public bool dock,delivery;
+            public bool dock,delivery,pickup;
+            public PickupReport pick;
             public int value,destroys,recipients;
             public Vector3 clearExit;
             public List<Packet> after=new List<Packet>();
@@ -100,11 +102,13 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags={"-csdev","-cs-road-drive-pair","-cs-road-role","-cs-road-drive-run"};
+                bool pickup=args.Contains("-cs-road-pickup-delivery");
+                if (pickup) flags=flags.Concat(new[]{"-cs-road-pickup-delivery"}).ToArray();
                 bool delivery=args.Contains("-cs-road-delivery");
                 if (delivery) flags=flags.Concat(new[]{"-cs-road-delivery"}).ToArray();
                 bool dock=args.Contains("-cs-road-dock");
                 if (dock) flags=flags.Concat(new[]{"-cs-road-dock"}).ToArray();
-                Require(!(delivery && dock) && !Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
+                Require(!(pickup && (delivery || dock)) && !(delivery && dock) && !Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
                     args.All(x=>!x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) || flags.Contains(x)),
                     "Dedicated road-drive launcher required");
                 string role=args[Array.IndexOf(args,flags[2])+1], token=args[Array.IndexOf(args,flags[3])+1];
@@ -119,8 +123,10 @@ namespace ClawCanopy.Prototype
                 test.folder=dir;
                 test.data.token=token;
                 test.data.role=role;
-                test.data.dock=dock || delivery;
-                test.data.delivery=delivery;
+                test.data.dock=dock || delivery || pickup;
+                test.data.delivery=delivery || pickup;
+                test.data.pickup=pickup;
+                if (pickup) test.data.pick=new PickupReport();
                 test.data.pid=System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline=Now+150;
                 test.StartCoroutine(test.Guard());
@@ -170,7 +176,9 @@ namespace ClawCanopy.Prototype
 
         private void Cleanup()
         {
-            tracking=testing=watching=false;
+            tracking=testing=watching=acquiring=false;
+            if (warming) warming.enabled=true;
+            warming=null;
             NetworkDiagnostics.InMessageEvent-=Incoming;
             NetworkDiagnostics.OutMessageEvent-=Outgoing;
             if (keys!=null && keys.added) InputSystem.RemoveDevice(keys);
@@ -207,7 +215,7 @@ namespace ClawCanopy.Prototype
                     next=stack.Peek().Current;
                     if (next is IEnumerator nested) { stack.Push(nested); continue; }
                 }
-                catch (Exception e) { data.error=data.phase+" "+e; Debug.LogError(data.error); break; }
+                catch (Exception e) { data.error=(data.pickup?(Pickup.staged?"trial ":"setup ")+Pickup.phase+" ":"")+data.phase+" "+e; Debug.LogError(data.error); break; }
                 yield return next;
             }
             try
@@ -240,6 +248,365 @@ namespace ClawCanopy.Prototype
             !winch.CanFit(true) && winch.OperationRevision.ToString()==data.revision &&
             parts.Length>1 && parts.All(b=>b && b.isKinematic);
 
+        [Serializable] private sealed class PickupReport
+        {
+            public string phase="staging",initialRevision,reelKey,secureKey;
+            public uint body;
+            public bool staged,pinned,released,walked,pressed,neutral,secured,approached;
+            public int placements,uses,reels,neutrals,secures,cross;
+            public float held;
+            public Vector3 guestStart,hostStart;
+            public List<Packet> wire=new List<Packet>();
+            public List<PullSample> samples=new List<PullSample>();
+        }
+
+        [Serializable] private sealed class PullSample
+        {
+            public string phase,status,revision;
+            public double time,real;
+            public int frame,tick,reels,neutrals;
+            public Vector3 feet,center,mount;
+            public float range,reach,gap,speed,clearance,refresh,age,startError,endError;
+            public bool hooked,secured,cable,active,held;
+        }
+
+        private PickupReport Pickup=>data.pick;
+        private Key reelKey,secureKey;
+        private bool acquiring,allowReel,allowSecure;
+        private int pullTick;
+        private LineRenderer cable;
+        private ulong initialRevision;
+        private PrototypeHuntTarget warming;
+
+        private bool Hooked()=>winch.Target==cargo && winch.HasHookTargetId && cargo.IsAttached &&
+            cargo.IsClaimedBy(data.truck) && !cargo.IsSecured && winch.SecuredCount==0 &&
+            winch.OperationRevision==initialRevision+1;
+        private float CableGap=>Vector3.Distance(cargo.RecoveryCenter,truck.WinchPoint.position);
+        private float Reach=>Vector3.Distance(guest.transform.position,cargo.RecoveryCenter);
+        private float OperatorRange=>Vector3.Distance(guest.transform.position,truck.transform.position);
+        private bool Free()=>!cargo.IsAttached && !cargo.IsSecured && !winch.Target && !winch.HasHookTargetId &&
+            winch.SecuredCount==0 && winch.OperationRevision==initialRevision;
+
+        private bool BodyRay(Vector3 eye,Vector3 direction,out RaycastHit hit) =>
+            guest.InteractionRay(eye,direction,out hit,4,~0,QueryTriggerInteraction.Ignore) &&
+            hit.collider.GetComponentInParent<PrototypeCarcass>()==cargo;
+
+        private void PickupMessage(string method,NetworkReader r,Packet p)
+        {
+            p.revision=winch.OperationRevision.ToString();
+            Pickup.wire.Add(p);
+            if (method.StartsWith("InvokeUserCode_CmdFieldInput__",StringComparison.Ordinal))
+            {
+                var move=r.ReadVector2();
+                p.yaw=r.ReadFloat();
+                p.pitch=r.ReadFloat();
+                bool sprint=r.ReadBool(),low=r.ReadBool(),reel=r.ReadBool(),drag=r.ReadBool();
+                p.brake=r.ReadBool();
+                p.use=r.ReadBool();
+                p.kind=reel?"reel":move.y==1?"walk":p.use?"hold":"neutral";
+                Require(r.ReadVarUInt()==data.generation && r.Remaining==0 &&
+                    float.IsFinite(p.yaw) && float.IsFinite(p.pitch) && !sprint && !low && !drag && !p.brake &&
+                    move.x==0 && (move.y==0 || (move.y==1 && !reel && !p.use)) && !(reel && p.use),
+                    "Invalid pickup input");
+                if (!Hosting) Require(keys[forward].isPressed==(move.y==1) &&
+                    keys[reelKey].isPressed==reel && keys[use].isPressed==p.use,"Wrong pickup keys");
+                if (reel)
+                {
+                    Require(allowReel && Pickup.neutrals==0 && Hooked() && OperatorRange<5 &&
+                        (Pickup.reels>0 || CableGap>3.5f),"Invalid Reel order");
+                    Pickup.reels++;
+                }
+                else if (Pickup.reels>0 && Pickup.secures==0)
+                {
+                    Require(p.kind=="neutral","Expected neutral after Reel");
+                    Pickup.neutrals++;
+                }
+                if (p.kind=="walk") Require(Hooked() || Retained(),"Walk without claim");
+                return;
+            }
+            if (method.StartsWith("InvokeUserCode_CmdBodyUse__",StringComparison.Ordinal))
+            {
+                p.kind="hook";
+                uint id=r.ReadVarUInt();
+                bool hook=r.ReadBool(),drop=r.ReadBool();
+                p.yaw=r.ReadFloat();
+                p.pitch=r.ReadFloat();
+                p.eye=guest.ViewPosition;
+                p.direction=Quaternion.Euler(Mathf.Clamp(p.pitch,-80,80),p.yaw%360,0)*Vector3.forward;
+                bool valid=BodyRay(p.eye,p.direction,out var hit);
+                p.hit=hit.collider?hit.collider.name:"none";
+                p.point=hit.point;
+                p.range=hit.distance;
+                p.target=id;
+                p.limb=hit.collider && hit.rigidbody?hit.rigidbody.name:"none";
+                Require(++Pickup.uses==1 && hook && !drop && id==data.body && valid && r.Remaining==0 &&
+                    Free() && Reach<=4 && OperatorRange>5 && CableGap>3.5f && CableGap<=30 &&
+                    (Hosting?guest.GripGrounded && winch.HasClearHookPath(cargo,guest.transform):
+                    keys[use].isPressed && Pickup.pinned),"Hold Use hit "+p.hit+" at "+p.range);
+                return;
+            }
+            Require(method.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal),
+                "Unexpected pickup command "+method);
+            p.kind="secure";
+            p.winch=r.ReadVarUInt();
+            byte intent=r.ReadByte();
+            p.revision=r.ReadVarULong().ToString();
+            p.range=CableGap;
+            Require(allowSecure && ++Pickup.secures==1 && p.winch==data.truck &&
+                p.revision==(initialRevision+1).ToString() && intent==(byte)PrototypeWinch.Intent.Secure &&
+                r.Remaining==0 && Hooked() && p.range<=3.5f && OperatorRange<5 && !winch.MotionBlocked &&
+                Pickup.reels>=2 && Pickup.neutrals>0 && (Hosting?guest.DriverActionReady &&
+                !guest.ReturnReel && guest.GripGrounded:keys[secureKey].wasPressedThisFrame),
+                "Invalid mapped Secure");
+        }
+
+        private T ReelField<T>(string name)=>(T)typeof(PrototypeWinch)
+            .GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(winch);
+
+        private PullSample PullFrame(bool physics)
+        {
+            var s=new PullSample {
+                phase=Pickup.phase,time=NetworkTime.time,real=Now,frame=Time.frameCount,
+                tick=physics?++pullTick:0,status=winch.Status,revision=winch.OperationRevision.ToString(),
+                feet=guest.transform.position,center=cargo.RecoveryCenter,mount=truck.WinchPoint.position,
+                range=OperatorRange,reach=Reach,gap=CableGap,hooked=Hooked(),secured=cargo.IsSecured,
+                reels=Pickup.reels,neutrals=Pickup.neutrals,cable=cable.enabled
+            };
+            Pickup.samples.Add(s);
+            Require(Pickup.samples.Count<=12000 && cargo.netId==data.body && cargo.CargoId==data.receipt &&
+                !cargo.IsDelivered && !cargo.isOwned && !truck.isOwned && !truck.IsDriven && !winch.MotionBlocked &&
+                !guest.IsDragging && !guest.GripLatched && Run.Cash==data.cash && Run.QuotaCredit==data.credit &&
+                Run.LaunchTime==0 && !Run.OfferPaid && Run.SelectedOffer<0,"Pickup identity, hand or balance");
+            if (!physics)
+            {
+                if (s.cable)
+                {
+                    s.startError=Vector3.Distance(s.mount,cable.GetPosition(0));
+                    s.endError=Vector3.Distance(s.center,cable.GetPosition(1));
+                }
+                return s;
+            }
+            s.speed=cargo.Body.linearVelocity.magnitude;
+            s.refresh=Time.time-ReelField<float>("_lastReelRequest");
+            s.held=guest.ReturnReel;
+            s.active=ReelField<bool>("_reeling") && s.refresh<.5f;
+            s.age=Time.time-guest.RescueLastInput;
+            Require(guest.GripGrounded && truck.IsGroundedForDriving && truck.SpeedMetresPerSecond<=1 &&
+                (Pickup.secures>0?Retained():Pickup.uses>0?s.hooked:Free()),"Unexpected authoritative pickup state");
+            if (Pickup.secures>0) return s;
+            var cc=guest.GetComponent<CharacterController>();
+            var radius=cc.radius*Mathf.Max(Mathf.Abs(cc.transform.lossyScale.x),Mathf.Abs(cc.transform.lossyScale.z));
+            Vector3 axis=Flat(s.mount-s.center),op=Flat(cc.transform.TransformPoint(cc.center)-s.center);
+            s.clearance=(op-axis*Mathf.Clamp01(Vector3.Dot(op,axis)/Mathf.Max(1e-8f,axis.sqrMagnitude))).magnitude-radius;
+            Require(s.clearance>0 && !cc.Raycast(new Ray(s.center,s.mount-s.center),out _,s.gap) &&
+                !cargo.Body.isKinematic && (s.reels==0 || s.range<5),"Cable interference or range loss");
+            if (s.gap<=3.5f && Pickup.cross==0)
+            {
+                Require(s.reels>0 && s.active && s.held && s.age<.3f && s.hooked,"Passive crossing");
+                Pickup.cross=s.tick;
+            }
+            return s;
+        }
+
+        private IEnumerator FacePickup(Vector3 direction)
+        {
+            if (Hosting) yield break;
+            double end=Now+8;
+            while (Vector3.Angle(direction,view.transform.forward)>.3f)
+            {
+                Require(Now<end,"Pickup aim timeout");
+                Look(direction);
+                yield return null;
+                yield return rendered;
+            }
+        }
+
+        private IEnumerator WalkPickup(bool cab)
+        {
+            string label=cab?"approach":"operate";
+            Pickup.phase=label;
+            if (!Hosting)
+            {
+                var goal=cab?truck.transform.TransformPoint(new Vector3(2.8f,0,1)):
+                    new Vector3(truck.transform.position.x+2.3f,0,guest.transform.position.z);
+                var dir=Flat(goal-guest.transform.position);
+                Require(dir.magnitude>1,"No pickup walk");
+                yield return FacePickup(dir);
+                Queue(forward);
+                double end=Now+10;
+                while (Vector3.Dot(Flat(goal-guest.transform.position),dir.normalized)>.4f)
+                {
+                    yield return null;
+                    yield return rendered;
+                    var s=PullFrame(false);
+                    Require(Now<end && keys[forward].isPressed && (cab?Retained():s.hooked && s.cable),
+                        "Lost mapped "+label);
+                }
+                Queue();
+                yield return new WaitForSecondsRealtime(.35f);
+            }
+            yield return Until(label,()=>OperatorRange<5 && (cab?Retained():Hooked() && CableGap>3.5f) &&
+                (!Hosting || guest.GripGrounded && guest.ReturnMove==Vector2.zero &&
+                Pickup.wire.Any(p=>p.kind=="walk" && p.revision==(cab?data.revision:
+                (initialRevision+1).ToString()))),20);
+            yield return rendered;
+            var row=PullFrame(false);
+            Require(row.cable!=cab && row.range<5 && (cab || row.gap>3.5f),"Invalid arrival "+label);
+            if (cab) Pickup.approached=true;
+            else Pickup.walked=true;
+            yield return Barrier(label);
+        }
+
+        private IEnumerator PickupTrial()
+        {
+            initialRevision=winch.OperationRevision;
+            Pickup.initialRevision=data.revision;
+            Pickup.body=data.body;
+            data.revision=(initialRevision+3).ToString();
+            Pickup.guestStart=guest.transform.position;
+            Pickup.hostStart=host.transform.position;
+            cable=winch.transform.Find("Winch cable").GetComponent<LineRenderer>();
+            Require(cable && cable.positionCount==2 && cable.useWorldSpace && Free() && !truck.IsDriven &&
+                Reach<=4 && CableGap>3.5f && CableGap<=30 && OperatorRange>5 &&
+                Flat(truck.transform.position-new Vector3(20,0,40)).magnitude<=.25f &&
+                !winch.MotionBlocked && !OnPickupLine() && !guest.IsDragging,"Invalid loose staging");
+            if (Hosting)
+                Require(host.GripGrounded && guest.GripGrounded && truck.IsGroundedForDriving &&
+                    !cargo.Body.isKinematic && winch.HasClearHookPath(cargo,guest.transform) &&
+                    !Physics.RaycastAll(cargo.RecoveryCenter,(truck.WinchPoint.position-cargo.RecoveryCenter).normalized,
+                        CableGap,~0,QueryTriggerInteraction.Ignore).Any(h=>
+                        !h.collider.transform.IsChildOf(cargo.transform) && !h.collider.transform.IsChildOf(truck.transform)),
+                    "Unsupported crew or obstructed pickup");
+            yield return FacePickup(cargo.RecoveryCenter-guest.ViewPosition);
+            yield return new WaitForSecondsRealtime(.25f);
+            yield return rendered;
+            var dir=Hosting?guest.DeliveryDirection:view.transform.forward;
+            var eye=Hosting?guest.ViewPosition:view.transform.position;
+            if (!Hosting)
+                Require(BodyRay(eye,dir,out var sight),"Loose guest aim missed "+
+                    (sight.collider?sight.collider.name:"none")+" eye "+eye+" dir "+dir);
+            Require(!PullFrame(false).cable,"Loose cable visible");
+            yield return Barrier("looseAim");
+            if (Hosting)
+                yield return Until("guest aim",()=>BodyRay(guest.ViewPosition,guest.DeliveryDirection,out _));
+            tracking=acquiring=true;
+            yield return Barrier("pinnedReady");
+            Pickup.staged=true;
+            Pickup.phase="hook";
+            if (!Hosting)
+            {
+                Queue(use);
+                yield return null;
+                yield return rendered;
+                Pickup.pinned=keys[use].wasPressedThisFrame && guest.GripPendingBody==data.body;
+                Require(Pickup.pinned,"Use did not pin staged cargo");
+                float down=Time.unscaledTime;
+                while (Pickup.uses==0)
+                {
+                    Require(keys[use].isPressed && Time.unscaledTime-down<3,"Lost mapped hold");
+                    yield return null;
+                    yield return rendered;
+                }
+                Pickup.held=Time.unscaledTime-down;
+                Require(Pickup.held>=PrototypePlayer.GripHoldSeconds && guest.GripPendingBody==0,"Short hold");
+                Queue();
+                yield return null;
+                yield return rendered;
+                Pickup.released=keys[use].wasReleasedThisFrame;
+                Require(Pickup.released,"Use release");
+            }
+            yield return Until("hook reply",()=>Pickup.uses==1 && Hooked() && guest.GripWinchId==data.truck);
+            yield return rendered;
+            var attached=PullFrame(false);
+            Require(attached.cable && attached.gap>3.5f && attached.range>5 &&
+                attached.startError<=.0001f && attached.endError<=.0001f,"Hook cable mismatch");
+            yield return Barrier("hooked");
+            yield return WalkPickup(false);
+            Pickup.phase="reel";
+            allowReel=true;
+            yield return Barrier("reelReady");
+            if (!Hosting) Queue(reelKey);
+            double limit=Now+14;
+            bool crossing=false;
+            while (true)
+            {
+                yield return null;
+                yield return rendered;
+                var s=PullFrame(false);
+                Require(s.hooked && s.cable && s.range<5 && Now<limit,"Reel timeout "+s.status);
+                if (Hosting)
+                {
+                    if (!crossing && Pickup.cross!=0 && Pickup.reels>=2 && s.gap<=3.5f)
+                    {
+                        Mark("crossed");
+                        crossing=true;
+                    }
+                    if (crossing && Pickup.neutrals>0 && !guest.ReturnReel &&
+                        Time.time-ReelField<float>("_lastReelRequest")>=.5f &&
+                        s.gap<=3.5f && winch.Status=="Ready to secure" && guest.DriverActionReady)
+                    {
+                        Mark("reelExpired");
+                        break;
+                    }
+                }
+                else if (!crossing)
+                {
+                    Pickup.pressed|=keys[reelKey].wasPressedThisFrame;
+                    Require(Pickup.pressed && keys[reelKey].isPressed,"Reel edge lost");
+                    if (s.gap<=3.5f && Seen("crossed"))
+                    {
+                        Queue();
+                        crossing=true;
+                    }
+                }
+                else
+                {
+                    Pickup.neutral|=keys[reelKey].wasReleasedThisFrame;
+                    Require(Pickup.neutral && !keys[reelKey].isPressed,"Reel did not release");
+                    if (Seen("reelExpired") && s.gap<=3.5f && winch.Status=="Ready to secure") break;
+                }
+            }
+            allowReel=false;
+            allowSecure=true;
+            Pickup.phase="secure";
+            yield return Barrier("secureReady");
+            if (!Hosting)
+            {
+                Queue(secureKey);
+                yield return null;
+                yield return rendered;
+                Require(Pickup.secures==1 && keys[secureKey].wasPressedThisFrame,"No mapped Secure");
+                Queue();
+                yield return null;
+                yield return rendered;
+                Require(keys[secureKey].wasReleasedThisFrame,"Secure release");
+            }
+            yield return Until("bed replication",()=>Pickup.secures==1 && Retained());
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return rendered;
+            var bed=PullFrame(false);
+            Require(!bed.cable && bed.secured && Retained(),"Secure lost");
+            Pickup.secured=true;
+            yield return Barrier("pickupBed");
+            yield return WalkPickup(true);
+            Pickup.phase="cab";
+            yield return FacePickup(truck.transform.TransformPoint(new Vector3(0,1.3f,0))-guest.ViewPosition);
+            yield return new WaitForSecondsRealtime(.25f);
+            yield return Barrier("pickupEnd");
+            acquiring=false;
+            tracking=false;
+        }
+
+        private bool OnPickupLine()
+        {
+            var a=cargo.RecoveryCenter;
+            var b=truck.WinchPoint.position;
+            var v=b-a;
+            var delta=host.transform.position-a;
+            return (delta-v*Mathf.Clamp01(Vector3.Dot(delta,v)/v.sqrMagnitude)).magnitude<2 ||
+                Vector3.Distance(host.transform.position,guest.transform.position)<2;
+        }
+
         private IEnumerator Stage()
         {
             if (Hosting)
@@ -256,37 +623,59 @@ namespace ClawCanopy.Prototype
                 cargo=obj.GetComponent<PrototypeCarcass>();
                 var animalTarget=obj.GetComponent<PrototypeHuntTarget>();
                 Physics.SyncTransforms();
+                if (data.pickup)
+                {
+                    Require(animalTarget.enabled && !animalTarget.IsDead,"Invalid live pickup");
+                    warming=animalTarget;
+                    warming.enabled=false;
+                    obj.GetComponentInChildren<SkinnedMeshRenderer>().updateWhenOffscreen=true;
+                    yield return new WaitForSeconds(.6f);
+                    yield return rendered;
+                    warming.enabled=true;
+                    warming=null;
+                }
                 animalTarget.TakeDamage(10000);
                 yield return new WaitForSeconds(2);
                 var rig=obj.GetComponent<PrototypeCreatureRagdoll>();
                 Require(animalTarget.IsDead && rig && rig.IsActive && truck.IsGroundedForDriving,"Death or road setup");
-                var pickup=truck.WinchPoint.position-truck.transform.forward*2.4f;
-                rig.Relocate(cargo.Body.position+(pickup-cargo.Body.worldCenterOfMass),cargo.Body.rotation);
-                host.RescuePlace(pickup-truck.transform.forward*2);
-                Physics.SyncTransforms();
-                Require(winch.TryAttach(cargo,host.transform) && winch.Target==cargo &&
-                    winch.TrySecure(),"Secure setup "+winch.Status);
-                host.RescuePlace(new Vector3(25,.35f,40));
-                Physics.SyncTransforms();
-                yield return new WaitForSeconds(.5f);
-                Require(truck.TryDriverExit(out var beside),"No supported entry");
-                guest.RescuePlace(beside);
-                host.DriverAim(truck.DriverViewPosition-host.ViewPosition);
+                if (data.pickup)
+                {
+                    var center=cargo.Body.worldCenterOfMass;
+                    guest.RescuePlace(new Vector3(center.x,.24f,Mathf.Max(42,center.z+2.4f)));
+                    Pickup.placements++;
+                }
+                else
+                {
+                    var pickup=truck.WinchPoint.position-truck.transform.forward*2.4f;
+                    rig.Relocate(cargo.Body.position+(pickup-cargo.Body.worldCenterOfMass),cargo.Body.rotation);
+                    host.RescuePlace(pickup-truck.transform.forward*2);
+                    Physics.SyncTransforms();
+                    Require(winch.TryAttach(cargo,host.transform) && winch.Target==cargo &&
+                        winch.TrySecure(),"Secure setup "+winch.Status);
+                    host.RescuePlace(new Vector3(25,.35f,40));
+                    Physics.SyncTransforms();
+                    yield return new WaitForSeconds(.5f);
+                    Require(truck.TryDriverExit(out var beside),"No supported entry");
+                    guest.RescuePlace(beside);
+                    host.DriverAim(truck.DriverViewPosition-host.ViewPosition);
+                }
                 Physics.SyncTransforms();
                 yield return Until("entry ground",()=>guest.GripGrounded && host.GripGrounded);
                 File.WriteAllText(PathFor("load.txt"),data.token+"|"+cargo.netId+"|"+cargo.CargoId);
-                Mark("loaded");
+                Mark(data.pickup?"looseSpawn":"loaded");
             }
             else
             {
-                yield return Until("host loading",()=>Seen("loaded"),35);
+                yield return Until("host loading",()=>Seen(data.pickup?"looseSpawn":"loaded"),35);
                 var plan=File.ReadAllText(PathFor("load.txt")).Split('|');
                 Require(plan.Length==3 && plan[0]==data.token,"Stale load");
                 var id=uint.Parse(plan[1]);
                 yield return Until("replication",()=>NetworkClient.spawned.TryGetValue(id,out var identity) &&
                     (cargo=identity.GetComponent<PrototypeCarcass>()) && cargo.CargoId==plan[2] &&
+                    (data.pickup ? cargo.GetComponent<PrototypeHuntTarget>().IsDead && !cargo.IsAttached &&
+                    !cargo.IsSecured && Reach<4 && OperatorRange>5 :
                     cargo.IsSecured && winch.SecuredCount==1 && Vector3.Distance(guest.transform.position,
-                    truck.ExitPoint.position)<2 && Mathf.Abs(truck.transform.position.x-20)<.25f);
+                    truck.ExitPoint.position)<2) && Mathf.Abs(truck.transform.position.x-20)<.25f);
                 yield return Until("focus",()=>Application.isFocused && guest.ReturnInputReady);
                 keys=InputSystem.AddDevice<Keyboard>();
                 pointer=InputSystem.AddDevice<Mouse>();
@@ -304,6 +693,15 @@ namespace ClawCanopy.Prototype
                     release=FieldKeys.For(FieldAction.Release);
                     Require(new HashSet<Key>{use,forward,brake,left,right,release}.Count==6,"Dock bindings");
                     data.bindings+="|"+left+"|"+right+"|"+release;
+                    if (data.pickup)
+                    {
+                        reelKey=FieldKeys.For(FieldAction.Reel);
+                        secureKey=FieldKeys.For(FieldAction.Secure);
+                        Require(new HashSet<Key>{use,forward,brake,left,right,release,reelKey,secureKey}.Count==8,
+                            "Pickup bindings");
+                        Pickup.reelKey=reelKey.ToString();
+                        Pickup.secureKey=secureKey.ToString();
+                    }
                 }
                 Queue();
             }
@@ -314,11 +712,13 @@ namespace ClawCanopy.Prototype
             data.generation=guest.RescueGeneration;
             parts=cargo.GetComponentsInChildren<Rigidbody>();
             data.parts=parts.Length;
+            if (data.pickup) yield return PickupTrial();
             Require(Guid.TryParseExact(data.receipt,"N",out _) && winch.OperationRevision>0 &&
                 Retained() && !truck.IsDriven,"Initial ownership or capacity");
             if (!Hosting && data.delivery)
             {
-                var aim=truck.transform.position+Vector3.up*.55f-guest.ViewPosition;
+                var aim=(data.pickup?truck.transform.TransformPoint(new Vector3(0,1.3f,0)):
+                    truck.transform.position+Vector3.up*.55f)-guest.ViewPosition;
                 double end=Now+8;
                 while (Vector3.Angle(aim,view.transform.forward)>.3f)
                 {
@@ -364,6 +764,11 @@ namespace ClawCanopy.Prototype
                 var r=new NetworkReader(m.payload);
                 var p=new Packet {frame=Time.frameCount,time=NetworkTime.time,scaled=Time.time,
                     player=m.netId,component=m.componentIndex,generation=data.generation};
+                if (acquiring)
+                {
+                    PickupMessage(method.Name,r,p);
+                    return;
+                }
                 if (input)
                 {
                     var move=r.ReadVector2();
@@ -512,9 +917,10 @@ namespace ClawCanopy.Prototype
 
         private void FixedUpdate()
         {
-            if (!Hosting || !testing || failure!=null) return;
+            if (!Hosting || (!testing && !acquiring) || failure!=null) return;
             try
             {
+                if (acquiring) { PullFrame(true); return; }
                 tick++;
                 if (finishing)
                 {

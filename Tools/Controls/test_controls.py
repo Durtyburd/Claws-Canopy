@@ -591,7 +591,7 @@ class ControlsTests(unittest.TestCase):
                 self.run_case("body/ray-" + case)
 
     def test_body_use(self):
-        for case in ("fallback", "hold", "mapped-hold", "miss", "switch", "menu",
+        for case in ("fallback", "hold", "mapped-hold", "cab", "mapped-cab", "miss", "switch", "menu",
                      "jump", "mapped-jump", "drop", "mapped-drop", "transfer", "reject", "lost"):
             with self.subTest(case=case):
                 self.run_case("body/" + case)

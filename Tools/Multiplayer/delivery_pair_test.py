@@ -59,6 +59,8 @@ class DeliveryEvidence(unittest.TestCase):
             (self.root/(role+".json")).write_text(json.dumps(p))
         m=dict(run=self.token,arm=self.peers["host"]["arm"],exit=dict(host=0,guest=0),
                pids=dict(host=11,guest=12),files=d.hashes(self.root))
+        if getattr(self,"held",False):
+            m["heldDrag"]=True
         (self.root/"report.json").write_text(json.dumps(m))
 
     def test_both_routes(self):
@@ -67,6 +69,47 @@ class DeliveryEvidence(unittest.TestCase):
         self.assertIn("+$90",d.verify(self.root,"base"))
         with self.assertRaises(ValueError):
             d.verify(self.root,"contract")
+
+    def test_held_drag(self):
+        self.make("base")
+        def verify():
+            return d.verify(self.root,"base",held_drag=True)
+        with self.assertRaisesRegex(ValueError,"manifest"):
+            verify()
+        self.held=True
+        self.seal()
+        with self.assertRaisesRegex(ValueError,"mode mismatch"):
+            verify()
+        host,guest=self.peers["host"],self.peers["guest"]
+        for p in (host,guest):
+            p["heldDrag"]=True
+            for i,row in enumerate(p["rows"]):
+                row.update(frame=10*(i+1),drag=i==1 or (p is guest and i==0))
+        host.update(dragPacket=3,combinedPacket=6,actionPacket=7,neutralPacket=9,retryPacket=20)
+        guest.update(dragBinding="V",keyboardRemoved=True,dragDownFrame=8,useDownFrame=15,
+                     useUpFrame=16,dragUpFrame=22)
+        self.seal()
+        self.assertIn("held Drag V + Use E",verify())
+        for params in ({},{"held_drag":True,"legacy":True}):
+            with self.assertRaises(ValueError):
+                d.verify(self.root,"base",**params)
+        with self.assertRaises(ValueError):
+            d.verify(self.root,held_drag=True)
+        for obj,key,value in (
+            (guest,"heldDrag",False),(guest,"dragBinding","E"),(guest,"keyboardRemoved",False),
+            (guest,"dragDownFrame",10),(guest,"useDownFrame",9),(guest,"useUpFrame",15),
+            (guest,"dragUpFrame",19),(guest,"dragUpFrame",31),(host,"dragPacket",0),
+            (host,"combinedPacket",None),(host,"combinedPacket",5),(host,"neutralPacket",7),
+            (host,"retryPacket",8),(guest["rows"][0],"drag",False),(host["rows"][1],"drag",False),
+            (guest["rows"][1],"drag",False),(guest["rows"][2],"drag",True),
+            (host["rows"][3],"drag",True),(guest,"presses",4),(host,"commands",2)):
+            with self.subTest(key=key,value=value):
+                old=obj[key]
+                obj[key]=value
+                self.seal()
+                with self.assertRaises(ValueError):
+                    verify()
+                obj[key]=old
 
     def test_notice_versions(self):
         for arm in ("contract","base"):
@@ -195,6 +238,11 @@ class DeliveryEvidence(unittest.TestCase):
             (managed/"Assembly-CSharp.dll").write_bytes("-cs-delivery-pair".encode("utf-16le"))
             with self.assertRaisesRegex(ValueError,"singular notice"):
                 d.launch(self.root,"contract")
+            (managed/"Assembly-CSharp.dll").write_bytes(("-cs-delivery-pair "+d.NOTICE_FORMAT).encode("utf-16le"))
+            with self.assertRaisesRegex(ValueError,"missing held Drag"):
+                d.launch(self.root,"base",held_drag=True)
+            with self.assertRaisesRegex(ValueError,"requires base"):
+                d.launch(self.root,"contract",held_drag=True)
             popen.assert_not_called()
 
 

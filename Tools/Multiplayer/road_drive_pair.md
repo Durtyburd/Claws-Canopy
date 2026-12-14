@@ -140,3 +140,44 @@ Both manifests passed independent replay. Guest 4 used truck 1 and Raptor 20 in 
 | Retry after stamp, server / guest playback (s) | 4.12636 / 4.07890 | 4.15269 / 4.10898 |
 
 Each run recorded one destroy broadcast to two observers and one remote receive. Both peers observed “Launched 1 specimen”, cash $100 → $190 and quota credit 0 → 90. The fresh retry produced “Place a loose carcass or fallen crewmate on the pad”. The original launch stamp, single host receipt and balances were unchanged through notice clearance. Both peers completed teardown. Three earlier straight and three dock-only manifests replayed successfully. Four delivery, five dock and six straight synthetic test groups passed.
+
+## Loose pickup through delivery
+
+Use the exclusive `--pickup-delivery` option for a fresh preview or for offline replay of this route.
+
+```powershell
+python -B Tools/Multiplayer/road_drive_pair.py --build Builds/CrewPreview --pickup-delivery
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-6fabf97e901042e09317180e263f302f" --pickup-delivery
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-cadaa1ce02774fe8a0d38e5a874727d3" --pickup-delivery
+```
+
+Both closed manifests passed independent replay, including role logs, hashes, barriers, distinct empty save scopes and cleanup. The host staged one Raptor on Return road, suspended it for 0.6 s before restoring it for lethal damage, waited two seconds and placed the guest once. Other wildlife stayed paused. The host remained at deployment. The fixture used mapped guest input from loose pickup through the empty retry, with no direct attach, secure or repositioning after setup.
+
+| Measure | 6fabf97e | cadaa1ce |
+| --- | ---: | ---: |
+| Guest Use hold (ms) | 454.319 | 454.513 |
+| Hook first hit, host / guest (m) | 3.12615 / 3.12884 | 3.13835 / 3.13461 |
+| Initial host cable gap (m) | 4.99303 | 4.92441 |
+| First host tick within 3.5 m | 160 | 156 |
+| Previous → crossing gap (m) | 3.50982 → 3.43804 | 3.51573 → 3.44763 |
+| Reel commands by crossing / total | 17 / 17 | 15 / 16 |
+| Minimum horizontal operator clearance from cable (m) | 1.70006 | 1.70011 |
+| Host gap at ready after Reel release (m) | 1.54319 | 1.48679 |
+| Peak loaded speed (m/s) | 3.766 | 3.858 |
+| Guest first loose sample index after unload, zero-based | 5 | 3 |
+| Empty retry after launch, host / guest playback (s) | 4.14548 / 4.10916 | 4.17957 / 4.11603 |
+
+Both peers hit `Root_M` on `SmallTarget(Clone)` in both runs. The check requires the same body and records each limb independently. Guest 4 hooked Raptor 20 to truck 1, walked within operating range, crossed the threshold with Reel held and active, sent neutral and waited for the refresh to expire before Secure. The observed revisions were 1 loose, 2 hooked, 4 secured and 5 unloaded. Neither the crossing nor the later ready gap establishes an instantaneous stop on key release.
+
+### Packet recording boundary
+
+The last `pick.wire` and first `packets` entries were neutral on each peer. Subtracting their respective `time` values within each role gives the following separations.
+
+| Run | Host receipt timeline | Guest playback timeline |
+| --- | ---: | ---: |
+| 6fabf97e | 317.059 ms | 314.575 ms |
+| cadaa1ce | 322.072 ms | 324.030 ms |
+
+`PickupTrial` disables tracking after `pickupEnd`. `Stage` checks retention and cab aim, waits 250 ms and synchronizes at `ready`. `Drive` resumes tracking before the stable start and entry edge. These endpoints bracket a gap in observation. They cannot demonstrate packet loss, continuous neutral input or the absence of other commands between lists.
+
+Both runs retained the same load through both bends and all 100 immediate host pad ticks after unload. After driving clear, the guest activated the switch once and retried after expiry. Both peers observed one despawn, “Launched 1 specimen”, cash $100 → $190, quota credit 0 → 90 and the empty-pad rejection without further payment. The host ledger retained exactly one receipt, `3b38a88299a542f7b7704a642fc2bb97` in 6fabf97e and `468fe07e25064e7c8a9974596cb2bd63` in cadaa1ce. Guest evidence covers replicated identity, notices and totals. The ledger was read only on the host. These staged loopback results exclude autonomous hunting, contract bonuses and remote internet conditions.

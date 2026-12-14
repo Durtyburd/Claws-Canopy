@@ -1,5 +1,38 @@
 # Raptor bed clearance
 
+## Same-view shell controls
+
+### Verified 20261214-152222-571-UTC
+
+At secured tick 64, frame 231, the truck obscured about **68% of the Raptor silhouette in this inspection view**. The visible dark strip at the rear is primarily the tail. It disappears in the cargo-off image. Hiding the shell exposes the torso, head and folded legs below the boom. With both suppressed the road and vegetation remain visible. All four 960 × 540 images were inspected. Both recorded shadow modes were On. The camera and COM checks passed against secured.bdf. The original run recorded one delivery.
+
+From the repository root run `python -B Tools/Art/BedFit/visibility.py Builds/CrewPreview/ReturnHaulChecks/20261214-152222-571-UTC` and `python -B Tools/Art/BedFit/read_fit.py Builds/CrewPreview/ReturnHaulChecks/20261214-152222-571-UTC`.
+
+| Minimum channel change | Cargo pixels with shell / without | Lost with shell | Lost with nearer truck geometry | Changed outside silhouette with shell / without |
+|---|---:|---:|---:|---:|
+| 1 | 3,244 / 5,893 | 2,649 | 2,649 | 63,591 / 44,916 |
+| 4 | 1,883 / 5,893 | 4,010 | 4,009 | 177 / 137 |
+| 12 | 1,810 / 5,893 | 4,083 | 4,012 | 0 / 0 |
+
+Independent depth projection put the truck in front at 4,012 of 5,893 cargo pixels (68.08%). The four-level image comparison lost 4,010 (68.05%). One-level differences also occur extensively across the background. At twelve levels the mask misses 71 geometrically exposed pixels. The agreement at four levels supports the estimate for this camera and pose only.
+
+Physical overlap is a separate finding. At secure, 2,696 of 4,988 baked vertices were more than 0.1 mm inside the chassis box and none inside the cab box. Cargo face 1142 crossed truck face 583 near (−0.7092, 1.1130, −1.4852) in truck coordinates. The root-aligned displacement from presecure tick 39 was at most 0.0046 mm. Hiding the shell reveals the pose but does not resolve that intersection. The screenshots alone do not establish whether narrow silhouette spikes are authored details or deformation.
+
+### Capture and interpretation
+
+In the existing Windows development `-csdev -cs-return-haul-check -cs-bed-fit` diagnostic only, the secured inspection frame keeps the original `secured.png` and BDF1. After that PNG, three further renders use the same camera without a yield. The active truck artwork is identified by its direct child name, transform, mesh index count and TruckPaint material. Only the shell renderer and fallen skin change visibility. Shadow casters stay in the shadow pass and noncasters stay off that pass. A finally block restores shadow modes, visibility overrides and the active render target. No colliders, hierarchy or material properties change.
+
+| Shell | Cargo visible | Cargo suppressed |
+|---|---|---|
+| On | secured.png | secured-cargo-off.png |
+| Off | secured-shell-off.png | secured-both-off.png |
+
+After restoration the 232-byte secured.view records BV01, tick, frame, net ID, mesh ID, original shell and cargo shadow modes, column-major camera view, projection and truck world matrices, and world COM. Run `python -B Tools/Art/BedFit/visibility.py <run-folder>` with Pillow. The reader checks BDF1 identity, pose, photo tick, camera aim and image dimensions. At each pixel center it compares projected depths from the posed cargo and the truck GLB with two-sided rasterization. For each shell state, toggling cargo isolates its color contribution. Within the projected cargo footprint the reader reports changes at maximum RGB channel differences of at least 1, 4 and 12 out of 255. Lost pixels respond to cargo with the shell hidden only. Check how many of those lie behind the truck and inspect the outside-footprint counts for unrelated changes.
+
+The difference masks measure color response in this one inspection view. Similar colors, antialiasing, shadows, transparent effects and background differences can affect counts. The geometric comparison omits other scene objects. A whole-image difference between the two truck states alone cannot identify the cargo. Neither result establishes physical support, other camera angles or moving visibility.
+
+The older three BDF1 runs lack the additional controls. Use `--legacy` for a geometric estimate only, with the nominal level camera looking at COM from (+6, +3.5, −2), 55° vertical field of view at 960 × 540. The nearer shell covered 5,601 of 7,644 projected cargo pixel centers in 130318-122, 4,411 of 5,847 in 130501-311 and 3,456 of 5,158 in 130518-711. These are independent poses. A new run has its own BDF1.
+
 ## Single-load rotations with three measured BDF1 poses
 
 Run `python -B Tools/Art/BedFit/rotation.py` for the bounded screen and `python -B Tools/Art/BedFit/witness.py` for the specific examples below. The latter is independent of search timing. Only the frozen mesh is transformed. No articulation, capacity, deck envelope or overhang policy changes. A yaw preserves the arriving roll and pitch. Tipping about truck X or Z first changes how the whole body rests. Neither move is performed by the existing slot logic.

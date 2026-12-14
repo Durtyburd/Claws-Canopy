@@ -37,7 +37,7 @@ namespace ClawCanopy.Prototype
         readonly Hook nearby = new();
         Hook _winch;
         Hook NearestWinch(float range) => nearby;
-        public uint Pending { set => _pendingBody = value; }
+        public uint Pending { get => _pendingBody; set => _pendingBody = value; }
         public bool Use(bool pressed, bool held, float yaw, float pitch)
         {
             _yaw = yaw;
@@ -100,6 +100,53 @@ namespace ClawCanopy.Prototype
     partial class PrototypePlayer
     {
         SeatServer bodyUse;
+        // One local Update stream. Bridge the separate mock receivers only once
+        // the gesture succeeds. Assume a ready cable and a clear chassis ray.
+        void HookToCab(Key use,bool overlap)
+        {
+            var host=mappedDriver=new MappedDriver(onFoot:true);
+            if (overlap) Check(FieldKeys.Assign(FieldAction.Reel,Key.Z),"reel remap");
+            var reel=FieldKeys.For(FieldAction.Reel);
+            var secure=FieldKeys.For(FieldAction.Secure);
+            var previous=new Keyboard();
+            Time.unscaledTime=0;
+            void At(float t,Key[] keys,params string[] events)
+            {
+                var kb=new Keyboard(keys);
+                for (int i=0;i<keys.Length;i++)
+                    kb.allKeys[i]=new Button(keys[i],true,!previous[keys[i]].isPressed);
+                previous=kb;
+                Time.deltaTime=t-Time.time;
+                Time.unscaledTime=t;
+                Frame(kb,null,events);
+                host.Tick();
+            }
+            var empty=Array.Empty<Key>();
+            var e=new[]{use};
+            At(.01f,e,"input");
+            Check(bodyUse.Pending!=0,"missing pin");
+            var pull=overlap ? new[]{use,reel} : new[]{reel};
+            At(.44f,overlap ? pull : e,"input");
+            Check(host.ReelHeld==overlap && bodyUse.HookCalls==0,"pre-hook Reel sample");
+            At(.47f,overlap ? pull : e);
+            Check(bodyUse.Hooked && bodyUse.Pending==0 && host.ReadyAt==0,"hook consumed action or retained pin");
+            var cargo=new PrototypeCarcass();
+            host.winch.SetHook(cargo);
+            At(.50f,pull,"input");
+            Check(host.ReelHeld,"Reel missing");
+            At(.51f,overlap ? new[]{use,secure} : new[]{secure},"input","secure");
+            Check(!host.ReelHeld && cargo.Secured && host.ReadyAt==Time.time+.12f,"Reel up / Secure");
+            bodyUse.LookAway();
+            host.scriptedHit.parent=host.truck;
+            if (overlap) At(.59f,e,"input");
+            else At(.59f,e,"input","action0");
+            At(.67f,e,"input");
+            Check(!host.Entered && host.truckId==0 && bodyUse.Pending==0,"held or early Use entered cab");
+            At(.68f,empty);
+            At(.69f,e,"input","action0");
+            Check(host.Entered && cargo.Secured && bodyUse.HookCalls==1,"fresh cab Use");
+        }
+
         void CheckBody(string mode)
         {
             jumpGrip = bodyUse = new SeatServer();
@@ -108,6 +155,7 @@ namespace ClawCanopy.Prototype
             if (remap) mode = mode.Substring(7);
             Key use = remap ? Key.Q : Key.E;
             if (remap) Check(FieldKeys.Assign(FieldAction.Use,use),"use remap");
+            if (mode=="cab") { HookToCab(use,remap); return; }
             var down = new Keyboard(use);
             var hold = new Keyboard { allKeys = new[]{new Button(use,true,false)} };
             var up = new Keyboard();

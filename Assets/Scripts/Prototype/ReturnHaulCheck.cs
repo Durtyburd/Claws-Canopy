@@ -768,6 +768,7 @@ namespace ClawCanopy.Prototype
                 _pixels.ReadPixels(new Rect(0,0,960,540),0,0);
                 _pixels.Apply();
                 File.WriteAllBytes(Path.Combine(_folder,label+".png"),_pixels.EncodeToPNG());
+                if (_bedFit && label=="secured") BedFitCapture.ShellOff(_folder,_report.ticks,_truck,_cargo,_skin,_camera,_image,_pixels);
             }
             finally { RenderTexture.active=old; }
             _report.photos.Add(photo);

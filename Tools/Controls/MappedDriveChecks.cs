@@ -83,9 +83,11 @@ namespace ClawCanopy.Prototype
         internal bool Exited => enabled && _truck==null && truckId==0 && position==truck.position &&
             _move==Vector2.zero && truck.Matches(false,0,true);
 
-        internal MappedDriver()
+        internal bool ReelHeld => _reel;
+        internal MappedDriver(bool onFoot=false)
         {
             _revivalGeneration=0;
+            if (onFoot) { enabled=true; truckId=0; return; }
             _truck=truck;
             truck.SetDriven(true);
         }

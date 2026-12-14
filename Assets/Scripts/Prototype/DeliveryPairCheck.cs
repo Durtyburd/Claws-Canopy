@@ -23,7 +23,7 @@ namespace ClawCanopy.Prototype
             public string phase, notice, hostNotice;
             public double timeline, realtime, stamp, expires;
             public int frame, cash, credit, listeners, attempts, selected;
-            public bool paid, alive, offPad, absent, canopy, night;
+            public bool paid, alive, offPad, absent, canopy, night, drag;
             public Vector3 feet;
             public float aim;
             public string[] receipts;
@@ -44,6 +44,10 @@ namespace ClawCanopy.Prototype
             public List<float> ranges=new List<float>();
             public Vector3 settledEye, buttonCenter, appliedDirection, receivedDirection;
             public int aimPackets;
+            public bool heldDrag, keyboardRemoved;
+            public string dragBinding="";
+            public int dragDownFrame, useDownFrame, useUpFrame, dragUpFrame;
+            public int dragPacket, combinedPacket, actionPacket, neutralPacket, retryPacket;
             public List<string> rays=new List<string>();
         }
 
@@ -62,6 +66,8 @@ namespace ClawCanopy.Prototype
         private bool watching, tracking, useHeld;
         private double deadline, stamp, expiry, successAt;
         private int armed;
+        private int packet;
+        private bool monitoringDrag, receivedDrag;
         private Vector3 aimDirection;
         private PrototypeRun Run => manager.Run;
         private bool Hosting => data.role=="host";
@@ -81,6 +87,8 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags={"-csdev","-cs-delivery-pair","-cs-delivery-role","-cs-delivery-run","-cs-delivery-arm"};
+                bool heldDrag=args.Contains("-cs-delivery-held-drag");
+                if (heldDrag) flags=flags.Concat(new[]{"-cs-delivery-held-drag"}).ToArray();
                 Require(!Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
                     args.All(x=>!x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) || flags.Contains(x)),
                     "Dedicated delivery launcher required");
@@ -88,6 +96,7 @@ namespace ClawCanopy.Prototype
                 var role=Arg(2);
                 var token=Arg(3);
                 var arm=Arg(4);
+                Require(!heldDrag || arm=="base","Held Drag requires base arm");
                 Require((role=="host" || role=="guest") && (arm=="contract" || arm=="base") &&
                     Guid.ParseExact(token,"N").ToString("N")==token && token[12]=='4' && "89ab".Contains(token[16]),
                     "Bad delivery arguments");
@@ -101,6 +110,7 @@ namespace ClawCanopy.Prototype
                 test.data.token=token;
                 test.data.role=role;
                 test.data.arm=arm;
+                test.data.heldDrag=heldDrag;
                 test.data.pid=System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline=Now+150;
                 test.StartCoroutine(test.Guard());
@@ -153,7 +163,11 @@ namespace ClawCanopy.Prototype
             if (paused) paused.enabled=true;
             paused=null;
             NetworkDiagnostics.InMessageEvent-=Incoming;
-            if (keyboard!=null && keyboard.added) InputSystem.RemoveDevice(keyboard);
+            if (keyboard!=null && keyboard.added)
+            {
+                InputSystem.RemoveDevice(keyboard);
+                data.keyboardRemoved=!keyboard.added;
+            }
             keyboard=null;
         }
         private void OnDestroy()=>Cleanup();
@@ -172,6 +186,13 @@ namespace ClawCanopy.Prototype
                 try
                 {
                     Require(failure==null,failure);
+                    if (monitoringDrag)
+                    {
+                        var drag=keyboard[FieldKeys.For(FieldAction.Drag)];
+                        Require(Application.isFocused && keyboard==Keyboard.current && drag.isPressed &&
+                            !drag.wasReleasedThisFrame && (!drag.wasPressedThisFrame || Time.frameCount==data.dragDownFrame) &&
+                            !guest.IsDragging && guest.GripPendingBody==0,"Interrupted or claimed Drag");
+                    }
                     Require(!File.Exists(PathFor("abort")),"Peer aborted");
                     if (watching)
                         Require(host && guest && Run.IsNightActive && !Run.BoardingWarning &&
@@ -250,6 +271,29 @@ namespace ClawCanopy.Prototype
                     reader.ReadBool();
                     useHeld=reader.ReadBool();
                     uint generation=reader.ReadVarUInt();
+                    packet++;
+                    if (data.heldDrag && (drag || receivedDrag))
+                    {
+                        Require(data.setup && reliable && move==Vector2.zero && !sprint && !crouch && !reel &&
+                            generation==guest.RescueGeneration && reader.Remaining==0 && !guest.IsDragging &&
+                            data.neutralPacket==0,"Invalid or repeated Drag");
+                        if (!receivedDrag)
+                        {
+                            Require(!useHeld && armed==0,"Missing independent Drag");
+                            data.dragPacket=packet;
+                        }
+                        else if (!drag)
+                        {
+                            Require(!useHeld && data.commands==1 && data.rows.Last().phase=="success","Early Drag release");
+                            data.neutralPacket=packet;
+                        }
+                        else if (useHeld)
+                        {
+                            Require(armed==1 && data.combinedPacket==0,"Repeated held Use");
+                            data.combinedPacket=packet;
+                        }
+                        receivedDrag=drag;
+                    }
                     if (!data.setup && !useHeld && reliable && move==Vector2.zero && !sprint && !crouch &&
                         !reel && !drag && generation==guest.RescueGeneration && reader.Remaining==0 &&
                         float.IsFinite(pitch) && float.IsFinite(yaw))
@@ -259,12 +303,23 @@ namespace ClawCanopy.Prototype
                     }
                     if (useHeld)
                     {
-                        Require(reliable && move==Vector2.zero && !sprint && !crouch && !reel && !drag &&
+                        Require(reliable && move==Vector2.zero && !sprint && !crouch && !reel &&
+                            drag==(data.heldDrag && armed==1) &&
                             generation==guest.RescueGeneration && reader.Remaining==0,"Invalid Use input");
                         aimDirection=Quaternion.Euler(pitch,yaw,0)*Vector3.forward;
                     }
                 }
                 if (!name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal)) return;
+                if (data.heldDrag && armed==1)
+                {
+                    Require(receivedDrag && data.combinedPacket==packet,"Missing combined input before action");
+                    data.actionPacket=++packet;
+                }
+                else if (data.heldDrag && armed==2)
+                {
+                    Require(!receivedDrag && data.neutralPacket>0,"Retry before release");
+                    data.retryPacket=++packet;
+                }
                 Require(reliable && reader.ReadVarInt()==0 && reader.Remaining==0 &&
                     data.commands+1==armed && useHeld && guest.DeliveryReady && guest.GripGrounded &&
                     !guest.Seated && !guest.IsDragging && Vector3.Angle(aimDirection,guest.DeliveryDirection)<.1f,
@@ -312,6 +367,7 @@ namespace ClawCanopy.Prototype
             bool paid=phase!="before";
             var row=new Row {
                 phase=phase, timeline=NetworkTime.time, realtime=Now, stamp=Run.LaunchTime,
+                drag=data.heldDrag && (Hosting ? receivedDrag : keyboard[FieldKeys.For(FieldAction.Drag)].isPressed),
                 expires=Hosting?guest.DeliveryExpiry:0, frame=Time.frameCount, notice=guest.DeliveryNotice,
                 hostNotice=host.DeliveryNotice, cash=Run.Cash, credit=Run.QuotaCredit,
                 selected=Run.SelectedOffer, paid=Run.OfferPaid, attempts=Hosting?data.commands:data.presses,
@@ -322,6 +378,8 @@ namespace ClawCanopy.Prototype
                 absent=Absent(), night=Run.IsNightActive, receipts=Ledger(paid)
             };
             data.rows.Add(row);
+            if (data.heldDrag)
+                Require(row.drag==(phase=="success" || (!Hosting && !paid)),"Unexpected Drag at "+phase);
             var local=Hosting?host:guest;
             Require(row.listeners==1 && view==Camera.main && view.isActiveAndEnabled && ear && ear.isActiveAndEnabled &&
                 ear.transform==view.transform && local.isLocalPlayer && local.isOwned &&
@@ -353,8 +411,10 @@ namespace ClawCanopy.Prototype
         private IEnumerator Press(int index)
         {
             string name=index==1?"success":"empty"+(index-1);
+            bool hold=data.heldDrag && index==1;
             if (Hosting)
             {
+                if (hold) yield return Until("server observed Drag",()=>data.dragPacket>0);
                 yield return Until("server action available",()=>guest.DeliveryReady && guest.GripGrounded);
                 armed=index;
             }
@@ -365,16 +425,19 @@ namespace ClawCanopy.Prototype
                 Require(keyboard==Keyboard.current && Application.isFocused && !keyboard[key].isPressed &&
                     guest.DeliveryNotice=="" && guest.GripPendingBody==0,"Use not rearmed");
                 SwitchRay(view.transform.position,view.transform.forward);
-                InputSystem.QueueStateEvent(keyboard,new KeyboardState(key));
+                var drag=FieldKeys.For(FieldAction.Drag);
+                InputSystem.QueueStateEvent(keyboard,hold?new KeyboardState(drag,key):new KeyboardState(key));
                 yield return null;
                 yield return rendered;
                 Require(keyboard==Keyboard.current && keyboard[key].wasPressedThisFrame && keyboard[key].isPressed &&
                     Application.isFocused && guest.GripPendingBody==0,"Missing mapped Use edge");
                 data.presses++;
-                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                if (hold) data.useDownFrame=Time.frameCount;
+                InputSystem.QueueStateEvent(keyboard,hold?new KeyboardState(drag):new KeyboardState());
                 yield return null;
                 yield return rendered;
                 Require(keyboard[key].wasReleasedThisFrame && !keyboard[key].isPressed,"Missing Use release");
+                if (hold) data.useUpFrame=Time.frameCount;
             }
             yield return Until(name+" response",()=>guest.DeliveryNotice==(index==1?Accepted:Empty) &&
                 (!Hosting || (data.commands==index && guest.DeliveryExpiry>expiry)) &&
@@ -390,6 +453,19 @@ namespace ClawCanopy.Prototype
             yield return rendered;
             Frame(name,index!=3);
             yield return Barrier(name);
+            if (!hold) yield break;
+            if (Hosting) yield return Until("server observed release",()=>data.neutralPacket>0);
+            else
+            {
+                monitoringDrag=false;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                yield return null;
+                yield return rendered;
+                var drag=keyboard[FieldKeys.For(FieldAction.Drag)];
+                Require(Application.isFocused && keyboard==Keyboard.current && drag.wasReleasedThisFrame &&
+                    !drag.isPressed && !keyboard[FieldKeys.For(FieldAction.Use)].isPressed,"Missing Drag release");
+                data.dragUpFrame=Time.frameCount;
+            }
         }
 
         private IEnumerator SettleAim()
@@ -519,6 +595,24 @@ namespace ClawCanopy.Prototype
             CheckLoose();
             Require(data.value>0 && (!Contract || data.payout>data.value),"Missing base or bonus value");
             yield return SettleAim();
+            // Host confirms neutral aim before the guest starts the hold.
+            if (data.heldDrag && !Hosting)
+            {
+                var drag=FieldKeys.For(FieldAction.Drag);
+                var use=FieldKeys.For(FieldAction.Use);
+                Require(drag!=use && keyboard==Keyboard.current && Application.isFocused &&
+                    !keyboard[drag].isPressed && !keyboard[use].isPressed && !guest.IsDragging &&
+                    guest.GripPendingBody==0,"Expected neutral mapped controls");
+                data.dragBinding=FieldKeys.Label(FieldAction.Drag);
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(drag));
+                yield return null;
+                yield return rendered;
+                Require(keyboard[drag].wasPressedThisFrame && !keyboard[use].isPressed,"Missing Drag edge");
+                data.dragDownFrame=Time.frameCount;
+                monitoringDrag=true;
+                yield return null;
+                yield return rendered;
+            }
             Frame("before",true);
             data.setup=true;
             yield return Barrier("before");

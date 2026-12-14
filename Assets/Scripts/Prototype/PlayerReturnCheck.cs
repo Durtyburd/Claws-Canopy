@@ -38,19 +38,79 @@ namespace ClawCanopy.Prototype
         private int _wildSeed, _wildTick;
         private float _wildHealth;
         private StreamWriter _exposure;
+        private bool _closeEncounter;
+        private PrototypeHuntTarget _visitor;
+        private uint _visitorId;
+        private Vector3 _visitorStart;
+        private StreamWriter _encounterLog;
+
+        private void StageCloseRaptor()
+        {
+            Require(_encounterLog==null && !_operator.ReturnInvulnerable && _operator.ExposedOnFoot,
+                "Expected one unprotected encounter staging");
+            // The live roster is sorted by network ID and excludes the pickup body.
+            _visitor=_wildRoster.FirstOrDefault(a=>a && a.isActiveAndEnabled && !a.IsDead &&
+                a.GetComponent<PrototypeCarcass>().SpeciesKey=="Raptor" && a.GetComponent<CharacterController>().enabled);
+            Require(_visitor && _visitor!=_target && _visitor.netId!=_report.netId && _visitor.isServer,
+                "No distinct live Raptor");
+            _visitorId=_visitor.netId;
+            var motor=_visitor.GetComponent<CharacterController>();
+            var site=_report.observer+Vector3.right*6;
+            Require(Physics.Raycast(site+Vector3.up*2,Vector3.down,out var ground,4,~0,Ignore) &&
+                !ground.rigidbody && !(ground.collider is CharacterController) && ground.normal.y>=.788f &&
+                Mathf.Abs(ground.point.y-site.y)<.5f,"Invalid east support");
+            var scale=motor.transform.lossyScale;
+            float radius=motor.radius*Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.z));
+            float half=Mathf.Max(radius,motor.height*Mathf.Abs(scale.y)*.5f);
+            var facing=Quaternion.LookRotation(Vector3.left);
+            var offset=facing*Vector3.Scale(motor.center,scale);
+            _visitorStart=ground.point+Vector3.up*(half-offset.y+motor.skinWidth);
+            var axis=Vector3.up*(half-radius);
+            var center=_visitorStart+offset;
+            Require(!Physics.CheckCapsule(center-axis,center+axis,radius,~0,Ignore),"Blocked east staging capsule");
+            _encounterLog=new StreamWriter(Path.Combine(_folder,"encounter.csv"));
+            _encounterLog.WriteLine("sample,tick,time,phase,visitor,alive,active,mode,x,y,z,px,py,pz,animalDelta,playerDelta,range,exposed,health,impact,cargo,net,target,owned,secured,revision");
+            RecordEncounter("original");
+            motor.enabled=false;
+            try { _visitor.transform.SetPositionAndRotation(_visitorStart,facing); }
+            finally { motor.enabled=true; }
+            Physics.SyncTransforms();
+            Require(Vector3.Distance(_visitor.transform.position,_visitorStart)<.001f && _visitor.isActiveAndEnabled &&
+                !_visitor.IsDead && motor.enabled,"Raptor staging failed");
+            RecordEncounter("placed");
+        }
+
+        private void RecordEncounter(string sample)
+        {
+            Require(!_operator.ReturnInvulnerable && (!_visitor || _visitor.netId==_visitorId),
+                "Invulnerability or Raptor identity changed");
+            var p=_operator.transform.position;
+            string actor=_visitor
+                ? F($"{!_visitor.IsDead},{_visitor.isActiveAndEnabled},{_visitor.SampleMovementMode},{V(_visitor.transform.position)}")
+                : "False,False,Missing,,,";
+            string delta=_visitor && sample!="original" ? F($"{Vector3.Distance(_visitorStart,_visitor.transform.position):R}") : "";
+            string range=_visitor ? F($"{Vector3.Distance(p,_visitor.transform.position):R}") : "";
+            _encounterLog.WriteLine(F($"{sample},{_wildTick},{Time.fixedTime:R},{_wildPhase},{_visitorId},{actor},{V(p)},")+
+                F($"{delta},{Vector3.Distance(p,_report.observer):R},{range},{_operator.ExposedOnFoot && !_operator.InShip},")+
+                F($"{_operator.RescueHp:R},{_operator.ReturnImpact:R},{_report.cargoId},{_report.netId},")+
+                F($"{(_winch.Target ? _winch.Target.netId : 0u)},{_cargo && _cargo.IsClaimedBy(_truckId)},{_cargo && _cargo.IsSecured},{_winch.OperationRevision}"));
+        }
 
         private void BeginExposure()
         {
             _report.scope="Mapped solo Raptor delivery and empty retry. Staged pickup, live wildlife.";
+            if (_closeEncounter) _report.scope+=" Single close encounter staging.";
             _wildSeed=Wildlife.NightSeed;
             _exposure=new StreamWriter(Path.Combine(_folder,"exposure.csv"));
             _exposure.WriteLine("tick,time,phase,sample,seed,operator,truck,health,impact,invulnerable,truckHealth,exposed,driver,inShip");
             SampleExposure("initial");
+            BeginReturnAudio();
         }
 
         private void SampleExposure(string sample)
         {
             _wildHealth=_operator.RescueHp;
+            if (_encounterLog!=null) RecordEncounter(sample);
             _exposure.WriteLine(F($"{_wildTick},{Time.fixedTime:R},{_wildPhase},{sample},{_wildSeed},{_operator.netId},{_truck.netId},{_wildHealth:R},")+
                 F($"{_operator.ReturnImpact:R},{_operator.ReturnInvulnerable},{_truck.HealthFraction:R},{_operator.ExposedOnFoot},{_operator.ReturnDriver},{_operator.InShip}"));
         }
@@ -130,6 +190,7 @@ namespace ClawCanopy.Prototype
 
         private void EndPlayerCapture()
         {
+            EndReturnAudio();
             NetworkDiagnostics.InMessageEvent-=PlayerCommand;
             if (_keyboard!=null && _keyboard.added) InputSystem.RemoveDevice(_keyboard);
             if (_pointer!=null && _pointer.added) InputSystem.RemoveDevice(_pointer);
@@ -137,6 +198,7 @@ namespace ClawCanopy.Prototype
             _deliveryLog?.Dispose();
             _wildLog?.Dispose();
             _exposure?.Dispose();
+            _encounterLog?.Dispose();
         }
 
         private void PlayerCommand(NetworkDiagnostics.MessageInfo info)

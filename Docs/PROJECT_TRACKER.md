@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 10:42 AM Eastern
+
+M2 close encounter 153816-246 passed. One active staged Raptor stalked from 6 m to 4.921 m while the player remained stationary, with eight exposed samples within 5 m. No hit. The player delivered a separate Raptor for $90 once. Audio recorded 18 walking starts, zero seated or exit starts and advancing canopy playback in 43 windows. Accelerated source observations cannot establish audibility. Controls found stored knockback surviving cab time in offline tests. No physics policy changed.
+
+Corrected the HUD after a hand claim is lost or replaced during a pending hook. All 19 target and 183 related HUD checks passed. Playable Windows environment-package passed. No live capture of the stale prompt. M4 local pair 67ccbf12 passed. A guest disconnected while reeling. Following expiry the host reeled the same cargo from 3.736 to 3.462 m, secured and unloaded it without credit. No network outage or post-loss payout was tested. All 24 road test groups passed.
+
+## December 14, 10:37 AM Eastern
+
+Lead confirmed the passive audio observer start and end calls in the solo live wildlife fixture. Awaiting verifier readiness. Online owns the independent guest disconnect during Reel and host takeover check through unload in RoadDrivePairCheck and road_drive_pair tools. HUD is checking a possible stale drop instruction after losing a hand claim during a pending transfer. No live reproduction yet.
+
+## December 14, 10:35 AM Eastern
+
+Published 7f38934. M2 work now tests recovery near active wildlife. Ecosystem owns the optional close encounter in the existing solo delivery fixture and its verifier. Sound owns a separate passive observer and audio verifier, with two calls wired by Ecosystem. Controls checks surviving impacts and HUD reviews interruption feedback. Online reviews disconnect during Reel. Animator compares cargo presentation options offline. Lead holds the next serial preview until both fixture parts are ready. No production changes or new decisions on unload behavior, audio cues or cargo capacity.
+
 ## December 14, 10:24 AM Eastern
 
 CrewPreview built once. Guest pickup through payment passed twice on local Windows pairs 6fabf97e and cadaa1ce. Lead replayed both. Each guest hooked a staged loose Raptor, reeled across 3.5 m, secured, drove both bends, unloaded, drove clear, walked to the switch and earned $90 and 90 quota once. Empty retry paid nothing. Virtual mapped input, competing wildlife paused, no internet or hunt pressure. Packet logging pauses between pickup and cab checks. Controls and Ecosystem confirmed the approach and cadence. Online owns the detailed run notes. All 20 road and 17 delivery test groups passed.

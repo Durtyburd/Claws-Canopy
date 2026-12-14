@@ -14,6 +14,7 @@ partial class SprintChecks
     }
     record struct Vector2(float x,float y)
     {
+        public static Vector2 zero => default;
         public float sqrMagnitude => x*x+y*y;
         public static Vector2 ClampMagnitude(Vector2 v,float max)
         {
@@ -21,14 +22,19 @@ partial class SprintChecks
             return new(v.x*scale,v.y*scale);
         }
     }
-    record struct Vector3(float x,float y,float z)
+    public record struct Vector3(float x,float y,float z)
     {
         public static Vector3 up => new(0,1,0);
         public static Vector3 zero => default;
         public static Vector3 operator +(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator *(Vector3 a,float k) => new(a.x*k,a.y*k,a.z*k);
-        public static Vector3 ClampMagnitude(Vector3 v,float max) => v; // unit flight input
-        public static Vector3 MoveTowards(Vector3 a,Vector3 b,float step) => b; // no impacts
+        float Length => MathF.Sqrt(x*x+y*y+z*z);
+        public static Vector3 ClampMagnitude(Vector3 v,float max) => v.Length>max ? v*(max/v.Length) : v;
+        public static Vector3 MoveTowards(Vector3 a,Vector3 b,float step)
+        {
+            if (b!=zero) throw new Exception("expected decay to zero");
+            return a.Length<=step ? zero : a*(1-step/a.Length);
+        }
         public static float Distance(Vector3 a,Vector3 b) => throw new Exception("unexpected winch");
     }
     struct Quaternion
@@ -52,6 +58,15 @@ partial class SprintChecks
     class Pose { public Quaternion rotation; public Vector3 position; }
     class Truck
     {
+        public uint netId => 7;
+        public Truck transform => this;
+        public Vector3 eulerAngles => default;
+        public Pose ExitPoint=new();
+        public bool IsDriven;
+        public float damage;
+        public void SetDriven(bool value) => IsDriven=value;
+        public void TakeDamage(float value) => damage+=value;
+        public bool TryDriverExit(out Vector3 exit) { exit=ExitPoint.position; return true; }
         public static implicit operator bool(Truck t) => t!=null;
         public Pose Seat=new();
         public float throttle;
@@ -87,7 +102,13 @@ partial class SprintChecks
     void UpdateDragging(bool fresh) {}
     void ApplyDragForce(bool fresh) {}
     void CancelDragging(string reason) => _draggedCarcass=null;
-    void LeaveTruck() => _truck=null;
+    uint truckId;
+    bool debugInvulnerable => false;
+    object _rearSource => null;
+    object connectionToClient => null;
+    void ClearRear(object source) {}
+    void ClearCrewCarry() => _carriedCrewId=0;
+    void TargetExitBlocked(object owner,uint id) => throw new Exception("unexpected blocked exit");
     void TickChair(bool fresh) {}
     void ExpireOutsideBase() => throw new Exception("unexpected expiry");
 
@@ -106,8 +127,41 @@ partial class SprintChecks
         Time.time+=Time.fixedDeltaTime;
     }
 
+    // Characterize current stored velocity, not a prescribed exit policy.
+    // Supply a successful chassis hit and clear exit. No collision integration.
+    void Impact(string mode)
+    {
+        var truck=new Truck();
+        var impulse=new Vector3(0,3,8);
+        if (mode=="in-cab") Enter(truck);
+        ReceiveImpact(18,impulse);
+        if (health!=82 || _impact!=impulse || truck.damage!=(mode=="in-cab"?18:0))
+            throw new Exception("impact or damage routing");
+        if (mode=="partial") FixedUpdate();
+        float first=mode=="partial" ? 8*(1-.24f/MathF.Sqrt(73)) : 8;
+        if (mode!="foot" && mode!="in-cab") Enter(truck);
+        for (int i=0;i<100;i++)
+        {
+            Time.time+=Time.fixedDeltaTime;
+            FixedUpdate();
+        }
+        if (mode=="foot")
+        {
+            if (_impact!=default || _controller.speed!=0) throw new Exception("foot decay");
+            return;
+        }
+        if (!truck.IsDriven || _controller.enabled || MathF.Abs(_impact.z-first)>.0001f)
+            throw new Exception("stored impact changed in cab");
+        LeaveTruck();
+        if (truck.IsDriven || !_controller.enabled || truckId!=0) throw new Exception("failed exit");
+        FixedUpdate();
+        if (MathF.Abs(_controller.speed-first)>.0001f || _impact.z>=first)
+            throw new Exception("expected stored impact and renewed decay on foot");
+    }
+
     void Run(string mode)
     {
+        if (mode is "foot" or "before-entry" or "partial" or "in-cab") { Impact(mode); return; }
         Packet();
         if (mode=="empty" || mode=="exhausted" || mode=="intermittent" || mode=="threshold")
         {

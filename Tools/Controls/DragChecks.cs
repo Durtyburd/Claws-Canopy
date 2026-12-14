@@ -26,6 +26,8 @@ namespace ClawCanopy.Prototype
         {
             public Vector3(float height,float distance) : this(0,height,distance) {}
             public float magnitude => MathF.Sqrt(sqrMagnitude);
+            public static Vector3 ClampMagnitude(Vector3 v,float limit) =>
+                v.magnitude>limit ? v*(limit/v.magnitude) : v;
             public float sqrMagnitude => x*x + y*y + z*z;
             public static Vector3 ProjectOnPlane(Vector3 delta, Vector3 normal) =>
                 normal == up ? new(delta.x,0,delta.z) : throw new Exception("expected horizontal pull");

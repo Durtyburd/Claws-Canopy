@@ -1,5 +1,6 @@
-"""python -B Tools/Ecosystem/player_delivery.py <PlayerDeliveryChecks/run or PlayerLiveDeliveryChecks/run>
-0 one paid mapped launch and an empty retry, 1 adverse trial, 2 invalid capture.
+"""python -B Tools/Ecosystem/player_delivery.py <Player[Live|Close]DeliveryChecks/run>
+0 paid once and empty retry (plus observed proximity in close mode),
+1 adverse trial or no qualifying proximity, 2 invalid capture.
 """
 import csv
 from collections import Counter
@@ -137,6 +138,77 @@ def flag(value):
     return value == "True"
 
 
+def position(row, prefix=""):
+    return tuple(finite(row[prefix+k]) for k in "xyz")
+
+
+def audit_encounter(folder, r, motion, crew, log, visitors):
+    with (folder/"encounter.csv").open(encoding="utf-8-sig", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    require(len(records) == len(crew)+3 and len(visitors) == len(crew) and crew and
+            [a["sample"] for a in records[:2]] == ["original", "placed"] and
+            records[-1]["sample"] == "terminal", "encounter bounds")
+    staged = records[1]
+    animal, player = position(staged), position(staged, "p")
+    net = int(staged["visitor"])
+    require(net > 0 and net != r["netId"] and all(flag(a["alive"]) and flag(a["active"]) and
+            int(a["tick"]) == 0 and a["time"] == staged["time"] and position(a, "p") == player
+            for a in records[:2]) and flag(staged["exposed"]) and
+            math.dist(player, vector(r["observer"])) < .002 and
+            math.hypot(animal[0]-player[0]-6, animal[2]-player[2]) < .002,
+            "unexpected Raptor placement")
+    require(not any(flag(e["invulnerable"]) for e in log), "protected encounter")
+    exposure = [e for e in log if e["sample"] == "roster" and int(e["tick"]) > 0] + [log[-1]]
+    require(len(exposure) == len(crew)+1, "encounter exposure length")
+    near = []
+    claims = []
+    for j, a in enumerate(records):
+        require(int(a["visitor"]) == net and int(a["net"]) == r["netId"] and
+                a["cargo"] == r["cargoId"], "encounter identity")
+        feet = position(a, "p")
+        require(abs(finite(a["playerDelta"])-math.dist(feet, player)) < .002, "operator displacement")
+        alive, active = flag(a["alive"]), flag(a["active"])
+        if a["mode"] == "Missing":
+            require(not alive and not active and not a["range"], "missing visitor")
+            distance = None
+        else:
+            pos = position(a)
+            distance = math.dist(pos, feet)
+            require(abs(finite(a["range"])-distance) < .002 and
+                    (not j or abs(finite(a["animalDelta"])-math.dist(pos, animal)) < .002),
+                    "visitor displacement or range")
+        if j < 2:
+            continue
+        e = exposure[j-2]
+        require(all(e[k] == a[k] for k in ("sample", "tick", "phase", "time", "health", "impact")) and
+                flag(a["exposed"]) == (flag(e["exposed"]) and not flag(e["inShip"])), "exposure mismatch")
+        if j == len(records)-1:
+            continue
+        b, w = crew[j-2], visitors[j-2]
+        tick = j-1
+        require(int(a["tick"]) == tick and int(w["net"]) == net and w["species"] == "Raptor" and
+                all(w[k] == a[k] for k in ("alive", "active", "mode", "x", "y", "z")) and
+                math.dist(feet, position(b, "p")) < .002, "visitor roster or player mismatch")
+        if tick == 1:
+            require(position(a) == animal and feet == player and alive and active, "pickup start moved")
+        if tick <= len(motion):
+            m = motion[tick-1]
+            require(int(a["target"]) == b["target"] and int(a["revision"]) == b["revision"] and
+                    flag(a["owned"]) == m["owned"] and flag(a["secured"]) == m["secured"], "claim mismatch")
+            state = (int(a["target"]), flag(a["owned"]), flag(a["secured"]), int(a["revision"]))
+            if not claims or claims[-1][1] != state:
+                claims.append((tick, state))
+        if tick > 1 and distance is not None and alive and active and flag(a["exposed"]):
+            near.append((distance, tick, a["phase"], a["mode"], finite(a["animalDelta"]), finite(a["playerDelta"])))
+    close = [v for v in near if v[0] <= 5]
+    print("Raptor", net, "first exposed proximity", close[0] if close else None,
+          "closest (m, tick, phase, mode, animal m, operator m)", min(near, default=None),
+          "ticks within 5 m", len(close))
+    print("pickup changes (tick, target/owned/secured/revision)", claims,
+          "last phase", records[-1]["phase"], "outcome", r["outcome"], r["detail"])
+    return bool(close)
+
+
 def audit_live(folder, r, motion, inputs, extra):
     meta = dict(line.split("=", 1) for line in (folder/"wildlife.txt").read_text(encoding="utf-8-sig").splitlines())
     seed, count = int(meta["seed"]), int(meta["actors"])
@@ -169,6 +241,13 @@ def audit_live(folder, r, motion, inputs, extra):
           "invulnerable samples", sum(flag(e["invulnerable"]) for e in log))
     route = motion + extra
     crew = inputs + extra
+    close_mode = "close encounter staging" in r["scope"]
+    if folder.parent.name == "PlayerCloseDeliveryChecks" or (folder/"encounter.csv").exists():
+        require(close_mode, "wrong encounter scope")
+    visitors = []
+    if close_mode and route:
+        with (folder/"encounter.csv").open(encoding="utf-8-sig", newline="") as stream:
+            visitor = int(next(csv.DictReader(stream), {}).get("visitor", ""))
     samples = [e for e in log if e["sample"] == "roster"]
     if not route and r["outcome"] == "operator-down":
         require(finite(meta["health"]) == 0 and int(meta["tick"]) == 0 and not crew, "setup loss")
@@ -199,6 +278,8 @@ def audit_live(folder, r, motion, inputs, extra):
                 require(net > 0 and net not in ids and net not in (r["netId"], int(e["operator"]), int(e["truck"]))
                         and w["species"] and seen.setdefault(net, w["species"]) == w["species"], "roster identity")
                 ids.add(net)
+                if close_mode and tick and net == visitor:
+                    visitors.append(w)
                 alive, active = flag(w["alive"]), flag(w["active"])
                 if w["mode"] == "Missing":
                     require(not alive and not active, "missing actor marked active")
@@ -227,6 +308,9 @@ def audit_live(folder, r, motion, inputs, extra):
           "closest (m, net, species, tick, phase, mode)", nearest)
     if r["outcome"] == "player-delivered":
         require(sum(travel.values()) > 0 and any(k != "Inactive" for k in modes), "no measured live movement")
+    if close_mode:
+        return audit_encounter(folder, r, motion, crew, log, visitors)
+    return True
 
 
 def verify(folder):
@@ -237,11 +321,17 @@ def verify(folder):
     path = folder / "delivery.csv"
     motion, inputs = read_csv(folder / "motion.csv"), read_csv(folder / "input.csv")
     rows = continuation(path) if path.exists() else []
-    if "live wildlife" in r["scope"] or folder.parent.name == "PlayerLiveDeliveryChecks" or (folder/"wildlife.txt").exists():
-        audit_live(folder, r, motion, inputs, rows)
+    observed = True
+    if ("live wildlife" in r["scope"] or folder.parent.name in ("PlayerLiveDeliveryChecks", "PlayerCloseDeliveryChecks")
+            or (folder/"wildlife.txt").exists() or (folder/"encounter.csv").exists()):
+        observed = audit_live(folder, r, motion, inputs, rows)
         if not motion and not rows and r["outcome"] == "operator-down":
             return 1
-    return audit_delivery(r, d, motion, inputs, rows)
+    result = audit_delivery(r, d, motion, inputs, rows)
+    if not observed:
+        print("No qualifying close encounter")
+        return 1
+    return result
 
 
 if __name__ == "__main__":

@@ -19,7 +19,12 @@ def sprint_source():
     carry = read("PrototypePlayer.CrewCarry.cs")
     flag, = re.findall(r"\[SyncVar\]\s+private bool _runningSteps;", player)
     axes, = re.findall(r"private static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
-    members = [flag, axes, block(player, "private void ReceiveMovement("),
+    action = block(player, "private void CmdAction(")
+    entry = block(action, "if (vehicle != null && !vehicle.IsDriven)", indent=12)
+    members = [flag, axes, block(player, "public void ReceiveImpact("),
+               block(player, "private void LeaveTruck("),
+               "void Enter(Truck vehicle) { " + entry + " }",
+               block(player, "private void ReceiveMovement("),
                block(player, "private void FixedUpdate()")]
     for source, names in ((player, ("IsAlive", "IsSpectator", "Seated")),
                           (carry, ("CarryingCrew",)), (drag, ("IsDragging", "IsDraggingLarge"))):
@@ -47,6 +52,11 @@ class ServerSprintTests(unittest.TestCase):
                         *(f"/r:{libs / (name + '.dll')}" for name in
                           ("System.Private.CoreLib", "System.Runtime", "System.Console")),
                         "Server.cs", HERE / "ServerSprintChecks.cs"], cwd=cwd, check=True)
+
+    def test_surviving_impact(self):
+        for case in ("foot", "before-entry", "partial", "in-cab"):
+            with self.subTest(case=case):
+                subprocess.run([self.dotnet, self.cwd / "Sprint.dll", case], cwd=self.cwd, check=True)
 
     def test_server_running_steps(self):
         for case in ("stop", "stale", "empty", "exhausted", "intermittent", "threshold",

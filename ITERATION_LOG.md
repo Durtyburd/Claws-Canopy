@@ -194,3 +194,9 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 - Worked twice from a loose Raptor to one $90 payout with mapped guest controls. Holding Drag during a separate switch check preserved the launch prompt.
 - The truck hid about 68% of one secured Raptor silhouette in the inspection view.
 - Added matched camera controls to separate shell occlusion from cargo deformation. Leave placement unchanged until supported fit is demonstrated.
+
+## December 14 — Interrupted recovery
+
+- A nearby Raptor stalked during a paid return. A separate host recovered the truck claim after a guest left mid-reel.
+- Offline tests reproduced stale drop advice after the original hand claim disappeared.
+- The HUD now asks for release and fresh aim when that claim is lost or replaced. Input and ownership checks are unchanged.

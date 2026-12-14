@@ -9,6 +9,7 @@ namespace ClawCanopy.Prototype
 {
     class JumpTruck
     {
+        public void TakeDamage(float damage) => throw new Exception("expected on-foot hit");
         public static implicit operator bool(JumpTruck value) => value != null;
     }
 

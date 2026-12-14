@@ -52,7 +52,8 @@ namespace ClawCanopy.Prototype
             public int pid,day,cash,credit,owner,parts,paused;
             public bool slotless,cleaned,complete,retained;
             public Vector3 exit,pad,beforeRoot,beforeRb;
-            public bool dock,delivery,pickup;
+            public bool dock,delivery,pickup,disconnect;
+            public LossReport loss;
             public PickupReport pick;
             public int value,destroys,recipients;
             public Vector3 clearExit;
@@ -102,13 +103,15 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags={"-csdev","-cs-road-drive-pair","-cs-road-role","-cs-road-drive-run"};
+                bool disconnect=args.Contains("-cs-road-pickup-disconnect");
+                if (disconnect) flags=flags.Concat(new[]{"-cs-road-pickup-disconnect"}).ToArray();
                 bool pickup=args.Contains("-cs-road-pickup-delivery");
                 if (pickup) flags=flags.Concat(new[]{"-cs-road-pickup-delivery"}).ToArray();
                 bool delivery=args.Contains("-cs-road-delivery");
                 if (delivery) flags=flags.Concat(new[]{"-cs-road-delivery"}).ToArray();
                 bool dock=args.Contains("-cs-road-dock");
                 if (dock) flags=flags.Concat(new[]{"-cs-road-dock"}).ToArray();
-                Require(!(pickup && (delivery || dock)) && !(delivery && dock) && !Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
+                Require(!(disconnect && (pickup || delivery || dock)) && !(pickup && (delivery || dock)) && !(delivery && dock) && !Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
                     args.All(x=>!x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) || flags.Contains(x)),
                     "Dedicated road-drive launcher required");
                 string role=args[Array.IndexOf(args,flags[2])+1], token=args[Array.IndexOf(args,flags[3])+1];
@@ -125,8 +128,10 @@ namespace ClawCanopy.Prototype
                 test.data.role=role;
                 test.data.dock=dock || delivery || pickup;
                 test.data.delivery=delivery || pickup;
-                test.data.pickup=pickup;
-                if (pickup) test.data.pick=new PickupReport();
+                test.data.disconnect=disconnect;
+                if (disconnect) test.data.loss=new LossReport();
+                test.data.pickup=pickup || disconnect;
+                if (test.data.pickup) test.data.pick=new PickupReport();
                 test.data.pid=System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline=Now+150;
                 test.StartCoroutine(test.Guard());
@@ -176,7 +181,7 @@ namespace ClawCanopy.Prototype
 
         private void Cleanup()
         {
-            tracking=testing=watching=acquiring=false;
+            tracking=testing=watching=acquiring=recordingLoss=takingOver=false;
             if (warming) warming.enabled=true;
             warming=null;
             NetworkDiagnostics.InMessageEvent-=Incoming;
@@ -205,6 +210,9 @@ namespace ClawCanopy.Prototype
                 {
                     Require(failure==null,failure);
                     Require(!File.Exists(PathFor("abort")),"Peer aborted");
+                    if (recordingLoss && keys!=null)
+                        Require(Application.isFocused && keys==Keyboard.current && host.ReturnInputReady,
+                            "INCONCLUSIVE survivor input focus lost");
                     if (watching) Require(Run.IsNightActive && Run.Day==data.day && !Run.BoardingWarning &&
                         host && guest && host.IsAlive && guest.IsAlive && local.PodRoster.Count==2 &&
                         !guest.DriverNotice && !host.DriverNotice && !guest.Jumping &&
@@ -457,6 +465,242 @@ namespace ClawCanopy.Prototype
             yield return Barrier(label);
         }
 
+        [Serializable] private sealed class LossReport
+        {
+            public bool held,offline,focused,alreadyInside,closing,neutral,secured,unloaded;
+            public uint generation;
+            public int signal,placements,reels,neutrals,secures,releases,emptyReceipts=-1;
+            public float armGap,startGap,finishGap;
+            public string keys;
+            public List<Packet> wire=new List<Packet>();
+            public List<LossTick> ticks=new List<LossTick>();
+        }
+
+        [Serializable] private sealed class LossTick
+        {
+            public int index,frame,reels;
+            public float at,last,gap,speed,bed,range;
+            public bool removed,active,held,hooked,secured,loose;
+            public string revision;
+            public uint target;
+        }
+
+        private LossReport Loss=>data.loss;
+        private bool recordingLoss,takingOver;
+        private int idleTicks,bedTicks,looseTicks;
+        private float? departedRefresh;
+        private float SurvivorRange=>Vector3.Distance(host.transform.position,truck.transform.position);
+        private bool Removed()=>!guest && !NetworkServer.connections.ContainsKey(data.owner) &&
+            !NetworkServer.spawned.ContainsKey(data.guest) && !NetworkClient.spawned.ContainsKey(data.guest) &&
+            host.PodRoster.Count==1 && NetworkServer.connections.Count==1;
+
+        private void LossStep()
+        {
+            float last=ReelField<float>("_lastReelRequest");
+            var row=new LossTick {
+                index=Loss.ticks.Count+1,frame=Time.frameCount,at=Time.time,last=last,
+                removed=Removed(),held=host.ReturnReel,active=ReelField<bool>("_reeling") && Time.time-last<.5f,
+                gap=CableGap,speed=cargo.Body.linearVelocity.magnitude,range=SurvivorRange,
+                bed=Vector3.Distance(cargo.RecoveryCenter,truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f))),
+                revision=winch.OperationRevision.ToString(),target=winch.Target?winch.Target.netId:0,
+                hooked=Hooked(),secured=Retained(),loose=Loose(),reels=Loss.reels
+            };
+            Loss.ticks.Add(row);
+            Require(row.index<=5000 && Run.IsNightActive && Run.Day==data.day && !Run.BoardingWarning &&
+                host && host.IsAlive && host.isOwned && host.GripGrounded && !host.IsDragging &&
+                !truck.IsDriven && truck.IsGroundedForDriving && !winch.MotionBlocked && row.range<5 &&
+                !cargo.isOwned && !truck.isOwned && cargo.connectionToClient==null && truck.connectionToClient==null &&
+                cargo.netId==data.body && cargo.CargoId==data.receipt && !cargo.IsDelivered &&
+                NetworkServer.spawned[data.body]==cargo.netIdentity && NetworkServer.spawned[data.truck]==truck.netIdentity &&
+                Run.Cash==data.cash && Run.QuotaCredit==data.credit && Run.LaunchTime==0 &&
+                !Run.OfferPaid && Run.SelectedOffer<0 && manager.SaveCheckPinned(scope) && manager.SaveCheckClosed &&
+                (Loss.releases>0?row.loose:Loss.secures>0?row.secured:row.hooked && !cargo.Body.isKinematic),
+                "Lost survivor, hook, ownership or accounting");
+            if (departedRefresh.HasValue) Require(row.removed,"Guest returned");
+            if (!row.removed) return;
+            if (!departedRefresh.HasValue)
+            {
+                Require(row.active && last>=Loss.ticks[0].last,"No active refresh at observed removal");
+                departedRefresh=last;
+            }
+            if (row.reels==0)
+            {
+                Require(!row.held && last==departedRefresh.Value,"Refresh after removal without survivor");
+                if (row.at-last>=.5f && !row.active) idleTicks++;
+            }
+            else if (row.held && row.active && last>departedRefresh.Value && row.gap<Loss.startGap)
+                Loss.closing=true;
+            if (row.secured && row.bed<=.01f) bedTicks++; else bedTicks=0;
+            if (row.loose) looseTicks++;
+        }
+
+        private void SurvivorCommand(CommandMessage m,string method,bool input,int channel)
+        {
+            Require(channel==Channels.Reliable && m.componentIndex==host.ComponentIndex &&
+                host.isLocalPlayer && host.isOwned && host.connectionToClient==NetworkServer.localConnection &&
+                host.RescueGeneration==Loss.generation,"Wrong survivor authority");
+            var r=new NetworkReader(m.payload);
+            var p=new Packet {player=m.netId,component=m.componentIndex,generation=host.RescueGeneration,
+                frame=Time.frameCount,time=NetworkTime.time,scaled=Time.time,range=SurvivorRange,
+                revision=winch.OperationRevision.ToString()};
+            Loss.wire.Add(p);
+            if (input)
+            {
+                var move=r.ReadVector2();
+                p.yaw=r.ReadFloat(); p.pitch=r.ReadFloat();
+                bool sprint=r.ReadBool(),low=r.ReadBool(),reel=r.ReadBool(),drag=r.ReadBool();
+                p.brake=r.ReadBool(); p.use=r.ReadBool();
+                p.kind=reel?"reel":"neutral";
+                Require(r.ReadVarUInt()==host.RescueGeneration && r.Remaining==0 &&
+                    move==Vector2.zero && !sprint && !low && !drag && !p.use,"Unexpected survivor movement");
+                if (reel)
+                {
+                    Require(takingOver && Hooked() && Loss.neutrals==0 && !p.brake,"Early or renewed survivor Reel");
+                    Loss.reels++;
+                }
+                else if (Loss.reels>0 && Loss.secures==0) Loss.neutrals++;
+                return;
+            }
+            Require(takingOver && method.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal) &&
+                p.range<5 && host.DriverActionReady,"Unexpected survivor action");
+            p.winch=r.ReadVarUInt();
+            byte intent=r.ReadByte();
+            p.revision=r.ReadVarULong().ToString();
+            Require(p.winch==data.truck && r.Remaining==0 && p.revision==winch.OperationRevision.ToString(),
+                "Survivor truck or revision mismatch");
+            if (intent==(byte)PrototypeWinch.Intent.Secure)
+            {
+                p.kind="secure";
+                Require(++Loss.secures==1 && Hooked() && Loss.neutrals>0 && !host.ReturnReel &&
+                    CableGap<=3.5f && Time.time-ReelField<float>("_lastReelRequest")>=.5f,"Invalid survivor Secure");
+            }
+            else
+            {
+                p.kind="unload";
+                Require(intent==(byte)PrototypeWinch.Intent.Unload && ++Loss.releases==1 &&
+                    Loss.secures==1 && bedTicks>=3 && Retained(),"Invalid survivor Release");
+            }
+        }
+
+        private IEnumerator SurvivorEdge(Key key)
+        {
+            Queue(key);
+            yield return null;
+            yield return rendered;
+            Require(keys[key].wasPressedThisFrame,"Missing survivor press "+key);
+            Queue();
+            yield return null;
+            yield return rendered;
+            Require(keys[key].wasReleasedThisFrame,"Missing survivor release "+key);
+        }
+
+        private IEnumerator DisconnectTrial()
+        {
+            Pickup.phase="departure";
+            if (!Hosting)
+            {
+                Queue(reelKey);
+                double end=Now+10;
+                do
+                {
+                    yield return null;
+                    yield return rendered;
+                    Pickup.pressed|=keys[reelKey].wasPressedThisFrame;
+                    var row=PullFrame(false);
+                    Require(Now<end && Pickup.pressed && keys[reelKey].isPressed && row.hooked &&
+                        row.cable && row.range<5,"Lost Reel before StopClient");
+                } while (!Seen("stopHeld"));
+                Require(Pickup.reels>=2 && Pickup.neutrals==0 && Pickup.secures==0,"Guest not holding Reel");
+                Loss.held=true;
+                watching=tracking=acquiring=false;
+                manager.StopClient();
+                Cleanup();
+                yield return Until("offline",()=>!NetworkClient.active && manager.LobbyReady &&
+                    manager.mode==NetworkManagerMode.Offline && !NetworkClient.localPlayer &&
+                    NetworkClient.spawned.Count==0 && !ear && !view);
+                Isolation();
+                Loss.offline=true;
+                yield break;
+            }
+            yield return Until("early pull",()=>Pickup.samples.Any(s=>s.tick>0 && s.reels>=2 && s.active &&
+                s.held && s.age<.3f && s.gap<Loss.armGap && s.speed>0),8);
+            var signal=Pickup.samples.Last(s=>s.tick>0);
+            Loss.signal=signal.tick;
+            Require(signal.gap>3.5f && signal.active && signal.held && signal.age<.3f &&
+                signal.gap<Loss.armGap && signal.speed>0 && signal.hooked && Pickup.neutrals==0,
+                "Missed active departure window");
+            Loss.generation=host.RescueGeneration;
+            watching=acquiring=false;
+            recordingLoss=true;
+            Isolation();
+            Receipts(false);
+            Mark("stopHeld");
+            yield return Until("removal and expiry",()=>idleTicks>=5 && Seen("guest.done"),20);
+            Require(Removed() && Hooked() && Pickup.neutrals==0 && Pickup.secures==0 && !host.ReturnReel,
+                "Guest did not leave an active hook");
+            Isolation();
+            Receipts(false);
+            Pickup.phase="focus";
+            double focusLimit=Now+12;
+            while (!Application.isFocused || !host.ReturnInputReady)
+            {
+                Require(Now<focusLimit,Application.isFocused?"Survivor input unavailable":
+                    "INCONCLUSIVE natural host focus unavailable");
+                yield return null;
+            }
+            Loss.focused=true;
+            keys=InputSystem.AddDevice<Keyboard>();
+            keys.MakeCurrent();
+            reelKey=FieldKeys.For(FieldAction.Reel);
+            secureKey=FieldKeys.For(FieldAction.Secure);
+            release=FieldKeys.For(FieldAction.Release);
+            Require(new HashSet<Key>{reelKey,secureKey,release}.Count==3,"Ambiguous survivor keys");
+            Loss.keys=reelKey+"|"+secureKey+"|"+release;
+            Queue();
+            yield return new WaitForSecondsRealtime(.25f);
+            yield return rendered;
+            Require(Hooked() && cable.enabled && !host.ReturnReel && host.GripGrounded &&
+                host.DriverActionReady && SurvivorRange<5 && Removed(),"Bad survivor setup");
+            Pickup.phase="survivor";
+            Loss.startGap=CableGap;
+            Loss.alreadyInside=Loss.startGap<=3.5f;
+            takingOver=true;
+            Queue(reelKey);
+            double limit=Now+12;
+            do
+            {
+                yield return null;
+                yield return rendered;
+                Loss.held|=keys[reelKey].wasPressedThisFrame;
+                Require(Now<limit && Loss.held && keys[reelKey].isPressed && Hooked(),"Survivor Reel failed");
+            } while (Loss.reels<2 || CableGap>3.5f || !Loss.ticks.Any(s=>s.reels>0 && s.active && s.held &&
+                s.last>departedRefresh.Value && s.gap<=3.5f));
+            Loss.finishGap=CableGap;
+            Require(Loss.alreadyInside || Loss.closing,"No active survivor closing");
+            Queue();
+            yield return null;
+            yield return rendered;
+            Loss.neutral=keys[reelKey].wasReleasedThisFrame && !keys[reelKey].isPressed;
+            Require(Loss.neutral,"No survivor neutral edge");
+            yield return Until("survivor ready",()=>Loss.neutrals>0 && !host.ReturnReel &&
+                Time.time-ReelField<float>("_lastReelRequest")>=.5f &&
+                Hooked() && CableGap<=3.5f && winch.Status=="Ready to secure" && host.DriverActionReady);
+            yield return SurvivorEdge(secureKey);
+            yield return Until("survivor bed",()=>Loss.secures==1 && bedTicks>=3 && host.DriverActionReady);
+            yield return rendered;
+            Require(Retained() && !cable.enabled,"Bed or cable lost");
+            Loss.secured=true;
+            yield return SurvivorEdge(release);
+            yield return Until("survivor unload",()=>Loss.releases==1 && looseTicks>=10);
+            yield return rendered;
+            Require(Loose() && !cable.enabled && Removed() && NetworkClient.activeHost,"Lost final loose body");
+            Loss.unloaded=true;
+            Loss.emptyReceipts=Receipts(false).Length;
+            Isolation();
+            recordingLoss=tracking=takingOver=false;
+            Pickup.phase="unloaded";
+        }
+
         private IEnumerator PickupTrial()
         {
             initialRevision=winch.OperationRevision;
@@ -471,7 +715,9 @@ namespace ClawCanopy.Prototype
                 Flat(truck.transform.position-new Vector3(20,0,40)).magnitude<=.25f &&
                 !winch.MotionBlocked && !OnPickupLine() && !guest.IsDragging,"Invalid loose staging");
             if (Hosting)
-                Require(host.GripGrounded && guest.GripGrounded && truck.IsGroundedForDriving &&
+                Require((!data.disconnect || (SurvivorRange<5 &&
+                    Vector3.Distance(host.transform.position,truck.transform.TransformPoint(new Vector3(3.5f,.5f,-1)))>4)) &&
+                    host.GripGrounded && guest.GripGrounded && truck.IsGroundedForDriving &&
                     !cargo.Body.isKinematic && winch.HasClearHookPath(cargo,guest.transform) &&
                     !Physics.RaycastAll(cargo.RecoveryCenter,(truck.WinchPoint.position-cargo.RecoveryCenter).normalized,
                         CableGap,~0,QueryTriggerInteraction.Ignore).Any(h=>
@@ -524,7 +770,13 @@ namespace ClawCanopy.Prototype
             yield return WalkPickup(false);
             Pickup.phase="reel";
             allowReel=true;
+            if (data.disconnect) Loss.armGap=CableGap;
             yield return Barrier("reelReady");
+            if (data.disconnect)
+            {
+                yield return DisconnectTrial();
+                yield break;
+            }
             if (!Hosting) Queue(reelKey);
             double limit=Now+14;
             bool crossing=false;
@@ -643,6 +895,11 @@ namespace ClawCanopy.Prototype
                     var center=cargo.Body.worldCenterOfMass;
                     guest.RescuePlace(new Vector3(center.x,.24f,Mathf.Max(42,center.z+2.4f)));
                     Pickup.placements++;
+                    if (data.disconnect)
+                    {
+                        host.RescuePlace(new Vector3(21,.24f,37.2f));
+                        Loss.placements++;
+                    }
                 }
                 else
                 {
@@ -686,6 +943,12 @@ namespace ClawCanopy.Prototype
                 brake=FieldKeys.For(FieldAction.Brake);
                 Require(new HashSet<Key>{use,forward,brake}.Count==3,"Ambiguous keys");
                 data.bindings=use+"|"+forward+"|"+brake;
+                if (data.disconnect)
+                {
+                    reelKey=FieldKeys.For(FieldAction.Reel);
+                    Require(new HashSet<Key>{use,forward,brake,reelKey}.Count==4,"Disconnect bindings");
+                    Pickup.reelKey=reelKey.ToString();
+                }
                 if (data.dock)
                 {
                     left=FieldKeys.For(FieldAction.Left);
@@ -713,6 +976,7 @@ namespace ClawCanopy.Prototype
             parts=cargo.GetComponentsInChildren<Rigidbody>();
             data.parts=parts.Length;
             if (data.pickup) yield return PickupTrial();
+            if (data.disconnect) yield break;
             Require(Guid.TryParseExact(data.receipt,"N",out _) && winch.OperationRevision>0 &&
                 Retained() && !truck.IsDriven,"Initial ownership or capacity");
             if (!Hosting && data.delivery)
@@ -755,6 +1019,11 @@ namespace ClawCanopy.Prototype
                 var method=Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(m.functionHash)?.Method;
                 if (method==null || method.DeclaringType!=typeof(PrototypePlayer)) return;
                 bool input=method.Name.StartsWith("InvokeUserCode_CmdFieldInput__",StringComparison.Ordinal);
+                if (m.netId==data.host && recordingLoss)
+                {
+                    SurvivorCommand(m,method.Name,input,info.channel);
+                    return;
+                }
                 if (m.netId==data.host && input) return;
                 Require(m.netId==data.guest && m.componentIndex==guest.ComponentIndex &&
                     info.channel==Channels.Reliable && guest.RescueGeneration==data.generation &&
@@ -764,7 +1033,7 @@ namespace ClawCanopy.Prototype
                 var r=new NetworkReader(m.payload);
                 var p=new Packet {frame=Time.frameCount,time=NetworkTime.time,scaled=Time.time,
                     player=m.netId,component=m.componentIndex,generation=data.generation};
-                if (acquiring)
+                if (acquiring || recordingLoss)
                 {
                     PickupMessage(method.Name,r,p);
                     return;
@@ -917,9 +1186,10 @@ namespace ClawCanopy.Prototype
 
         private void FixedUpdate()
         {
-            if (!Hosting || (!testing && !acquiring) || failure!=null) return;
+            if (!Hosting || (!testing && !acquiring && !recordingLoss) || failure!=null) return;
             try
             {
+                if (recordingLoss) { LossStep(); return; }
                 if (acquiring) { PullFrame(true); return; }
                 tick++;
                 if (finishing)
@@ -1580,6 +1850,14 @@ namespace ClawCanopy.Prototype
             watching=true;
             yield return Barrier("deployed");
             yield return Stage();
+            if (data.disconnect)
+            {
+                Require(failure==null && (Hosting?Loss.unloaded:Loss.offline),"Incomplete disconnect trial");
+                data.cleaned=true;
+                data.phase="clean";
+                Mark(data.role+".clean");
+                yield break;
+            }
             yield return Drive();
             if (Hosting)
             {

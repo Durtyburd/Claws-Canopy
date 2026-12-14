@@ -9,6 +9,16 @@ namespace ClawCanopy.Prototype
 {
     partial class DragHost
     {
+        bool DevelopmentCheatsEnabled => false;
+        bool debugInvulnerable => false;
+        float health=100;
+        Vector3 _impact;
+        public void SurviveHit()
+        {
+            var impulse=new Vector3(0,3,8);
+            ReceiveImpact(18,impulse);
+            if (health!=82 || _impact!=impulse) throw new Exception("missing surviving hit");
+        }
         internal class PrototypeHuntTarget { public bool IsDead => true; }
         bool IsDragging => _draggedCarcass != null;
         PrototypeCarcass DraggedCarcass => _draggedCarcass;
@@ -221,6 +231,33 @@ namespace ClawCanopy.Prototype
             }
             Sample(0,down);
             Check(bodyUse.Clear && bodyUse.HookCalls == 0,"body acted on press");
+            if (mode.StartsWith("impact-"))
+            {
+                uint pin=bodyUse.Pending;
+                Sample(.2f,hold);
+                bodyUse.SurviveHit();
+                // Script the resulting sightline. Impact movement is exercised
+                // separately in the complete server FixedUpdate harness.
+                if (mode=="impact-miss") bodyUse.LookAway();
+                Sample(.3f,hold);
+                Check(pin!=0 && bodyUse.Pending==pin && bodyUse.Clear,"surviving hit lost pin");
+                if (mode=="impact-cab")
+                {
+                    // Inject a cab acknowledgement while Use is down.
+                    truckId=1;
+                    Sample(.35f,hold);
+                    Check(bodyUse.Pending==0,"cab acknowledgement retained pin");
+                    truckId=0;
+                }
+                if (mode=="impact-tap") Sample(.35f,up);
+                else Sample(.45f,hold);
+                Check(bodyUse.Pending==0,"gesture did not clear");
+                Sample(.6f,up);
+                Check(bodyUse.HookCalls==(mode=="impact-hold"?1:0) &&
+                      (mode=="impact-hold"?bodyUse.Hooked:mode=="impact-tap"?bodyUse.Latched:bodyUse.Clear),
+                      "unexpected pickup result after hit");
+                return;
+            }
             switch (mode)
             {
                 case "hold":

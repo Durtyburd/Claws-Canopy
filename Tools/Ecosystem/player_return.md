@@ -122,3 +122,20 @@ From before the 0.65 s setup wait through the terminal sample, recorded HP staye
 The separate capture `20261214-142626-555-UTC` (seed 62925097) also paid $90 once for staged Raptor 4, cargo `825dd2c90b73405aac2558f37ba1e6a3`. All 14 unrelated actors moved, totalling 979.98 m over 3,265 route ticks. During 1,725 exposed ticks the closest was Compsognathus 16 at 67.666 m. The nearer 60.023 m Raptor observation occurred while driving. No health or impact changes were recorded.
 
 Five in-memory controls on the first capture confirmed rejection of the staged ID in the roster, a disabled living animal, a changed seed, all modes marked inactive and a missing final observation.
+
+## Close Raptor approach during pickup
+
+The separate focused Windows development arm requires `-csdev -cs-player-delivery-check -cs-live-wildlife -cs-close-encounter` together. The slotless local host keeps its listener off. After operator settling, the fixture checks support and capsule clearance 6 m east, then places one other living Raptor there facing west. The normal AI chooses its response. There is no retry, forced pursuit or scripted damage.
+
+Replay the packaged capture and focused offline controls from the project root with
+
+```powershell
+python -B Tools/Ecosystem/player_delivery.py Builds/CrewPreview/PlayerCloseDeliveryChecks/20261214-153816-246-UTC
+python -B Tools/Ecosystem/test_player_delivery_close.py
+```
+
+The verifier joins `encounter.csv` to the independent roster, exposure, input and motion records. Displacements are measured from the placed pose and settled operator position. Only post-start route samples with the same live, enabled Raptor within 5 m in 3D of an exposed operator outside the ship qualify. A qualifying sample establishes proximity only. The verifier reports the route outcome and impact separately. Exit 0 requires both proximity and a verified single payment with a clean retry. Exit 1 indicates an adverse outcome or absent proximity. Exit 2 indicates invalid or incomplete evidence. Audio is independent of these results.
+
+The lead's packaged run used seed 300255404. Raptor 5 started at XZ (34.022, 42) opposite the operator at (28.022, 42). It spent 11 samples in RaptorFreeze and 140 in RaptorStalk. Eight consecutive exposed samples qualified at ticks 96–103. Range first reached 4.999 m while facing west and reached a minimum of 4.921 m on tick 102. Although the walk input had started, the operator had moved 0 m at that point. The Raptor had moved 1.079 m. The operator's first 0.08 m step appears at tick 103.
+
+Raptor cargo 4 (`7334102357844413a1a42d0bbf76e9e2`) was claimed at tick 92, secured at 221 and released at 1530. Cash rose from $100 to $190 and quota credit from 0 to 90. The empty retry 4.064 seconds later added nothing. HP stayed at 100, effective invulnerability was off and sampled impact remained zero. This run verifies continued pickup and payment during a close approach. Recovery after damage remains untested.

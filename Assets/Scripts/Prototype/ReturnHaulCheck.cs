@@ -159,6 +159,7 @@ namespace ClawCanopy.Prototype
             bool rex=args.Contains("-cs-rex-return-check");
             bool delivery=args.Contains("-cs-player-delivery-check");
             int live=args.Count(x=>x=="-cs-live-wildlife");
+            int close=args.Count(x=>x=="-cs-close-encounter");
             bool dock=delivery || args.Contains("-cs-player-dock-check");
             bool player=dock || args.Contains("-cs-player-return-check");
             string flag=delivery ? "-cs-player-delivery-check" : dock ? "-cs-player-dock-check" : player ? "-cs-player-return-check" :
@@ -166,15 +167,18 @@ namespace ClawCanopy.Prototype
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
             int rexBind=args.Count(x=>x=="-cs-rex-bind");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
-                live>(delivery ? 1 : 0) || (player && (rex || bedFit!=0 || rexBind!=0)) ||
+                live>(delivery ? 1 : 0) || close>(delivery && live==1 ? 1 : 0) ||
+                (player && (rex || bedFit!=0 || rexBind!=0)) ||
                 bedFit>(rex ? 0 : 1) || rexBind>(rex ? 1 : 0) ||
                 args.Count(x=>x=="-csdev")!=1 || args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase)
-                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind" && x!="-cs-live-wildlife")) return;
+                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind" &&
+                    x!="-cs-live-wildlife" && x!="-cs-close-encounter")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
             check._playerRoute=player;
             check._playerDock=dock;
             check._playerDelivery=delivery;
             check._liveWildlife=live==1;
+            check._closeEncounter=close==1;
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
@@ -199,6 +203,7 @@ namespace ClawCanopy.Prototype
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
             _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                _closeEncounter ? "PlayerCloseDeliveryChecks" :
                 _liveWildlife ? "PlayerLiveDeliveryChecks" : _playerDelivery ? "PlayerDeliveryChecks" : _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
                 Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
@@ -383,7 +388,7 @@ namespace ClawCanopy.Prototype
             if (Rex && RexReturnPair.BindEnabled) RexReturnPair.Death(_folder,_cargo,_joints,_skin);
             yield return new WaitForSeconds(2);
             var center=_cargo.Body.worldCenterOfMass;
-            // Last actor placement, before the pickup. Keep the local crew off the cable.
+            // Last operator placement, before the pickup. Keep the local crew off the cable.
             if (_playerRoute) BeginPlayerCapture(center);
             else
             {
@@ -397,6 +402,7 @@ namespace ClawCanopy.Prototype
             yield return _end;
             CheckNight();
             _report.observer=_operator.transform.position;
+            if (_closeEncounter) StageCloseRaptor();
             _report.pickup=_cargo.Body.worldCenterOfMass;
             _report.hookDistance=Vector3.Distance(_report.observer,_report.pickup);
             _report.initialCable=Cable();

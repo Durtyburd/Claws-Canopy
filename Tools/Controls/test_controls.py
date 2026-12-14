@@ -166,6 +166,7 @@ def turn_code(player):
             "partial class DragHost {\n" + window + "\n" + axes + "\n" + "\n".join(properties) + "\n" +
             block(player, "internal bool WarnRear(") + "\n" +
             block(player, "internal void ClearRear(") + "\n" +
+            block(player, "public void ReceiveImpact(") + "\n" +
             generation_field(player) + "\n" +
             block(player, "private void CmdFieldInput(") + "\n" +
             block(player, "private void ReceiveMovement(") + "\n" +
@@ -593,6 +594,11 @@ class ControlsTests(unittest.TestCase):
     def test_body_use(self):
         for case in ("fallback", "hold", "mapped-hold", "cab", "mapped-cab", "miss", "switch", "menu",
                      "jump", "mapped-jump", "drop", "mapped-drop", "transfer", "reject", "lost"):
+            with self.subTest(case=case):
+                self.run_case("body/" + case)
+
+    def test_pickup_impact(self):
+        for case in ("impact-hold", "impact-miss", "impact-tap", "impact-cab"):
             with self.subTest(case=case):
                 self.run_case("body/" + case)
 

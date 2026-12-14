@@ -1,5 +1,47 @@
 # Raptor bed clearance
 
+## Production design comparison using four poses
+
+For art review, **test a dedicated full-scale cargo pose** using the existing Raptor mesh, with a fitted support and restraint and a deliberate handoff into and out of the pose. The present rigid examples do not establish a production fit. Straps around the unchanged frozen poses would leave the measured crossings in place. A direct pose swap could visibly change the fall, orientation and anchor at secure or release.
+
+Run `python -B Tools/Art/BedFit/design.py` from the project root. The script reads the four secured BDF1 meshes with matching topology, keeps their dimensions and uses the fixed 152222-571 BV01 camera for every projection. It computes minimum horizontal width from the convex hull edge normals without a placement grid. Width minima allow yaw in the existing pose only. The original placements and the earlier clear witness are controls. The comparisons use a few fixed layouts and no solver or game changes.
+
+| Capture | Original width × height × length (m) | Narrowest width × corresponding length (m) | Yaw |
+|---|---|---|---:|
+| 130318-122 | 1.291 × 2.135 × 2.719 | 1.269 × 2.741 | +23.46° |
+| 130501-311 | 2.099 × 2.516 × 1.265 | 1.214 × 2.108 | −69.81° |
+| 130518-711 | 1.932 × 2.319 × 1.812 | 1.415 × 2.271 | +61.47° |
+| 152222-571 | 1.545 × 1.449 × 2.589 | 1.473 × 2.708 | +11.59° |
+
+The smallest rectangular space that accepts each original orientation independently after recentering is 2.099 × 2.516 × 2.719 m. Two or three separate identical rectangular bays of that width require 4.198 or 6.297 m side by side. The narrowest captured proxy requires 1.214 × 2.516 × 2.108 m for one, or 2.427 and 3.641 m total width for two and three. These are tight bounding boxes before straps, cradle, clearance or motion. The proxy is narrow but tall, reaching truck Y 4.116 when placed at Y 1.600. A differently articulated pose or interleaved outlines need not obey these box widths. The chassis is 2.60 m wide. Three equal nonoverlapping rectangular lanes would allow 0.867 m each before hardware and shell intrusions. No change to capacity or overhang rules follows from these comparisons.
+
+### Static results from the same camera
+
+Stock uses the original three slot positions in order. The restraint control keeps each captured orientation but independently centers its bounds in equal lanes across 2.60 m, at Z −1.55 and minimum Y 1.60. It represents an ideal support with zero thickness and no added obscuration. The compact control uses the same lanes with duplicates of the narrowest unscaled pose. Neither control includes modeled restraint art. The original pose rows enumerate all ordered combinations, including repeats. A layout counts as a body conflict if any pair crosses.
+
+| Option | Loads | Layouts with body conflict | Layouts with truck crossing | Geometric visibility |
+|---|---:|---:|---:|---:|
+| Stock | 1 | 0/4 | 4/4 | 24.6–33.0% |
+| Stock | 2 | 16/16 | 16/16 | 15.7–32.1% |
+| Stock | 3 | 64/64 | 64/64 | 21.9–36.0% |
+| Recentered restraint | 1 | 0/4 | 4/4 | 85.9–96.3% |
+| Recentered restraint | 2 | 9/16 | 16/16 | 64.4–85.2% |
+| Recentered restraint | 3 | 64/64 | 64/64 | 52.2–74.1% |
+| Compact centered | 1 | 0/1 | 1/1 | 99.9% |
+| Compact at X ±0.65 | 2 | 0/1 | 1/1 | 83.1% |
+| Compact at X 0 and ±0.867 | 3 | 0/1 | 1/1 | 73.2% |
+| Compact at X 0 and ±0.693 | 3 | 1/1 | 1/1 | 67.8% |
+
+The denominator sums each body's projected pixel count in isolation. A pixel contributes once to the nearest body in front of the shell. This measures overlap between bodies as well as truck occlusion. It assumes opaque two-sided triangles, no scene occluders and no restraint pixels. Only the original 152222-571 stock view has matching four-way color evidence. Recentered layouts clear the chassis box but still cross the artwork. The compact single crosses truck face 1892 despite only nine hidden pixels out of 11,306. The two compact skins span 2.514 m and clear each other, but both cross the shell. The farther body retains 5,686/9,489 pixels and the nearer 13,558/13,661. The equal-lane triple extends 0.173 m beyond each chassis side. Bringing both outer bodies just inside the chassis creates two pair crossings. All three bodies intersect the shell in both triples.
+
+The previous +75° 130501 single at COM (0.20325, 2.47866, −1.64137) remains a useful one-body reference. No detected shell crossing and 10,740/10,740 projected pixels visible coexist with 61 mm to the visible deck under the low point, an off-center support warning and a 0.197 mm camp top deficit. Moving copies to stock X spacing with that yaw and height gave one pair crossing for two bodies and two for three, with every body crossing the truck. No new motion search was performed.
+
+### Art and validation still needed
+
+* Author a lower, tucked pose with a deliberate tail path, leg and claw clearance, natural neck bend and room for the actual boom. Preserve scale and inspect folding, texture stretch and self-contact. The measured proxy comes from a frozen capture.
+* Model a visible support surface and strap paths with finite thickness, a readable attachment to the truck and separate silhouettes for neighboring loads. Check the constrained three-load arrangement before polishing a single pose.
+* Match the incoming and outgoing root and limb positions during secure and release. A new posed representation would need to preserve the original cargo identity and match host and guest presentation. Verify the camera views, moving offsets, release continuity and all occupied slots with the actual art. None of these static projections measures gameplay contacts or proves a supported fit.
+
 ## Same-view shell controls
 
 ### Verified 20261214-152222-571-UTC

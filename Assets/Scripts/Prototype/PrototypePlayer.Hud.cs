@@ -338,6 +338,12 @@ namespace ClawCanopy.Prototype
         private string HookAimHint(Collider part)
         {
             if (_pendingBody==0) return null;
+            if (_dropOnTap)
+            {
+                var held=DraggedCarcass;
+                if (!IsDragging || !held || held.netId!=_pendingBody)
+                    return $"Release {KeyName(FieldAction.Use)}, then re-aim and hold again";
+            }
             var body=part ? part.GetComponentInParent<PrototypeCarcass>() : null;
             if (body && body.netId==_pendingBody) return null;
             string use=KeyName(FieldAction.Use);

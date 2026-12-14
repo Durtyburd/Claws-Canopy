@@ -181,3 +181,30 @@ The last `pick.wire` and first `packets` entries were neutral on each peer. Subt
 `PickupTrial` disables tracking after `pickupEnd`. `Stage` checks retention and cab aim, waits 250 ms and synchronizes at `ready`. `Drive` resumes tracking before the stable start and entry edge. These endpoints bracket a gap in observation. They cannot demonstrate packet loss, continuous neutral input or the absence of other commands between lists.
 
 Both runs retained the same load through both bends and all 100 immediate host pad ticks after unload. After driving clear, the guest activated the switch once and retried after expiry. Both peers observed one despawn, “Launched 1 specimen”, cash $100 → $190, quota credit 0 → 90 and the empty-pad rejection without further payment. The host ledger retained exactly one receipt, `3b38a88299a542f7b7704a642fc2bb97` in 6fabf97e and `468fe07e25064e7c8a9974596cb2bd63` in cadaa1ce. Guest evidence covers replicated identity, notices and totals. The ledger was read only on the host. These staged loopback results exclude autonomous hunting, contract bonuses and remote internet conditions.
+
+## Disconnect while holding Reel
+
+```powershell
+python -B Tools/Multiplayer/road_drive_pair.py --build Builds/CrewPreview --pickup-disconnect
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-67ccbf12d8ae4e819d6e3d5c911d6861" --pickup-disconnect
+python -B Tools/Multiplayer/road_drive_pair_disconnect_test.py
+```
+
+**67ccbf12 passed with the survivor closing into range.** Independent replay confirmed all 27 file hashes and both zero exits. Host 3 started beside truck 1 at grounded XZ (21, 37.2). Guest 4 hooked Raptor 20, walked within operating range and issued two Reel commands. Both arrived. The host signaled departure at pickup tick 119 with a 5.05977 m gap and a fresh active pull. The guest called StopClient with Reel still held, sent no neutral or Secure, and completed offline cleanup. The host regained focus naturally.
+
+The following indices start at 1 in the host's separate `loss.ticks` fixed-step history. Times are scaled game seconds. Removal was already observable at the first sample, so the trace bounds its timing.
+
+| Index | Time (s) | Observation |
+| --- | ---: | --- |
+| 1 | 12.400 | Guest removed, target 20 still claimed by truck 1 at revision 2, gap 5.05008 m. |
+| 25 | 12.880 | First inactive sample, 0.500 s after the last guest refresh. Gap 4.29100 m, speed 2.826 m/s. |
+| 44 | 13.260 | First fresh host refresh after 19 inactive ticks. Gap 3.71174 m. |
+| 54 | 13.460 | Held and active on the first crossing from 3.52817 to 3.49599 m. |
+| 55 | 13.480 | Host neutral, gap 3.46242 m. The previous refresh was still active. |
+| 79 | 13.960 | Host refresh expired at age 0.500 s. |
+| 80–86 | 13.980–14.100 | Secure cleared the hook at revision 4. The first secured sample was 3.73495 m from the bed anchor. The next six were within 0.000001 m. |
+| 87–96 | 14.120–14.300 | Revision 5, same loose dynamic body, no claim, empty capacity restored for ten observed ticks. |
+
+The last refresh timestamp stayed constant through index 43. The smallest gap before the host refreshed was 3.72298 m, outside the 3.5 m Secure threshold. Five mapped host R commands and ten neutral inputs preceded one T at revision 2 and one G at revision 4. The crossing occurred during active Reel. Residual motion after expiry prevents attributing all displacement to that input. If another run begins takeover already inside 3.5 m, the verifier reports that separately.
+
+Cargo ID `8dd1611d566c4fb4bca03feeb89e8c87` persisted. Cash stayed $100, quota credit stayed zero and the host ledger remained empty. This arm ends at unload. It covers an orderly loopback disconnect, with the host alone observing takeover. It does not exercise abrupt transport failure, delivery after departure or duplicate payment. If natural host focus is unavailable, the fixture reports an inconclusive focus failure and does not force focus.

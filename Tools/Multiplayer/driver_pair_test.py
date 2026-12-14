@@ -45,7 +45,7 @@ class DriverEvidence(unittest.TestCase):
                                     neutral=int(host), steering=int(host), denials=0 if host else 2, samples=rows)
         self.seal()
 
-    def seal(self, arm=None, pose=False):
+    def seal(self, arm=None, pose=False, hook=False):
         for role, peer in self.peers.items():
             (self.root / (role + ".json")).write_text(json.dumps(peer))
         meta = dict(run=self.token, pids=dict(host=10, guest=11), exit=dict(host=0, guest=0),
@@ -54,6 +54,8 @@ class DriverEvidence(unittest.TestCase):
             meta["arm"] = arm
         if pose:
             meta["pose"] = True
+        if hook:
+            meta["hook"] = True
         (self.root / "report.json").write_text(json.dumps(meta))
 
     def test_ok(self):
@@ -312,6 +314,73 @@ class DriverEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "peer mismatch"):
             pair.verify(self.root)
 
+    def hook_records(self):
+        from PIL import Image
+        for name in pair.HOOK_SIGNALS:
+            (self.root/name).write_text(self.token)
+        origin = dict(x=0, y=0, z=0)
+        pos = dict(origin, x=3)
+        plan = dict(run=self.token, body=20, limb="arm", revision="10", receipt="a"*32, point=pos)
+        (self.root/"hook.json").write_text(json.dumps(plan))
+        for phase in pair.HOOK_PHASES:
+            im = Image.new("RGB", (20,20))
+            im.putpixel((0,0), (255,255,255))
+            im.save(self.root/("guest."+phase+".png"))
+        for role,p in self.peers.items():
+            for name in pair.HOOK_BARRIERS:
+                (self.root/(role+"."+name)).write_text(self.token)
+            p["hookMode"] = True
+            for sample in p["samples"][1:]:
+                sample["frame"] += 30
+            host = role == "host"
+            h = p["hook"] = dict(plan=plan, species="Raptor", removed=True, frames=[], cash=20, credit=0)
+            if host:
+                h.update(uses=1, releases=1, expected=20, commandLimb="arm", commandRange=3,
+                         releaseTruck=5, releaseRevision="11")
+            else:
+                h.update(use="E", release="G", reel="R", secure="T", drag="V", useEdge=True, releaseEdge=True,
+                         progress=.9, holdFrames=10, duration=.46)
+            for i,phase in enumerate(pair.HOOK_PHASES):
+                hooked = i==1
+                for j in range(5 if host else 3):
+                    h["frames"].append(dict(phase=phase, timeline=i*10+j+int(not host), frame=11+i*5+j,
+                        body=20, receipt=plan["receipt"], limb="arm", revision=str(10+i),
+                        target=20 if hooked else 0, enabled=hooked, claimed=hooked, attached=hooked,
+                        dragging=False, delivered=False, secured=False, count=0, credit=0, cash=20,
+                        anchor=pos, raw=pos if host else origin, capsule=pos, before=pos, mount=origin,
+                        start=origin, end=pos, range=2, reach=3, operatorRange=4, gap=3, rawGap=3 if host else 0,
+                        motion=0, lateShift=0, startError=0, cableError=0, status="ready",
+                        prompt="" if hooked else "E Tap grip / Hold hook"))
+
+    def test_hook_route(self):
+        self.hook_records()
+        self.seal(hook=True)
+        self.assertIn("pending visual review", pair.verify(self.root, require_hook=True))
+        for role,index,change in [
+                ("host",None,dict(uses=2)), ("host",None,dict(releaseRevision="10")),
+                ("guest",None,dict(duration=.4)), ("guest",None,dict(releaseEdge=False)),
+                ("guest",1,dict(enabled=True)), ("guest",4,dict(target=21)),
+                ("host",6,dict(limb="foot")), ("guest",4,dict(end=dict(x=3.001,y=0,z=0),cableError=.001)),
+                ("guest",4,dict(anchor=dict(x=0,y=0,z=0))), ("guest",7,dict(enabled=True)),
+                ("guest",8,dict(prompt="")), ("guest",8,dict(timeline=30)), ("guest",8,dict(credit=1))]:
+            with self.subTest(change=change):
+                saved=copy.deepcopy(self.peers[role]["hook"])
+                h=self.peers[role]["hook"]
+                (h if index is None else h["frames"][index]).update(change)
+                self.seal(hook=True)
+                with self.assertRaisesRegex(ValueError, "driver hook"):
+                    pair.verify(self.root)
+                self.peers[role]["hook"]=saved
+        from PIL import Image
+        Image.new("RGB",(20,20)).save(self.root/"guest.hooked.png")
+        self.seal(hook=True)
+        with self.assertRaisesRegex(ValueError,"blank"):
+            pair.verify(self.root)
+        (self.root/"guest.hooked.png").unlink()
+        self.seal(hook=True)
+        with self.assertRaisesRegex(ValueError,"incomplete"):
+            pair.verify(self.root)
+
     def test_old_build_rejected_before_start(self):
         build = self.root
         (build / "ClawCanopyPrototype.exe").touch()
@@ -321,6 +390,8 @@ class DriverEvidence(unittest.TestCase):
         with patch.object(pair.sys, "platform", "win32"), patch.object(pair.subprocess, "Popen") as popen:
             with self.assertRaisesRegex(ValueError, "missing driver cargo fixture"):
                 pair.launch(build, "large")
+            with self.assertRaisesRegex(ValueError, "hook requires"):
+                pair.launch(build, hook=True)
             popen.assert_not_called()
 
     def test_false_success(self):

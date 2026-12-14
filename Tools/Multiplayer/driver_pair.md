@@ -1,5 +1,31 @@
 # Paired truck exit and seated disconnect
 
+## Optional guest hook check
+
+`driver_pair.py --build <preview-folder> --hook` runs the loose Raptor sequence before the empty driver route. This option is exclusive with `--pose` and `--cargo`. The guest starts last and needs focus for its virtual mapped Use and Release keys. The launcher never forces focus. Both peers create the same empty deck. The host stages a settled carcass and selects a reachable articulated collider. A staging failure gives no verdict on hook behavior.
+
+Use `python -B Tools/Multiplayer/driver_pair.py --verify <closed-folder> --hook` for offline replay with Pillow. Check the role reports under `hook.frames` for the measured shift from the previous observation and from before LateUpdate, raw and presentation gaps, and cable endpoints. Three consecutive settled observations close each phase. The 0.1 mm endpoint gate applies to a settled enabled cable. A disabled line may retain prior coordinates. The comparison uses the nearest measured host frame inside a shared time interval. Cross-peer distances are diagnostic.
+
+**Visual review is separate.** Compare `guest.loose.png` and `guest.unhooked.png` with the guest's aimed prompt and saved key labels at HUD row 620. In `guest.hooked.png` inspect winch status at 581 and Release plus Secure or Reel at 659 according to the presentation gap. These are logical HUD rows, subject to screen scaling. An unrelated light prompt may appear after release. The verifier checks PNG integrity and rejects uniform images. A state pass alone cannot establish legibility, correct text, or a visible cable.
+
+## Closed hook run 6dcb86a8
+
+**State and guest visual review passed.** Offline replay of `%TEMP%/driver-pair-6dcb86a833754ff89ec075976d67d2c3` with `--verify` and `--hook` passed. Independent hashing matched all 69 manifest entries. Host and guest used distinct pinned empty scopes and loopback ports 17985 and 53326 respectively. Both exited with code 0.
+
+Host 3 and guest 4 observed the same Raptor 20, receipt `f444220132d241539e9fc2ee569af006`, on the shared deck. Guest held mapped E for 0.450725 s over 137 pending frames. The host recorded one hook request for body 20, with the same right hip capsule (`Hip_R[0]/CapsuleCollider#0`) under the command ray at 2.975 m. A fresh mapped G edge produced one unhook request against truck 1 at revision 2. Operator distance was 4.438 m. No hand claim, secure, delivery or payout appeared. Cash stayed $100 and quota credit $0.
+
+| Phase | Revision | Host / guest rows | Native guest PNG, 960 × 540 | Visible evidence |
+| --- | ---: | ---: | --- | --- |
+| Loose | 1 | 103 / 3 | `guest.loose.png`, frame 1668 | Row 620 shows E tap grip, hold 0.45s hook and V drag. Cable absent. |
+| Hooked | 2 | 103 / 3 | `guest.hooked.png`, frame 1927 | Gold cable reaches the body. Row 581 shows WINCH / Ready to secure. Row 659 shows T Secure when stopped and G Release hook. Grip prompt gone. |
+| Released | 3 | 98 / 3 | `guest.unhooked.png`, frame 2051 | Row 620 restores the same grip, hook and drag text. Cable and winch rows gone. |
+
+Both peers reported target 20 and the truck claim only at revision 2. Recomputing distances from raw vectors gave zero local anchor error across all 313 samples and zero error at both enabled line endpoints across 106 samples at recorded precision. The line retained the old endpoints after release while disabled. Maximum sampled anchor motion was 0.013 mm, with zero measured change from before LateUpdate to frame end. All nine guest observations fell inside their host windows. Nearest timestamp difference peaked at 1.261 ms and paired anchor separation at 5.185 mm. The subsequent empty route passed both guest-only denial checks and seated disconnect cleanup, leaving one host listener and zero guest listeners.
+
+**Limits.** Hooked guest mount distance was 2.957435 m using RecoveryCenter and 3.011624 m using raw Rigidbody COM. Host distance was 2.961753 m. Both guest values fall below the 3.5 m secure threshold, so the visible choice cannot distinguish those calculations or validate the Reel branch. Only the body end of the cable is in frame. This staged, stationary loopback run used virtual keys and short settled guest windows. It does not cover physical input, moving cable alignment, transient frame ordering, forest obstacles or late join. The command evidence comes from fixture diagnostics without a separate packet recording.
+
+## Original empty-truck run
+
 **PASS for CrewPreview run `da771f6300bb4a249ba41818cee721ed`.** On day 1 the guest twice entered the same parked truck. Both blocked exits kept the guest seated. The first retry succeeded after clearance. The second obstruction remained during a normal seated disconnect, and the host regained an unoccupied truck with neutral controls.
 
 ## Closed evidence

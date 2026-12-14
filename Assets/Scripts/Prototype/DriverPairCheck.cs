@@ -6,10 +6,12 @@ using System.IO;
 using System.Linq;
 using Mirror;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace ClawCanopy.Prototype
 {
-    // Two rendered development peers. Only the server has the deck and obstruction.
+    // Only the hook route shares the deck. Obstruction is always server-only.
     public sealed class DriverPairCheck : MonoBehaviour
     {
         [Serializable] private sealed class DriverSample
@@ -48,6 +50,8 @@ namespace ClawCanopy.Prototype
             public int releaseRequests;
             public int poseRows;
             public string poseFormat;
+            public bool hookMode;
+            public HookEvidence hook;
             public List<CargoSample> loads = new List<CargoSample>();
         }
 
@@ -104,6 +108,12 @@ namespace ClawCanopy.Prototype
                     Check(arm != "", "Pose capture requires cargo");
                     flags = flags.Concat(new[] { poseFlag }).ToArray();
                 }
+                const string hookFlag = "-cs-driver-hook";
+                if (args.Contains(hookFlag))
+                {
+                    Check(arm == "", "Hook requires empty driver route");
+                    flags = flags.Concat(new[] { hookFlag }).ToArray();
+                }
                 Check(!Application.isBatchMode && flags.All(f => args.Count(a => a == f) == 1) &&
                     args.All(a => !a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) || flags.Contains(a)),
                     "Dedicated driver launcher required");
@@ -122,6 +132,8 @@ namespace ClawCanopy.Prototype
                 test.report.role = role;
                 test.report.arm = arm;
                 test.poseRequested = args.Contains(poseFlag);
+                test.report.hookMode = args.Contains(hookFlag);
+                if (test.report.hookMode) test.report.hook = new HookEvidence();
                 if (arm != "") test.report.cargoStage = "setup";
                 test.report.pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline = Now + 150;
@@ -152,7 +164,11 @@ namespace ClawCanopy.Prototype
                 !Directory.EnumerateFileSystemEntries(root).Any(), "Save scope changed");
         }
 
-        private void OnDestroy() => NetworkDiagnostics.InMessageEvent -= Incoming;
+        private void OnDestroy()
+        {
+            NetworkDiagnostics.InMessageEvent -= Incoming;
+            RemoveKeys();
+        }
 
         private void Update()
         {
@@ -174,6 +190,9 @@ namespace ClawCanopy.Prototype
                     if (watchHunt) Check(Run && Run.IsNightActive && Run.Day == report.day && host &&
                         host.netId == report.host && host.IsAlive && !host.DriverNotice && host.DriverUntil == 0, "Hunt or host changed");
                     if (Hosting && guest) Check(!guest.DriverNotice && guest.DriverUntil == 0, "Host received guest notice");
+                    if (trackingHook) Check(!guest.IsDragging && !guest.GripLatched &&
+                        !cargo.IsSecured && !cargo.IsDelivered && (!cargo.IsAttached || cargo.IsClaimedBy(truck.netId)),
+                        "Unexpected hand or load state");
                     if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
                     wait = stack.Peek().Current;
                     if (wait is IEnumerator nested) { stack.Push(nested); continue; }
@@ -189,6 +208,7 @@ namespace ClawCanopy.Prototype
             NetworkDiagnostics.InMessageEvent -= Incoming;
             try
             {
+                RemoveKeys();
                 if (report.error == "") { Isolation(true); report.slotless = report.complete = true; }
                 File.WriteAllText(At(report.role + ".json"), JsonUtility.ToJson(report, true));
                 Mark(report.role + (report.complete ? ".done" : ".failure"));
@@ -239,6 +259,8 @@ namespace ClawCanopy.Prototype
         {
             try
             {
+                if (Hosting && trackingHook && info.message is CommandMessage command)
+                    HookCommand(command,info.channel);
                 if (info.message is RpcMessage rpc)
                 {
                     var method = Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(rpc.functionHash)?.Method;
@@ -280,13 +302,19 @@ namespace ClawCanopy.Prototype
             catch (Exception e) { failure = e.ToString(); }
         }
 
-        private void Stage()
+        private void BuildDeck()
         {
             Check(!Physics.CheckBox(Vector3.up*Deck,new Vector3(16,12,16),Quaternion.identity,~0,
                 QueryTriggerInteraction.Ignore), "Occupied test area");
             var deck = new GameObject("Driver pair deck").AddComponent<BoxCollider>();
             deck.size = new Vector3(32,6,32);
             deck.transform.position = Vector3.up * (Deck - 3);
+            Physics.SyncTransforms();
+        }
+
+        private void Stage()
+        {
+            if (!report.hookMode) BuildDeck();
             var body = truck.Body;
             body.interpolation = RigidbodyInterpolation.None;
             body.isKinematic = true;
@@ -842,6 +870,330 @@ namespace ClawCanopy.Prototype
             yield return Barrier("clean");
         }
 
+        [Serializable] private sealed class HookPlan
+        {
+            public string run, receipt, limb, revision;
+            public uint body;
+            public Vector3 point;
+        }
+
+        [Serializable] private sealed class HookEvidence
+        {
+            public HookPlan plan;
+            public string use, release, secure, reel, drag, releaseRevision, commandLimb;
+            public int uses, releases, holdFrames, cash, credit;
+            public float duration, progress, commandRange;
+            public uint expected, releaseTruck;
+            public bool useEdge, releaseEdge, removed;
+            public string species;
+            public List<HookFrame> frames = new List<HookFrame>();
+        }
+
+        [Serializable] private sealed class HookFrame
+        {
+            public string phase, limb, revision, prompt, status, receipt;
+            public int frame;
+            public uint target, body;
+            public double timeline;
+            public bool enabled, attached, claimed, dragging, secured, delivered;
+            public int cash, credit, count;
+            public float range, reach, operatorRange, gap, rawGap, motion, lateShift, cableError, startError;
+            public Vector3 start, end, mount, anchor, raw, capsule, before;
+        }
+
+        private bool trackingHook;
+        private Keyboard keys;
+        private HookEvidence Hook => report.hook;
+        private LineRenderer cable;
+        private CapsuleCollider rootCapsule;
+        private Vector3 previousAnchor;
+
+        private void RemoveKeys()
+        {
+            if (keys != null && keys.added) InputSystem.RemoveDevice(keys);
+            keys = null;
+        }
+
+        private string Limb(RaycastHit hit)
+        {
+            var shape = hit.collider;
+            if (!shape || shape.GetComponentInParent<PrototypeCarcass>() != cargo ||
+                !shape.attachedRigidbody || shape.attachedRigidbody == cargo.Body) return "";
+            return PosePath(shape.transform) + "/" + shape.GetType().Name + "#" +
+                Array.IndexOf(shape.GetComponents<Collider>(),shape);
+        }
+
+        private bool TraceLimb(Vector3 origin, Vector3 direction, out RaycastHit hit) =>
+            guest.InteractionRay(origin,direction.normalized,out hit,4f,~0,QueryTriggerInteraction.Ignore)
+            && Limb(hit) != "";
+
+        private HookPlan PlanHook()
+        {
+            var eye = guest.ViewPosition;
+            // Prefer the widest unobstructed articulated target. Check a small aim margin
+            // before locking one world point for the entire trial.
+            foreach (var c in cargo.GetComponentsInChildren<Collider>()
+                .Where(c => c.enabled && !c.isTrigger && c.attachedRigidbody && c.attachedRigidbody != cargo.Body)
+                .OrderByDescending(c => c.bounds.extents.sqrMagnitude))
+            {
+                var point = c.bounds.center;
+                var ray = point-eye;
+                if (!TraceLimb(eye,ray,out var hit) || hit.collider != c) continue;
+                if (!new[] {Vector3.up,Vector3.down,Vector3.left,Vector3.right,Vector3.forward,Vector3.back}
+                    .All(axis => TraceLimb(eye,ray+axis*.04f,out var probe) && probe.collider == c)) continue;
+                return new HookPlan { run=report.run, body=cargo.netId, receipt=cargo.CargoId,
+                    revision=winch.OperationRevision.ToString(), point=point, limb=Limb(hit) };
+            }
+            throw new InvalidOperationException("Staging: no clear articulated limb");
+        }
+
+        private void HookCommand(CommandMessage msg,int channel)
+        {
+            if (msg.netId != report.guest || msg.componentIndex != guest.ComponentIndex) return;
+            var method = Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(msg.functionHash)?.Method;
+            if (method == null || method.DeclaringType != typeof(PrototypePlayer)) return;
+            var name = method.Name;
+            if (name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal))
+                Check(new NetworkReader(msg.payload).ReadVarInt()!=0,"Use fell through to interaction");
+            if (name.StartsWith("InvokeUserCode_CmdBodyUse__",StringComparison.Ordinal))
+            {
+                var r = new NetworkReader(msg.payload);
+                Hook.expected = r.ReadVarUInt();
+                bool hook = r.ReadBool(), drop = r.ReadBool();
+                float yaw = r.ReadFloat(), pitch = r.ReadFloat();
+                Check(channel==Channels.Reliable && ++Hook.uses==1 && Hook.releases==0 &&
+                    Hook.expected==cargo.netId && hook && !drop && r.Remaining==0,"Wrong held Use command");
+                var dir = Quaternion.Euler(Mathf.Clamp(pitch,-80,80),yaw%360,0)*Vector3.forward;
+                Check(TraceLimb(guest.ViewPosition,dir,out var hit),"Command ray missed");
+                Hook.commandRange = hit.distance;
+                Hook.commandLimb = Limb(hit);
+                Check(Hook.commandLimb==Hook.plan.limb,"Command changed limb");
+            }
+            if (name.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal))
+            {
+                var r = new NetworkReader(msg.payload);
+                Hook.releaseTruck = r.ReadVarUInt();
+                byte intent = r.ReadByte();
+                ulong revision = r.ReadVarULong();
+                Hook.releaseRevision = revision.ToString();
+                Check(channel==Channels.Reliable && Hook.uses==1 && ++Hook.releases==1 &&
+                    Hook.releaseTruck==truck.netId && intent==(byte)PrototypeWinch.Intent.Unhook &&
+                    revision==loadedRevision+1 && r.Remaining==0,"Wrong release command");
+            }
+        }
+
+        private bool HookState(int step)
+        {
+            bool hooked = step==1;
+            return winch.OperationRevision==loadedRevision+(ulong)step && winch.HasHookTargetId==hooked &&
+                winch.Target==(hooked ? cargo : null) && cargo.IsAttached==hooked &&
+                cargo.IsClaimedBy(truck.netId)==hooked && (!hooked || guest.GripWinchId==truck.netId);
+        }
+
+        private HookFrame ReadHook(string phase,int step,Vector3 before)
+        {
+            var plan = Hook.plan;
+            Check(State(false) && guest.IsAlive && !guest.InShip && cargo.netId==plan.body &&
+                cargo.CargoId==plan.receipt && !cargo.isOwned && !truck.isOwned && cargo.isServer==Hosting &&
+                cargo.Body.isKinematic==!Hosting && cargo.GetComponent<PrototypeHuntTarget>().IsDead &&
+                winch.netId==report.truck && HookState(step) && winch.SecuredCount==0 &&
+                Run.Cash==Hook.cash && Run.QuotaCredit==Hook.credit && !winch.MotionBlocked &&
+                (!Hosting || guest.GripGrounded),"Hook state or economy changed");
+            Vector3 origin = Hosting ? guest.ViewPosition : view.transform.position;
+            Vector3 dir = Hosting ? plan.point-origin : view.transform.forward;
+            Check(TraceLimb(origin,dir,out var hit) && Limb(hit)==plan.limb,"Aim lost in " + phase);
+            Check(rootCapsule.enabled && rootCapsule.attachedRigidbody==cargo.Body &&
+                cable.gameObject.activeInHierarchy && cable.useWorldSpace && cable.positionCount==2,
+                "Root shape or cable unavailable");
+            var f = new HookFrame {
+                phase=phase, frame=Time.frameCount, timeline=NetworkTime.time, body=cargo.netId,
+                receipt=cargo.CargoId, limb=Limb(hit), range=hit.distance,
+                revision=winch.OperationRevision.ToString(), target=winch.Target ? winch.Target.netId : 0,
+                dragging=guest.IsDragging || guest.GripLatched, secured=cargo.IsSecured,
+                delivered=cargo.IsDelivered, cash=Run.Cash, credit=Run.QuotaCredit, count=winch.SecuredCount,
+                claimed=cargo.IsClaimedBy(truck.netId), attached=cargo.IsAttached, status=winch.Status,
+                enabled=cable.enabled, start=cable.GetPosition(0), end=cable.GetPosition(1),
+                mount=truck.WinchPoint.position, anchor=cargo.RecoveryCenter, raw=cargo.Body.worldCenterOfMass,
+                capsule=rootCapsule.transform.TransformPoint(rootCapsule.center), before=before,
+                operatorRange=Vector3.Distance(guest.transform.position,truck.transform.position)
+            };
+            f.reach=Vector3.Distance(guest.transform.position,f.anchor);
+            f.gap=Vector3.Distance(f.mount,f.anchor);
+            f.rawGap=Vector3.Distance(f.mount,f.raw);
+            f.motion=Vector3.Distance(previousAnchor,f.anchor);
+            f.lateShift=Vector3.Distance(before,f.anchor);
+            previousAnchor=f.anchor;
+            f.cableError=Vector3.Distance(f.end,f.anchor);
+            f.startError=Vector3.Distance(f.start,f.mount);
+            if (!Hosting)
+            {
+                Check(Application.isFocused && Keyboard.current==keys,"Guest focus or keyboard lost");
+                f.prompt=guest.DriverPrompt(hit.collider) ?? "";
+            }
+            Hook.frames.Add(f);
+            Check(f.enabled==(step==1) && f.operatorRange<5 && f.reach<=4 && f.gap<=30 &&
+                Vector3.Distance(f.anchor,Hosting ? f.raw : f.capsule)<=.0001f,
+                "Hook visibility, reach or recovery reference " + phase);
+            return f;
+        }
+
+        private IEnumerator ObserveHook(string phase,int step)
+        {
+            yield return Until(phase+" replication",()=>HookState(step) &&
+                (!Hosting || (Hook.uses==(step>0 ? 1 : 0) && Hook.releases==(step==2 ? 1 : 0))));
+            yield return Barrier(phase+"Ready");
+            if (!Hosting)
+            {
+                yield return Until(phase+" bracket",()=>Seen(phase+"Start"));
+                yield return new WaitForSecondsRealtime(.32f);
+            }
+            int stable=0, count=0;
+            previousAnchor=cargo.RecoveryCenter;
+            do
+            {
+                yield return null;
+                var before=cargo.RecoveryCenter;
+                yield return rendered;
+                var f=ReadHook(phase,step,before);
+                Check(++count<=600,"Unsettled hook window " + phase);
+                if (Hosting && count==1) Mark(phase+"Start");
+                if (f.lateShift<=.0001f && f.motion<=.0001f)
+                {
+                    Check(!f.enabled || (f.cableError<=.0001f && f.startError<=.0001f),
+                        "Settled cable mismatch " + phase);
+                    stable++;
+                }
+                else stable=0;
+            } while (stable<3 || (Hosting && !Seen("guest."+phase)));
+            if (!Hosting)
+            {
+                var image=ScreenCapture.CaptureScreenshotAsTexture();
+                Check(image && image.width==Screen.width && image.height==Screen.height,"Guest frame missing");
+                try { File.WriteAllBytes(At("guest."+phase+".png"),image.EncodeToPNG()); }
+                finally { Destroy(image); }
+            }
+            yield return Barrier(phase);
+        }
+
+        private IEnumerator MappedEdge(FieldAction action)
+        {
+            var key=FieldKeys.For(action);
+            Check(Application.isFocused && keys==Keyboard.current && !keys[key].isPressed &&
+                !guest.IsDragging && !guest.GripLatched,"Input not neutral");
+            InputSystem.QueueStateEvent(keys,new KeyboardState(key));
+            yield return null;
+            yield return rendered;
+            Check(keys==Keyboard.current && Application.isFocused && keys[key].wasPressedThisFrame &&
+                keys[key].isPressed,"Missing mapped edge " + action);
+            if (action==FieldAction.Use)
+            {
+                Hook.useEdge=true;
+                Check(guest.GripPendingBody==cargo.netId,"Use did not pin correct body");
+                float start=Time.unscaledTime;
+                while (guest.GripPendingBody!=0)
+                {
+                    Check(guest.GripPendingBody==cargo.netId && keys[key].isPressed && keys==Keyboard.current &&
+                        Application.isFocused && Time.unscaledTime-start<3 &&
+                        TraceLimb(view.transform.position,view.transform.forward,out var hit) &&
+                        Limb(hit)==Hook.plan.limb,"Use interrupted or lost limb");
+                    Hook.holdFrames++;
+                    Hook.progress=Mathf.Max(Hook.progress,guest.HookHoldProgress);
+                    yield return rendered;
+                }
+                Hook.duration=Time.unscaledTime-start;
+                Check(Hook.duration>=PrototypePlayer.GripHoldSeconds && keys[key].isPressed &&
+                    Hook.progress>0,"Incomplete Use hold");
+            }
+            else Hook.releaseEdge=true;
+            InputSystem.QueueStateEvent(keys,new KeyboardState());
+            yield return null;
+            yield return rendered;
+            Check(!keys[key].isPressed && keys[key].wasReleasedThisFrame,"Missing key up");
+        }
+
+        private IEnumerator HookTrial()
+        {
+            report.phase="hook setup";
+            winch=truck.GetComponent<PrototypeWinch>();
+            cable=truck.transform.Find("Winch cable").GetComponent<LineRenderer>();
+            Hook.cash=Run.Cash;
+            Hook.credit=Run.QuotaCredit;
+            Check(winch && !winch.HasHookTargetId && !winch.Target && winch.SecuredCount==0 &&
+                !cable.enabled && !truck.IsDriven,"Expected free parked truck");
+            var spot=new Vector3(2.45f,Deck+.1f,-3.7f);
+            if (Hosting)
+            {
+                var prefab=manager.spawnPrefabs.Single(p=>p && p.TryGetComponent<PrototypeCarcass>(out var b)
+                    && b.SpeciesKey=="Raptor");
+                var obj=Instantiate(prefab,new Vector3(0,Deck+.1f,-9),Quaternion.identity);
+                NetworkServer.Spawn(obj);
+                cargo=obj.GetComponent<PrototypeCarcass>();
+                var rig=obj.GetComponent<PrototypeCreatureRagdoll>();
+                Physics.SyncTransforms();
+                obj.GetComponent<PrototypeHuntTarget>().TakeDamage(10000);
+                Check(rig && rig.IsActive && !cargo.IsLarge,"Raptor handoff failed");
+                yield return new WaitForSeconds(2);
+                var goal=truck.WinchPoint.position+Vector3.back*2.8f;
+                goal.y=cargo.Body.worldCenterOfMass.y;
+                rig.Relocate(cargo.Body.position+(goal-cargo.Body.worldCenterOfMass),cargo.Body.rotation);
+                guest.RescuePlace(spot);
+                Physics.SyncTransforms();
+                yield return new WaitForSeconds(2);
+                Check(guest.GripGrounded && winch.HasClearHookPath(cargo,guest.transform) &&
+                    guest.GripNearestWinch==winch && truck.Body.isKinematic,"Hook staging path or operator");
+                Hook.plan=PlanHook();
+                File.WriteAllText(At("hook.json"),JsonUtility.ToJson(Hook.plan));
+                Mark("hookPlan");
+            }
+            else
+            {
+                yield return Until("hook plan",()=>Seen("hookPlan"));
+                Hook.plan=JsonUtility.FromJson<HookPlan>(File.ReadAllText(At("hook.json")));
+                Check(Hook.plan.run==report.run && Hook.plan.body!=0,"Stale hook plan");
+                yield return Until("guest hull",()=>NetworkClient.spawned.TryGetValue(Hook.plan.body,out var id) &&
+                    (cargo=id.GetComponent<PrototypeCarcass>()) && cargo.CargoId==Hook.plan.receipt &&
+                    cargo.GetComponent<PrototypeHuntTarget>().IsDead && Vector3.Distance(guest.transform.position,spot)<.25f);
+                yield return Until("guest focus (no takeover)",()=>Application.isFocused);
+                keys=InputSystem.AddDevice<Keyboard>();
+                keys.MakeCurrent();
+                InputSystem.QueueStateEvent(keys,new KeyboardState());
+                Hook.use=FieldKeys.Label(FieldAction.Use);
+                Hook.release=FieldKeys.Label(FieldAction.Release);
+                Hook.secure=FieldKeys.Label(FieldAction.Secure);
+                Hook.reel=FieldKeys.Label(FieldAction.Reel);
+                Hook.drag=FieldKeys.Label(FieldAction.Drag);
+                guest.DriverAim(Hook.plan.point-guest.ViewPosition);
+                yield return new WaitForSecondsRealtime(.35f);
+            }
+            loadedRevision=ulong.Parse(Hook.plan.revision);
+            Hook.species=cargo.SpeciesKey;
+            Check(Hook.species=="Raptor" && !cargo.IsLarge && HookState(0),"Wrong loose load");
+            rootCapsule=(CapsuleCollider)cargo.GetComponentsInChildren<Collider>().Single(c=>
+                c.enabled && !c.isTrigger && !(c is CharacterController) && c.attachedRigidbody==cargo.Body);
+            trackingHook=true;
+            yield return ObserveHook("loose",0);
+            if (!Hosting) yield return MappedEdge(FieldAction.Use);
+            yield return ObserveHook("hooked",1);
+            if (Hosting) yield return Until("server cooldown",()=>guest.DriverActionReady);
+            yield return Barrier("releaseReady");
+            if (!Hosting) yield return MappedEdge(FieldAction.Release);
+            yield return ObserveHook("unhooked",2);
+            Check(HookState(2) && !cable.enabled,"Free state did not persist");
+            trackingHook=false;
+            RemoveKeys();
+            yield return Barrier("hookEnd");
+            if (Hosting)
+            {
+                NetworkServer.Destroy(cargo.gameObject);
+                guest.RescuePlace(report.exit);
+            }
+            yield return Until("hook cleanup",()=>!NetworkClient.spawned.ContainsKey(Hook.plan.body) &&
+                !cargo && !cable.enabled && State(false) && Vector3.Distance(guest.transform.position,report.exit)<.25f);
+            Hook.removed=true;
+            yield return new WaitForSecondsRealtime(.3f);
+            yield return Barrier("hookClean");
+        }
+
         private IEnumerator Trial()
         {
             report.phase = "start";
@@ -886,12 +1238,18 @@ namespace ClawCanopy.Prototype
             yield return Until("deployment",Deployed);
             watchHunt = true;
             yield return Barrier("deployed");
+            if (report.hookMode)
+            {
+                BuildDeck();
+                yield return Barrier("sharedDeck");
+            }
             if (Hosting) Stage();
             yield return Until("park", () => State(false) && Mathf.Abs(host.transform.position.y-Deck)<.25f &&
                 Mathf.Abs(truck.transform.position.y-Deck)<3);
             if (!Hosting) report.exit = guest.transform.position;
             yield return new WaitForSecondsRealtime(.35f);
             yield return Sample("park",false,0);
+            if (report.hookMode) yield return HookTrial();
             yield return Enter(1);
             yield return Walk();
             if (Loaded) yield return SecureCargo();
@@ -903,6 +1261,13 @@ namespace ClawCanopy.Prototype
     public sealed partial class PrototypePlayer
     {
         internal bool DriverNotice => ExitBlockedNotice;
+        internal void DriverAim(Vector3 direction)
+        {
+            var angles = Quaternion.LookRotation(direction).eulerAngles;
+            _yaw = angles.y;
+            _pitch = Mathf.Clamp(Mathf.DeltaAngle(0,angles.x),-80,80);
+        }
+        internal string DriverPrompt(Collider hit) => AimedPrompt(hit,hit,NearestHudWinch());
         internal double DriverUntil => _exitBlockedUntil;
         internal uint DriverId => truckId;
         internal uint DriverCameraId => _driverViewId;

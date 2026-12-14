@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:31 AM Eastern
+
+Crew preview 6dcb86a8 passed the paired guest hook, release and driver sequence. On a shared test deck the guest aimed at the same Raptor hip, held mapped Use for 0.451 s and released the hook with G. The cable matched its local anchors with zero reported endpoint error. Guest and host recovery centers differed by up to 5.19 mm. All three 960×540 guest frames reviewed. Loose and released showed tap grip, hold hook and drag. Hooked showed the cable, Ready to secure, T and G. One stationary small body at 2.957 m from the winch does not establish boundary behavior or moving tow alignment. Animator is checking the tail silhouette. The playable remains 0B24FBD1.
+
+## December 14, 7:23 AM Eastern
+
+0e84949 published the guest recovery changes. Next validation targets loose cargo, the hook and actual cable endpoints on shared terrain. Online owns the paired test design. HUD reviews observable prompts, Controls checks the hold and release sequence, Ecosystem selects clear ground, Animator isolates the moving tow pivot discrepancy from existing traces and Sound checks riverbank step mapping. Lead retains serial build ownership. No new audio, water or unload policy adopted.
+
 ## December 14, 7:20 AM Eastern
 
 Playable 0B24FBD1 includes the rail fix and guest recovery center. Server physics and raw guest Rigidbody centers are unchanged. The first small run 1b74ca66 failed after the disabled placeholder confused the initial lookup. Discovering the sole active root capsule after hull activation passed 909f23bc and 61e5fa20 across 156 host and 102 guest samples. Guest reference to host COM gap peaked at 7.22 mm stationary and 54.39 mm during tow motion. These are secured-load measurements. Live loose-body hints and visible cable alignment remain unverified. A moving tow render bone differed by up to 672 mm, a separate open issue.

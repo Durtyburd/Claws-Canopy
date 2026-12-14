@@ -1,6 +1,6 @@
 // Claw & Canopy: Host/offline timer and replicated view of the quota ledger.
 // Setup: Add beside NetworkIdentity; authority callers validate delivery, shop and base eligibility.
-// Notes: Prototype only: no persistence, contract registry or client-side reward requests.
+// Notes: Only the hosting session can import and export settled shop state.
 
 using System;
 using Mirror;
@@ -202,6 +202,27 @@ namespace ClawCanopy.Prototype
                 Publish();
             }
             finally { _settling = false; }
+        }
+
+        internal QuotaSnapshot CaptureShop()
+        {
+            if (!NetworkServer.active || _settling || isNightActive) throw new InvalidOperationException();
+            EnsureLedger();
+            return _ledger.Capture();
+        }
+
+        internal void LoadShop(QuotaSnapshot snapshot)
+        {
+            if (!NetworkServer.active) throw new InvalidOperationException();
+            _ledger=snapshot==null ? null : QuotaLedger.Restore(snapshot);
+            isNightActive=false;
+            secondsRemaining=0;
+            DepartureTime=LaunchTime=0;
+            SelectedOffer=-1;
+            OfferPaid=false;
+            Offers.Clear();
+            EnsureLedger();
+            Publish();
         }
 
         private void EnsureLedger()

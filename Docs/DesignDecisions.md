@@ -58,14 +58,14 @@ December 13, 2026. These are user decisions, not claims of implemented gameplay.
 - Only the dedicated dinosaur delivery platform credits cargo. Anything not submitted before extraction is lost.
 - Extract to the separate shop between nights; deploy back into the forest afterward.
 - Initial quota cycle: three nights. Meeting quota early leaves the remaining nights available for extra earnings.
-- Save after extraction and shop purchases; reload into the daytime camp/shop checkpoint. Host owns the run; guests bring no separate progression.
+- Save after extraction and shop purchases; reload into the daytime camp/shop checkpoint. The host selects one of three slots, shared between solo and hosted co-op. Guests bring no separate progression. Purchased guest health lasts only for the current session.
 - Changing roadblocks must always preserve at least one drivable truck route home.
 - Navigation uses a rough camp map and readable road signs, with no live dinosaur markers.
 - Optional contracts appear as three flyers on a corkboard. Choose at most one of the three.
 - Starter equipment handles small prey. Large dinosaurs are possible but hard to kill and extremely slow to haul without appropriate upgrades.
 - Minor truck rolls self-correct; severe rolls require winch recovery.
 - Repeated teammate revives are allowed without an added penalty beyond rescue risk.
-- Solo begins each expedition with one equipped self-revive item.
+- All downs enter spectator mode. When no one survives, the hunt ends and a day is consumed.
 - Final quota failure resets money, upgrades, equipment and truck improvements. Settings and non-power unlocks may persist.
 - Dead players can speak to living crew; spectator speech does not produce dinosaur hearing events.
 - Concealment is communicated through an explicit visibility meter, in addition to the requested HUD.

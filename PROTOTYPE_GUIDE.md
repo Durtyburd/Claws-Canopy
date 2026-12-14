@@ -1,5 +1,13 @@
 # Recovery prototype
 
+## Hosting and saves
+
+Choose Host, then one of three slots. A new slot starts in the ship shop. A used slot resumes its latest shop checkpoint. Any slot can be played solo or with friends. Join connects to another host without touching your local slots.
+
+The host saves after day settlement and purchases. If the game closes during a hunt, reopening the slot resumes the previous shop checkpoint. Host health, cash, quota, day, cycle and delivery and purchase records are saved. Guests keep their purchased health for that session only. Local saves live under `Application.persistentDataPath/HostSaves` on this computer. Steam Cloud and Steam account separation are pending.
+
+
+
 This is the first isolated implementation slice, not the finished map or production gameplay. Original scenes, species AI, controller prefabs and build-scene settings remain separate.
 
 ## Leaving the pod
@@ -58,14 +66,14 @@ When every survivor is seated the completed hold departs immediately. Otherwise 
 - Server-owned player movement, truck physics, cargo claims, damage, night timer and ledger; clients send bounded input requests.
 - Remote truck/cargo physics are kinematic and consume server transform snapshots.
 - Simple provoked targets exercise obstruction-aware sight, contact damage and knockback. Existing package raptor/iguanodon targets now have a first host-owned jointed corpse setup; remote poses, large towing and player ragdolls still need verification. See `Docs/RagdollPrototype.md`.
-- Quota is checked after three nights with configurable values. A missed quota fails the run; N in the ship restarts it.
+- Quota is checked after three nights with configurable values. Missing the final quota restarts the current run with starter funds. A wipe consumes a day and forfeits cargo still in the field.
 - Expiry/wipe discards every unpaid body, including one parked at base outside the delivery bay. Delivered receipts remain credited. This is the prototype's explicit unpaid-haul rule.
 - Downed players immediately spectate. Aim at a fallen teammate and tap E to pick them up. Tap E again to drop them on the cargo pad. Move clear and launch to revive them at the pod with 1 HP. Rescues earn no cash or quota credit.
 - After successful extraction, unrecovered players return to the ship with 1 HP. Press B at the ship shop to spend $40 of shared cash on 25 HP for yourself, up to 150 HP. E and B are the default bindings.
 
 ## Still pending
 
-Supplied GLB importer/visual integration, rig repair and animations, all-character ragdolls, original species perception migration, sound/voice hearing, Compsognathus coordinated carrying, final map/river, road/terrain tuning, truck suspension/wheel art, final shop upgrades/items/charging stations, contracts/bonuses, saves, Steam joining, host loss/reconnect policy, accessibility polish and measured performance targets.
+Supplied GLB importer/visual integration, rig repair and animations, all-character ragdolls, original species perception migration, sound/voice hearing, Compsognathus coordinated carrying, final map/river, road/terrain tuning, truck suspension/wheel art, final shop upgrades/items/charging stations, contracts/bonuses, Steam Cloud, Steam joining, host loss/reconnect policy, accessibility polish and measured performance targets.
 
 No model is considered gameplay-ready from file metadata alone. See [RIGGING_STATUS.md](RIGGING_STATUS.md).
 

@@ -41,6 +41,7 @@ namespace ClawCanopy.Prototype
         private PrototypeCreatureRagdoll _ragdoll;
 
         private WildlifeStrikePose _strikePose;
+        private WildlifeHidePose _hidePose;
         private WildlifeMealPose _mealPose;
         private WildlifeTurnPose _turnPose;
         private readonly Transform[] _leapBones = new Transform[7];
@@ -87,6 +88,7 @@ namespace ClawCanopy.Prototype
                     if (_leapBones[i]) _leapBones[i].localRotation=_leapRest[i];
                 _leapApplied=false;
             }
+            _hidePose?.Restore();
             _turnPose?.Restore();
             _mealPose?.Restore();
         }
@@ -117,6 +119,7 @@ namespace ClawCanopy.Prototype
                     int index=System.Array.IndexOf(LeapNames,bone.name);
                     if (index>=0) _leapBones[index]=bone;
                 }
+                _hidePose = new WildlifeHidePose(_animator,transform,GetComponent<PrototypeCarcass>()?.SpeciesKey);
                 _strikePose = new WildlifeStrikePose(_animator,transform,GetComponent<PrototypeCarcass>()?.SpeciesKey);
                 _mealPose = new WildlifeMealPose(_animator, transform);
                 _turnPose = new WildlifeTurnPose(_animator, transform.eulerAngles.y);
@@ -196,7 +199,7 @@ namespace ClawCanopy.Prototype
             float turn = Mathf.DeltaAngle(_lastYaw, yaw);
             _lastYaw = yaw;
             bool airborne = _target.Leaping;
-            bool blocked = airborne || attacking || eating || _mealPose.IsBlending || teleported;
+            bool blocked = _target.TreeHiding || airborne || attacking || eating || _mealPose.IsBlending || teleported;
             // Filter signed yaw so alternating snapshot noise does not start a walk.
             _yawRate = blocked || deltaTime > .2f || Mathf.Abs(turn) > 45f ? 0 :
                 Mathf.Lerp(_yawRate, turn / deltaTime, 1f - Mathf.Exp(-14f * deltaTime));
@@ -213,7 +216,10 @@ namespace ClawCanopy.Prototype
             SetBool("isAttacking", _hasAttacking, attacking);
             ApplyGait(blocked, walking, speed);
             _mealPose?.Sample(attacking || moving ? Wildlife.Activity.Rest : _target.Meal, Time.deltaTime);
-            _turnPose?.Sample(yaw, Time.deltaTime, turnLagDegrees, airborne || attacking || teleported || _mealPose.IsBlending);
+            bool interruptHide = airborne || attacking || eating || teleported || _mealPose.IsBlending;
+            bool hiding = _target.Concealing && !interruptHide;
+            _turnPose?.Sample(yaw, Time.deltaTime, turnLagDegrees, interruptHide || hiding);
+            _hidePose?.Sample(interruptHide ? .32f : Time.deltaTime, hiding, _target.CoverLean);
             PoseLeap(airborne);
             _strikePose?.Sample(Time.deltaTime);
         }

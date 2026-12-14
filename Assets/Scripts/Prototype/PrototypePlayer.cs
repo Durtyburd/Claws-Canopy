@@ -557,7 +557,7 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (action == 7 && InShip && !Session.Run.IsNightActive && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
-            { health = Mathf.Min(150, health + 25); return; }
+            { health = Mathf.Min(150, health + 25); Session.SaveShop(); return; }
             if (action == 0 && TryCrewUse()) return;
             if (action == 0 && _truck != null) { LeaveTruck(); return; }
             if (action == 1 || action == 2)

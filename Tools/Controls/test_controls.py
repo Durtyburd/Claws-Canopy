@@ -258,16 +258,22 @@ class ControlsTests(unittest.TestCase):
         roslyn = data / "DotNetSdkRoslyn"
         libs, = (runtime / "shared/Microsoft.NETCore.App").iterdir()
         (cwd / "Production.cs").write_text(production(), encoding="utf-8")
+        # Keep all live slot methods intact. Isolate the Unity and Mirror stand-ins.
+        slots = read("PrototypeSessionManager.Saves.cs").replace("using Mirror;", "").replace(
+            "namespace ClawCanopy.Prototype", "namespace ClawCanopy.Prototype.SlotFixture")
+        (cwd / "Slots.cs").write_text(slots, encoding="utf-8")
         shutil.copy(roslyn / "csc.runtimeconfig.json", cwd / "Controls.runtimeconfig.json")
-        refs = ("System.Private.CoreLib", "System.Runtime", "System.Console",
+        refs = ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Text.Json", "System.Memory",
+                "System.Security.Cryptography.Algorithms", "System.Security.Cryptography.Primitives",
                 "System.Linq", "System.Collections", "System.IO.FileSystem", "netstandard")
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
-                        "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
+                        "Production.cs", "Slots.cs", HERE / "SlotChecks.cs",
+                        HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
-                        HERE / "TurnChecks.cs"],
+                        HERE / "TurnChecks.cs", HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -276,6 +282,30 @@ class ControlsTests(unittest.TestCase):
         for step in steps:
             subprocess.run([self.dotnet, self.cwd / "Controls.dll", step],
                            cwd=directory, check=True)
+
+    def test_save_slots(self):
+        for case in ("roundtrip", "corrupt", "duplicates", "failed-read", "failed-write", "gates"):
+            with self.subTest(case=case):
+                self.run_case("slots/" + case)
+
+    def test_overlapping_slot_writers(self):
+        directory = Path(tempfile.mkdtemp(dir=self.cwd, prefix="overlap"))
+        command = [self.dotnet, self.cwd / "Controls.dll"]
+        # The first process keeps the actual FileShare.None lock until explicitly released.
+        with subprocess.Popen(command + ["slots/owner"], cwd=directory, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as owner:
+            try:
+                self.assertEqual(owner.stdout.readline().strip(), "locked")
+                subprocess.run(command + ["slots/contender"], cwd=directory, check=True, timeout=15)
+            finally:
+                owner.communicate(input="release\n", timeout=15)
+            self.assertEqual(owner.returncode, 0)
+        subprocess.run(command + ["slots/reopen"], cwd=directory, check=True, timeout=15)
+
+    def test_quota_checkpoints(self):
+        for case in ("roundtrip", "failed", "saturation", "invalid", "history"):
+            with self.subTest(case=case):
+                self.run_case("quota/" + case)
 
     def test_persistence_across_processes(self):
         self.run_case("save", "reload-reset", "defaults")

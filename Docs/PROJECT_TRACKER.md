@@ -11,6 +11,15 @@ Updated 2026-12-13. This is the single authoritative taskboard for current owner
 5. **Co-op.** Finish rescue, spectating, voice, disconnect recovery and Steam invites. Run four-player checks, including driving and hauling with a remote driver.
 6. **Persistence and performance.** Verify host checkpoints after extraction and purchases, interrupted saves, frame times and memory. Expand species, events and landmarks after the full run works.
 
+### December 14, 03:13 UTC - localized fog
+
+- Lead owns local fog rendering and sight attenuation. Ecosystem owns shelter selection, HUD reviews locations, Multiplayer owns temporary visual checks. Keep open roads and the landing zone readable. Test concealment from outside and inside.
+
+### December 14, 03:08 UTC - host checkpoints and cover
+
+- Three shared solo and co-op host slots, local disk only. Session-only guest health. Full wipes advance the day and discard outstanding cargo. Missing quota restarts the affected run. Slot selection and the ledger compile in CrewPreview. SaveCheck passed 03:11 UTC with disposable files. Reload preserved 125 HP and $60. Three wipes advanced the days and reset the run. Slot 2 was unchanged and slot 3 stayed empty. 33 offline controls tests passed.
+- TreeHideChecks/20261214-030708-174 reached the hiding spot at redwood 078. Chest and head were initially concealed. The peek failed because the head stayed 0.69 m inside the projected trunk edge. 03:12:42 retest passed after tucking the head and turning from 10 to 24 degrees. Stable and peek frames reviewed at redwood 078. All six pose layers passed direction and restoration in the editor. 57 ecosystem tests passed. Other trees and skin stretching still need review.
+
 ### December 14, 03:02 UTC - species-specific concealment
 
 - Iguanodon rises behind a real trunk and briefly peeks to one side. Ecosystem owns hiding decisions, Animator owns poses, Multiplayer owns real camera verification. HUD identified redwood 078 for staging.

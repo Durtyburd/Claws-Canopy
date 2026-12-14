@@ -10,7 +10,7 @@ namespace ClawCanopy.Prototype
     /// Configure player/target prefabs and transport in the Editor builder. This is not Steam
     /// matchmaking, persistent progression, host migration or proximity voice integration.
     /// </summary>
-    public sealed class PrototypeSessionManager : NetworkManager
+    public sealed partial class PrototypeSessionManager : NetworkManager
     {
         [Header("Prototype hunt prefabs")]
         [SerializeField] private GameObject smallTargetPrefab;
@@ -97,6 +97,7 @@ namespace ClawCanopy.Prototype
             _subscribedRun = null;
             _spawnedTargets.Clear();
             _transitioning = false;
+            CloseSlot();
             base.OnStopServer();
         }
 
@@ -108,6 +109,10 @@ namespace ClawCanopy.Prototype
                 return;
             }
             // Distinct crew positions keep the first host and late joiners out of the truck collider.
+            // The run is a scene identity. Its SyncLists are only initialized after
+            // Mirror spawns scene objects, later than the manager OnStartServer callback.
+            if (_slotLock!=null && connection==NetworkServer.localConnection && Run)
+                Run.LoadShop(_loaded?.economy);
             bool waiting = Run != null && Run.IsNightActive;
             Vector3 spawn = PrototypePlayer.ShopSpawn(PrototypePlayer.Active.Count);
             GameObject instance = Instantiate(playerPrefab, spawn, Quaternion.identity);
@@ -118,6 +123,12 @@ namespace ClawCanopy.Prototype
             if (waiting) player.WaitForDeployment();
             NetworkServer.AddPlayerForConnection(connection, instance);
             if (!waiting) player.PrepareForNight();
+            if (!waiting && connection==NetworkServer.localConnection && _slotLock!=null)
+            {
+                if (_loaded!=null) player.LoadHostHealth(_loaded.hostHealth);
+                else SaveShop();
+                _loaded=null;
+            }
         }
 
         private void SubscribeToRun()
@@ -330,7 +341,15 @@ namespace ClawCanopy.Prototype
             if (showFall) yield return new WaitForSeconds(3f);
             else yield return null;
             if (NetworkServer.active)
+            {
+                if (Run.RunFailed)
+                {
+                    Run.RestartRun();
+                    returning=false;
+                }
                 ResetActorsAtBase(returning);
+                SaveShop();
+            }
             _transitioning = false;
         }
 

@@ -218,6 +218,16 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("slots/"))
+            {
+                SlotFixture.PrototypeSessionManager.CheckSlots(test.Substring(6));
+                return;
+            }
+            if (test.StartsWith("quota/"))
+            {
+                QuotaChecks.Run(test.Substring(6));
+                return;
+            }
             if (test.StartsWith("turn/"))
             {
                 CheckTurn(test.Substring(5));

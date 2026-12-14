@@ -41,12 +41,15 @@ namespace ClawCanopy.Prototype
             private static Texture2D _forest;
             private int _row;
             private bool _joining, _focusAddress;
+            private readonly string[] _slots=new string[3];
+            private int _slotRow;
+            private bool _choosingSlot, _waitForEnterRelease;
             private string _notice="";
             private GUIStyle _input;
 
             internal void Disconnected()
             {
-                _joining=_focusAddress=false;
+                _joining=_focusAddress=_choosingSlot=_waitForEnterRelease=false;
                 _notice="Disconnected from session.";
             }
 
@@ -69,7 +72,8 @@ namespace ClawCanopy.Prototype
                     DrawActions(manager);
                     Label(new Rect(72,565,620,36),_notice,Coral,16,false,_body);
                     Label(new Rect(72,651,660,30),NetworkClient.active || _joining ?
-                        "[ESC]  BACK" : "[UP/DOWN]  SELECT     [ENTER]  CONFIRM",Muted);
+                        "[ESC]  BACK" : _choosingSlot ? "[UP/DOWN]  SELECT     [ENTER]  CONFIRM     [ESC]  BACK" :
+                        "[UP/DOWN]  SELECT     [ENTER]  CONFIRM",Muted);
                     if (PrototypePlayer.DevelopmentCheatsEnabled)
                         Label(new Rect(810,651,400,30),"DEVELOPER MODE    /    F5 IN SESSION",Amber,14,true);
                 }
@@ -82,6 +86,10 @@ namespace ClawCanopy.Prototype
                 var key=e.type==EventType.KeyDown ? e.keyCode : KeyCode.None;
                 bool enter=key==KeyCode.Return || key==KeyCode.KeypadEnter;
                 if (enter || key==KeyCode.Escape) e.Use();
+                // One press per host action, including Back and failed reads.
+                if (e.type==EventType.KeyUp && (e.keyCode==KeyCode.Return || e.keyCode==KeyCode.KeypadEnter))
+                    _waitForEnterRelease=false;
+                if (_waitForEnterRelease) enter=false;
                 if (NetworkClient.active)
                 {
                     Label(new Rect(72,338,680,45),"Connecting to "+manager.networkAddress,Paper,20,false,_body);
@@ -93,6 +101,11 @@ namespace ClawCanopy.Prototype
                 if (manager.mode!=NetworkManagerMode.Offline)
                 {
                     Label(new Rect(72,338,432,45),"Disconnecting...",Paper,20,false,_body);
+                    return;
+                }
+                if (_choosingSlot)
+                {
+                    DrawSlots(manager,key,enter);
                     return;
                 }
                 if (_joining)
@@ -130,12 +143,46 @@ namespace ClawCanopy.Prototype
                     if (e.type==EventType.MouseDown && area.Contains(e.mousePosition)) _row=i;
                     if (!Button(area,Choices[i],i==_row) && !(enter && i==_row)) continue;
                     _notice="";
-                    if (i==0) manager.StartHost();
+                    if (i==0)
+                    {
+                        // Snapshot previews once on entry. The manager owns load errors.
+                        for (int slot=1;slot<=_slots.Length;slot++) _slots[slot-1]=manager.SlotLabel(slot);
+                        _slotRow=0;
+                        _choosingSlot=true;
+                        _waitForEnterRelease=enter;
+                    }
                     else if (i==1) _joining=_focusAddress=true;
                     else Application.Quit();
                     return;
                 }
                 Label(new Rect(72,527,520,33),ChoiceHints[_row],Muted,17,false,_body);
+            }
+
+            private void DrawSlots(PrototypeSessionManager manager,KeyCode key,bool enter)
+            {
+                var e=Event.current;
+                int rows=_slots.Length+1;
+                if (key==KeyCode.DownArrow) _slotRow=(_slotRow+1)%rows;
+                if (key==KeyCode.UpArrow) _slotRow=(_slotRow+rows-1)%rows;
+                if (key==KeyCode.Escape)
+                {
+                    _choosingSlot=false;
+                    _notice="";
+                    return;
+                }
+                Label(new Rect(72,315,432,32),"HOST GAME    /    SELECT SAVE FILE",Muted);
+                for (int i=0;i<rows;i++)
+                {
+                    bool back=i==_slots.Length;
+                    var area=new Rect(72,356+i*53,432,45);
+                    if (e.type==EventType.MouseDown && area.Contains(e.mousePosition)) _slotRow=i;
+                    if (!Button(area,back ? "BACK" : _slots[i],i==_slotRow) && !(enter && i==_slotRow)) continue;
+                    _waitForEnterRelease=enter;
+                    _notice="";
+                    if (back || manager.TryHostSlot(i+1)) _choosingSlot=false;
+                    else _notice=manager.SaveError;
+                    return;
+                }
             }
 
             // Bake the moon and three pine ridges once. Keep gameplay random streams untouched.

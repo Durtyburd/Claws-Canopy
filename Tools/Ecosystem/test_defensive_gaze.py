@@ -18,7 +18,7 @@ def source():
         return actor[first:actor.index(end, first)]
 
     # Exercise the full host tick including the normal post-landing impact gate.
-    update = section("public void ReceiveShot(", "[ClientRpc]")
+    update = section("public void ReceiveShot(", "[ClientRpc]").replace("[SyncVar]", "")
     update += section("private bool HasSight(", "\n        }") + "\n        }\n"
     update += section("private float _watchUntil", "private float _coverUntil")
     update += section("private const float StalkSpeed", "public bool WaitingInCover")
@@ -34,7 +34,13 @@ def source():
     stubs = stubs.replace("public void Move(Vector3 v)", "private void GroundMove(Vector3 v)")
     # PrototypeSight uses a dedicated ray buffer. Ground probes retain the
     # existing offline ground implementation and do not see the test wall.
-    stubs = stubs.replace("rays++;", "if (hits.Length is 64 or 32) return SightHits(p, hits);\n            rays++;")
+    stubs = stubs.replace("rays++;", "if (hits.Length is 64 or 32) return SightHits(p,d,range,hits);\n            rays++;")
+    stubs = stubs.replace("rays++;", "if (hits.Length == 16 && d.y > -.99f) return TerrainHit(hits);\n            rays++;")
+    stubs = stubs.replace("public struct Ray { public Ray(Vector3 start,Vector3 direction) {} }",
+                          "public record struct Ray(Vector3 origin,Vector3 direction);")
+    stubs = stubs.replace("public Quaternion rotation;", "public Quaternion rotation; public Vector3 up=Vector3.up;")
+    stubs = stubs.replace("public float BodyLengthMetres;", "public float BodyLengthMetres; public Vector3 FittedDimensionsMetres;")
+    stubs = stubs.replace("public bool Raycast(Ray ray,", "public override bool Raycast(Ray ray,")
     grass = (proto / "PrototypeGrass.cs").read_text(encoding="utf-8-sig")
     start = grass.index("public static bool Fits(")
     fits = grass[start:grass.index("\n        }", start)] + "\n        }"
@@ -45,12 +51,15 @@ def source():
     herd = (proto / "PrototypeHuntTarget.Herd.cs").read_text(encoding="utf-8-sig")
     herd = herd.replace("public sealed partial class", "partial class")
     stalker = (proto / "PrototypeHuntTarget.Stalker.cs").read_text(encoding="utf-8-sig")
+    tree = (proto / "PrototypeHuntTarget.TreeCover.cs").read_text(encoding="utf-8-sig")
     encounter = (proto / "PrototypeHuntTarget.Encounter.cs").read_text(encoding="utf-8-sig")
     encounter = encounter[:encounter.index("[ClientRpc]")] + "}\n}"
     parts = [stubs, tests, leap, herd, stalker.replace("public sealed partial class", "partial class"),
              encounter.replace("public sealed partial class", "partial class"),
              (HERE / "LeapTests.cs").read_text(), (HERE / "HerdTests.cs").read_text(),
              (HERE / "StalkerTests.cs").read_text(),
+             tree.replace("public sealed partial class", "partial class").replace("[SyncVar]", ""),
+             (HERE / "TreeTests.cs").read_text(),
              (SCRIPTS / "Perception/PerceptionMemory.cs").read_text(),
              (SCRIPTS / "Perception/PrototypeSight.cs").read_text(),
              (proto / "ForestHabitat.cs").read_text(), (proto / "Wildlife.cs").read_text()]
@@ -69,9 +78,13 @@ class DefensiveGaze(unittest.TestCase):
         [ClawCanopy.Prototype.GazeTests]::Run()
         [ClawCanopy.Prototype.GazeTests]::RunLeaps()
         [ClawCanopy.Prototype.GazeTests]::RunHerd()
-        [ClawCanopy.Prototype.GazeTests]::RunStalker()"""
+        [ClawCanopy.Prototype.GazeTests]::RunStalker()
+        [ClawCanopy.Prototype.GazeTests]::RunTrees()"""
+        # Exercise approach priority with an on-foot player. Warning and lethal
+        # outcome overrides remain isolated in test_ambush.py.
+        code = source().replace("ExposedOnFoot=>false", "ExposedOnFoot=>IsAlive")
         result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
-                                input=source(), capture_output=True, encoding="utf-8", timeout=60)
+                                input=code, capture_output=True, encoding="utf-8", timeout=60)
         if result.returncode:
             raise RuntimeError(result.stderr)
         cls.output = result.stdout
@@ -88,6 +101,9 @@ class DefensiveGaze(unittest.TestCase):
 
     def test_raptor(self):
         self.assertRegex(self.output, r"PASS \d+ stalker assertions")
+
+    def test_tree_cover(self):
+        self.assertRegex(self.output, r"PASS \d+ tree assertions")
 
     def test_need_relief_at_cover_boundary(self):
         reports = re.findall(r"60s cover .*?hunger=([\d.]+)", self.output)

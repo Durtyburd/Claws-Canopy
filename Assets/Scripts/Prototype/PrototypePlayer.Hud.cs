@@ -171,6 +171,9 @@ namespace ClawCanopy.Prototype
             else if (InShip)
             {
                 Prompt(510,$"ORBITAL SHOP    /    Press {KeyName(FieldAction.Deploy)} to land in the forest");
+                // The winch row is free in the shop. A successful save clears the manager's error.
+                if (isServer && Session && !string.IsNullOrEmpty(Session.SaveError))
+                    Prompt(581,Session.SaveError,true);
                 string healthHint=health>=150 ? "Health full" :
                     run && run.Cash<40 ? "Need $40 for health" : $"{KeyName(FieldAction.Buy)}  Buy 25 health ($40)";
                 Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge    {healthHint}");

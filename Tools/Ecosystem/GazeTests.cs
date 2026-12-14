@@ -13,13 +13,28 @@ namespace UnityEngine
     {
         public static bool Wall;
         public static Func<Vector3,bool> HiddenFrom;
-        public static int SightHits(Vector3 eye,RaycastHit[] hits)
+        public static int SightHits(Vector3 eye,Vector3 d,float range,RaycastHit[] hits)
         {
+            foreach(var tree in Trees)
+                if (tree.Raycast(new Ray(eye,d),out hits[0],range)) return 1;
             if (!Wall && !(HiddenFrom?.Invoke(eye) ?? false)) return 0;
             hits[0]=new RaycastHit { collider=Ground };
             return 1;
         }
-        public static int OverlapSphereNonAlloc(Vector3 p,float r,Collider[] hits,int mask,int q)=>0;
+        public static int OverlapSphereNonAlloc(Vector3 p,float r,Collider[] hits,int mask,int q)
+        {
+            if (r<1) return 0;
+            treeQueries++;
+            int count=0;
+            foreach(var tree in Trees)
+            {
+                var diff=p-tree.bounds.center;
+                diff.y=0;
+                if (tree.enabled && diff.magnitude<=r+tree.bounds.extents.x) hits[count++]=tree;
+                if (count==hits.Length) break;
+            }
+            return count;
+        }
     }
     public partial class Mathf
     {
@@ -100,6 +115,7 @@ namespace ClawCanopy.Prototype
             Time.time+=Time.deltaTime;
             Time.frameCount++;
             foreach(var actor in actors) actor.Update();
+            foreach(var actor in actors) actor.LateUpdate();
         }
     }
 
@@ -118,6 +134,8 @@ namespace ClawCanopy.Prototype
             Time.time=0;
             Physics.Wall=false;
             Physics.HiddenFrom=null;
+            Physics.Trees.Clear();
+            Physics.treeQueries=0;
             Physics.occupiedX=float.NaN;
             PrototypeGrass.Patch=null;
             person=new PrototypePlayer();

@@ -121,6 +121,17 @@ namespace ClawCanopy.Prototype
             TakeDamage(damage);
         }
 
+        // Publish state transitions only. Tree cover has its own shared peek clock.
+        [SyncVar] private bool _lowCover;
+        internal bool Concealing => !dead && (TreeHiding || _lowCover);
+        private void LateUpdate()
+        {
+            if (!isServer) return;
+            _lowCover=!dead && !_provoked && !_strikeVictim && !Leaping &&
+                (_raptorAction is RaptorAction.Stalk or RaptorAction.Freeze ||
+                 (WaitingInCover && _cargo.SpeciesKey is "Compsognathus" or "Pachycephalosaurus" or "Raptor"));
+        }
+
         private void Update()
         {
             if (!CanMutate || dead || !_controller.enabled) return;
@@ -143,7 +154,8 @@ namespace ClawCanopy.Prototype
                 bool defensive=_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "Pachycephalosaurus";
                 if (seen) AlertGroup(seen,nearest);
                 ObserveEncounter(seen,nearest);
-                if(!AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
+                ObserveTreeCover(seen,nearest);
+                if(!CoverTrunk && !AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
                 {
                     if(nearest<=2.5f)
                     {
@@ -190,6 +202,7 @@ namespace ClawCanopy.Prototype
                 }
             }
             if (UpdateEncounter()) return;
+            if (TickTreeCover(Time.deltaTime)) return;
             if (HerdFleeing) { MoveHerdFlight(Time.deltaTime); return; }
             if(Watching && !_provoked)
             {

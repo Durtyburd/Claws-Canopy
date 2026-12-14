@@ -24,6 +24,8 @@ namespace ClawCanopy.Prototype
         private float deadline;
         private bool finished;
         private string hudPrefix;
+        private string returnPrefix;
+        private int returnFrames;
         private FileStream hudLock;
         private int pendingExitPixels;
         private PrototypeRun RunState => manager.Run;
@@ -36,6 +38,9 @@ namespace ClawCanopy.Prototype
             if (Application.isBatchMode) { Debug.LogError("Save check requires player input"); Application.Quit(2); return; }
             var check = new GameObject("Isolated host save check").AddComponent<SaveCheck>();
             check.result = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "SaveChecks", "result.txt");
+            // -csdev -cs-save-check -cs-return-hud-check uses the existing day 2 and 3 wipes.
+            if (args.Contains("-cs-return-hud-check"))
+                check.returnPrefix = DateTime.UtcNow.ToString("yyyy-MM-dd_HH-mm-ss-fff") + "_UTC_return-";
             // Add both -cs-save-retry and -cs-save-hud-check to the normal isolated check.
             if (args.Contains("-cs-save-hud-check"))
             {
@@ -260,8 +265,66 @@ namespace ClawCanopy.Prototype
                 Note("Switched slots during fall. Slot 2 player and save remained unchanged.");
                 yield break;
             }
-            yield return Until("shop reset", () => player.IsAlive && player.InShip && !RunState.RunFailed);
+            if (returnPrefix != null) yield return CaptureReturn(day);
+            else yield return Until("shop reset", () => player.IsAlive && player.InShip && !RunState.RunFailed);
             CheckShop(1, day == 3 ? 1 : day+1, 100, day != 3);
+        }
+
+        private IEnumerator CaptureReturn(int day)
+        {
+            Require(day==2 || day==3, "Unexpected return capture day");
+            float started = Time.time, observed = Time.realtimeSinceStartup;
+            var end = new WaitForEndOfFrame();
+            yield return end;
+            ReturnFrame(day,true);
+            yield return Until("rendered shop reset", () =>
+            {
+                Require(player && !RunState.IsNightActive && !player.IsSpectator, "Lost active crew during return");
+                if (player.IsAlive && player.InShip && !RunState.RunFailed) return true;
+                Require(!player.IsAlive && player.ReturningToShip(RunState) && RunState.RunFailed==(day==3),
+                    "Return state changed before relocation");
+                return false;
+            });
+            float elapsed = Time.time-started;
+            Note($"wipe={day} observed return {elapsed:F3}s game time, {Time.realtimeSinceStartup-observed:F3}s real time");
+            Require(elapsed >= 3f-.05f, "Wipe returned before the three-second fall");
+            yield return end;
+            ReturnFrame(day,false);
+        }
+
+        private void ReturnFrame(int day, bool returning)
+        {
+            bool failed = returning && day==3;
+            Require(NetworkServer.active && !NetworkServer.listen && NetworkClient.ready &&
+                player && player.isServer && player.isLocalPlayer && player.netIdentity==NetworkClient.localPlayer &&
+                !player.IsSpectator && !player.Menu.Open && !PrototypeEnvironmentBuildCheck.HideInspectionHud &&
+                !RunState.IsNightActive && RunState.RunFailed==failed && player.ReturningToShip(RunState)==returning &&
+                player.IsAlive!=returning && player.InShip!=returning && RunState.Day==(returning || day==2 ? 3 : 1) &&
+                (returning || player.ShopHealth==100), "Wrong host, quota or return state");
+            var image = ScreenCapture.CaptureScreenshotAsTexture();
+            Require(image, "Missing return HUD frame");
+            try
+            {
+                int y = returning ? 610 : 510;
+                // Solid prompt stripes use raw UI colors. Font tints follow the render color space.
+                Color accent = failed ? FieldMenu.Coral : FieldMenu.Amber;
+                // At y610 only the band between the y581 and y620 prompts is unambiguous.
+                int stripeStart = TintPixels(image,false,338,y+5,3,4,accent,false);
+                int stripe = TintPixels(image,false,338,y,3,33,accent,false);
+                int header = TintPixels(image,false,1084,22,158,40,FieldMenu.Amber);
+                int label = TintPixels(image,false,354,y,580,33,failed ? FieldMenu.Coral : FieldMenu.Paper);
+                string stage = returning ? (failed ? "quota-failed" : "returning") : "shop";
+                string name = $"{returnPrefix}day{day}-{stage}.png";
+                byte[] png = image.EncodeToPNG();
+                Require(png != null && png.Length>0, "Missing return PNG");
+                using (var file = File.Open(Path.Combine(Path.GetDirectoryName(result),name),FileMode.CreateNew))
+                    file.Write(png,0,png.Length);
+                Note($"{name} {image.width}x{image.height} day={RunState.Day} failed={failed} hp={player.ShopHealth} " +
+                    $"stripeStart={stripeStart} stripe={stripe} header={header} label={label}");
+                Require(stripeStart>=2 && stripe>=6 && header>=20 && label>=20, "Missing return HUD colors at " + stage);
+                returnFrames++;
+            }
+            finally { Destroy(image); }
         }
 
         private void CheckExit(FieldMenu menu)
@@ -276,14 +339,18 @@ namespace ClawCanopy.Prototype
         // HUD coordinates are centered. FieldMenu draws from the left edge even on ultrawide.
         // Sample the warning and the persistent exit action separately to reject a blank cleared frame.
         private static int CoralPixels(Texture2D image, bool exit, int x, int y, int width, int height)
+            => TintPixels(image,exit,x,y,width,height,FieldMenu.Coral);
+
+        private static int TintPixels(Texture2D image, bool exit, int x, int y, int width, int height,
+            Color color, bool glyph=true)
         {
             float scale = Mathf.Min(image.width/1280f, image.height/720f);
             int left = Mathf.RoundToInt(exit ? x*scale : image.width*.5f + (x-640)*scale);
             int bottom = Mathf.RoundToInt(image.height*.5f + (360-y-height)*scale);
             // Compare in screenshot byte space. Linear rendering maps the UI tint
             // (249,162,144) to approximately (241,92,71) in the captured image.
-            Color32 tint = QualitySettings.activeColorSpace == ColorSpace.Linear
-                ? FieldMenu.Coral.linear : FieldMenu.Coral;
+            Color32 tint = glyph && QualitySettings.activeColorSpace == ColorSpace.Linear
+                ? color.linear : color;
             int count = 0;
             foreach (Color32 c in image.GetPixels(left,bottom,Mathf.RoundToInt(width*scale),Mathf.RoundToInt(height*scale)))
                 if (Math.Abs(c.r-tint.r)<=18 && Math.Abs(c.g-tint.g)<=18 &&
@@ -426,6 +493,7 @@ namespace ClawCanopy.Prototype
             CheckShop(1, 2, 100, true);
             yield return Wipe(2);
             yield return Wipe(3);
+            if (returnPrefix != null) Require(returnFrames==4, "Incomplete return HUD captures");
             yield return Close();
             yield return Open(1, false);
             CheckShop(1, 1, 100, false);

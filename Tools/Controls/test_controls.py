@@ -28,6 +28,11 @@ def block(source, signature, indent=8):
     return source[start:end + indent + 2]
 
 
+def generation_field(player):
+    field, = re.findall(r"\[SyncVar\] (private uint _revivalGeneration;)", player)
+    return field
+
+
 def label_code():
     """Reuse the game's string expressions without pulling in Unity's GUI loop."""
     hud = read("PrototypePlayer.Hud.cs")
@@ -132,7 +137,8 @@ def turn_code(player):
             "partial class DragHost {\n" + window + "\n" + axes + "\n" + "\n".join(properties) + "\n" +
             block(player, "internal bool WarnRear(") + "\n" +
             block(player, "internal void ClearRear(") + "\n" +
-            block(player, "private void CmdInput(") + "\n" +
+            generation_field(player) + "\n" +
+            block(player, "private void CmdFieldInput(") + "\n" +
             block(player, "private void ReceiveMovement(") + "\n" +
             "internal bool FreshForFocus { get { " + fresh + " return fresh; } }\n" +
             "internal float FocusMotion() { " + fresh + "\n" + motion + "return move.z; }\n" +
@@ -216,7 +222,7 @@ def departure_code(player):
     manager = read("PrototypeSessionManager.cs")
     chair = block(player, "private void TickChair(")
     fixed = block(player, "private void FixedUpdate()")
-    cmd = block(player, "private void CmdInput(")
+    cmd = block(player, "private void CmdFieldInput(")
     hold, = re.findall(r"_holdingScreen = [^;]+;", cmd)
     freshness, = re.findall(r"bool fresh = (.*?);", fixed)
     step, = re.findall(r"Fixed Timestep: ([\d.]+)",
@@ -349,6 +355,9 @@ def settlement_code():
 
 
 def production():
+    player = read("PrototypePlayer.cs")
+    initial, = re.findall(r"_observedRevivalGeneration = _revivalGeneration;",
+                          block(player, "public override void OnStartLocalPlayer("))
     development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
         "com.unity.inputsystem@*/InputSystem/Devices/Keyboard.cs")
@@ -360,9 +369,12 @@ def production():
             "\n}\nnamespace ClawCanopy.Prototype {\npartial class FieldMenu {\n" +
             block(read("FieldMenu.cs"), "internal void HandleKeys(") +
             "\n}\npartial class PrototypePlayer {\n" +
+            generation_field(player) + "\nvoid StartLocalInput() { " + initial + " }\n" +
+            block(player, "private void CmdInput(") + "\n" +
             read("PrototypePlayer.cs").split("private float _nextStandRequest;",1)[1].split(
                 "private void Update()",1)[0] +
             block(read("PrototypePlayer.cs"), "private void Update()") + "\n" +
+            next(s for s in read("PrototypePlayer.cs").splitlines() if "private void FaceHatch()" in s) + "\n" +
             block(development, "private bool UpdateDevelopmentControls()") + "\n" +
             block(development, "private void SetDebugMenu(") + "\n" +
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
@@ -404,7 +416,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
                         HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs", HERE / "CrewPriorityChecks.cs",
-                        HERE / "UseTurnChecks.cs",
+                        HERE / "UseTurnChecks.cs", HERE / "ReviveReelChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -505,6 +517,19 @@ class ControlsTests(unittest.TestCase):
 
     def test_spectator_transitions(self):
         self.run_case("spectator")
+
+    def test_revive_reel(self):
+        for case in ("spawn", "stand", "deployment", "return", "held", "fresh",
+                     "remap", "remap-fresh", "blur", "missing", "late", "early",
+                     "queued", "unseen", "unseen-fresh", "unseen-unready", "immediate-neutral",
+                     "subtick", "late-fresh"):
+            with self.subTest(case=case):
+                self.run_case("revive-reel/" + case)
+
+    def test_rescue_input(self):
+        for case in ("rescue-holds", "rescue-gesture", "rescue-menu"):
+            with self.subTest(case=case):
+                self.run_case(case)
 
     def test_mouse_only_spectator(self):
         self.run_case("mouse-only")

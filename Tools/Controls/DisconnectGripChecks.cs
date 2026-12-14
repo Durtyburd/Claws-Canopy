@@ -8,11 +8,15 @@ static class Time { public static float time = 1; }
 static class Mathf
 {
     public static float Max(float a,float b) => Math.Max(a,b);
+    public static float Min(float a,float b) => Math.Min(a,b);
+    public static int RoundToInt(float v) => (int)MathF.Round(v);
+    public static int Clamp(int v,int a,int b) => Math.Clamp(v,a,b);
     public static float Clamp(float v,float a,float b) => Math.Clamp(v,a,b);
 }
 record struct Vector2(float x,float y)
 {
     public static Vector2 ClampMagnitude(Vector2 v,float limit) => v;
+    public static Vector2 zero => default;
 }
 record struct Vector3(float x,float y,float z)
 {
@@ -25,6 +29,8 @@ record struct Vector3(float x,float y,float z)
     public static Vector3 operator -(Vector3 a,Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
     public static Vector3 operator +(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
     public static Vector3 operator *(Vector3 a,float b) => new(a.x*b,a.y*b,a.z*b);
+    public static Vector3 operator /(Vector3 a,float b) => a*(1/b);
+    public static float Dot(Vector3 a,Vector3 b) => a.x*b.x+a.y*b.y+a.z*b.z;
 }
 struct Quaternion
 {
@@ -40,8 +46,13 @@ class Transform
     public Vector3 TransformPoint(Vector3 v) => v+position;
     public bool IsChildOf(Transform parent) => this==parent;
 }
+enum ForceMode { Acceleration }
 class Body : Transform
 {
+    public float mass => 1;
+    public Vector3 applied;
+    public static implicit operator bool(Body b) => b!=null;
+    public void AddForce(Vector3 value,ForceMode mode) => applied+=value;
     public bool isKinematic;
     public Vector3 linearVelocity,angularVelocity;
     public Vector3 centerOfMass => default;
@@ -59,6 +70,8 @@ partial class PrototypeCarcass
 {
     public uint netId=42;
     public readonly Body Body=new() { position=new(0,0,2) };
+    Body[] _parts;
+    T[] GetComponentsInChildren<T>() => (T[])(object)new[]{Body};
     public Transform transform => Body;
     public bool IsLarge;
     public float BodyLengthMetres => 9;
@@ -78,7 +91,8 @@ partial class PrototypeTruck
 {
     public readonly Body Body=new();
     public Transform transform => Body;
-    public Transform WinchPoint => Body;
+    public Transform anchor;
+    public Transform WinchPoint => anchor ?? Body;
     public Transform ExitPoint => Body;
     bool CanSimulate => true;
     bool _brake,_headlights,_isDriven;
@@ -114,7 +128,6 @@ partial class PrototypeWinch
     public bool blocked;
     bool PathBlocked(Vector3 a,Vector3 b,PrototypeCarcass c,Transform actor) => blocked;
     void SetTruckCollisions(PrototypeCarcass body,bool enabled) {}
-    void Pull(PrototypeCarcass body,Vector3 dest) => pulls++;
     public void Tick() => FixedUpdate();
     object _cableMaterial => null;
     void Destroy(object material) {}
@@ -167,13 +180,20 @@ partial class PrototypePlayer : NetworkBehaviour
     int GetInstanceID() => throw new Exception("missing player identity");
     bool isServer => true;
     bool CarryingCrew => false;
-    bool Seated => false;
+    public static implicit operator bool(PrototypePlayer p) => p!=null;
+    int _chair,grassZones;
+    float _boarding,_debugLift;
+    bool _holdingScreen,debugFlight;
+    bool IsCarriedByCrew => false;
+    string _launchNotice;
+    void MoveCrew(Vector3 position) => transform.position=position;
+    void FaceHatch() {} // Local input is exercised in ControlsHarness.
+    void TickChair(bool fresh) => throw new Exception("chair input after revival");
     bool Jumping => false;
-    bool debugFlight => false;
     float EyeHeight => 1.65f;
-    int health => 100;
+    float health=100;
     bool _waitingForDeployment;
-    class Controller { public bool enabled=true; }
+    class Controller { public bool enabled=true,detectCollisions; }
     readonly Controller _controller=new();
     void ClearCrewCarry() {}
     void ShowSpectatorState(bool oldValue,bool value) {}
@@ -474,12 +494,70 @@ partial class PrototypePlayer : NetworkBehaviour
         DispatchWinch(secure);
         Expect(secure ? expected.IsSecured : !expected.IsAttached,"fresh retry did not work");
     }
+    static void HatchInput(string scenario)
+    {
+        var host=new PrototypePlayer(9);
+        var guest=new PrototypePlayer(8) { health=0, _boarding=1, _launchNotice="old",
+                                           _debugLift=1, grassZones=1 };
+        var truck=hook._truck;
+        // Neutral rotation, rear winch offset from LoggingForestBlockout.
+        // Rear chassis edge z=-7.1 leaves the pod deck clear.
+        truck.Body.position=scenario=="hatch-base" ? new(0,.3f,0) :
+            new(-8.25f,.3f,scenario=="hatch-far" ? -3.8f : -4.5f);
+        truck.anchor=new() { position=truck.Body.position+new Vector3(0,1.3f,-3.12f) };
+        body.Body.position=truck.Body.position+new Vector3(-3.5f,.2f,-3);
+        host.transform.position=body.Body.position+new Vector3(-1,-.5f,1);
+        bool loaded=scenario!="hatch-empty";
+        if (loaded) Expect(hook.TryAttach(body,host.transform),"teammate hook setup");
+        // The teammate leaves the hooked load to operate the pad.
+        host.transform.position=new(5,0,0);
+        guest.transform.position=new(11,.16f,0);
+        if (scenario=="hatch-moving") truck.Body.linearVelocity=new(0,0,2);
+        hook.blocked=scenario=="hatch-blocked";
+        hook.Tick();
+        Expect(hook.pulls==0,"pre-existing pull");
+        // Only the current, living generation may refresh the motion timer,
+        // change aim/holds, or acquire a nearby winch.
+        void Reject(uint generation)
+        {
+            float last=guest._lastInput;
+            Time.time+=.05f;
+            guest.CmdFieldInput(new(1,1),90,30,true,true,true,true,true,true,generation);
+            Expect(guest._lastInput==last && !guest._holdingScreen && !guest._reel &&
+                   !guest._sprint && !guest.low && !guest._brake && !guest._dragHeld &&
+                   guest._move==default && guest._serverYaw==0 && guest._serverPitch==0 &&
+                   guest._winch==null,"invalid movement packet mutated state");
+        }
+        Reject(0); // Current generation, but still dead.
+        guest.ReviveAtPod();
+        Expect(guest._revivalGeneration==1 && host._revivalGeneration==0,"generation isolation");
+        Reject(0);
+        Reject(2);
+        Expect(guest._boarding==0 && guest._launchNotice==null && guest._debugLift==0 &&
+               guest.grassZones==0,"stale recovery state");
+        Expect(guest.IsAlive && !guest.Seated && guest._winch==null &&
+               Vector3.Distance(guest.transform.position,new(-8.25f,.06f,-8.95f))<.001f,"revival lane");
+        // Direct valid-generation server sample, independent of local key filtering.
+        bool use=scenario!="hatch-reel", reel=scenario!="hatch-use";
+        guest.CmdInput(default,0,0,false,false,reel,false,false,use);
+        Expect(guest._lastInput==Time.time && guest._reel==reel,"wrapper dropped current packet");
+        guest.CmdFieldInput(default,0,0,false,false,false,false,false,false,0);
+        Expect(guest._reel==reel && guest._holdingScreen==use,"stale neutral cleared current holds");
+        guest.RecoveryTick();
+        hook.Tick();
+        Expect(guest._holdingScreen==use && !guest.Seated && !guest.IsDragging,"held use");
+        Expect(hook.Target==(loaded ? body : null),"changed attachment");
+        bool pull=scenario is "hatch-reel" or "hatch-both";
+        Expect(hook.pulls==(pull ? 1 : 0) &&
+               MathF.Abs(body.Body.applied.magnitude-(pull ? 12 : 0))<.001f,"unexpected hatch acceleration");
+    }
     static void Check(string scenario)
     {
         NetworkServer.active=scenario!="range-offline";
         NetworkServer.spawned.Add(2,null);
         NetworkServer.spawned.Add(3,new(null));
         if (NetworkServer.active) NetworkServer.spawned.Add(hook.netId,new(hook));
+        if (scenario.StartsWith("hatch-")) { HatchInput(scenario); return; }
         if (scenario.StartsWith("cargo-")) { Capacity(scenario); return; }
         var guest=new PrototypePlayer(8);
         var host=new PrototypePlayer(9);

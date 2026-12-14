@@ -23,6 +23,9 @@ namespace ClawCanopy.Prototype
         internal bool HoldingForFocus => _holdingScreen;
         internal bool ClaimedForFocus => IsDragging;
         internal bool RecoveryHeld => _dragHeld || _reel;
+        internal bool ReelForRescue => _reel;
+        internal bool DragForRescue => _dragHeld;
+        internal void CancelForRescue() => CancelDragging("Left vehicle");
     }
 
     partial class PrototypePlayer

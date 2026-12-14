@@ -11,7 +11,7 @@ static class Mathf
     public static int RoundToInt(float v) => (int)Math.Round(v);
 }
 
-static class Time { public static float time; }
+static class Time { public static float time,deltaTime; public static float unscaledDeltaTime=>deltaTime; }
 static class NetworkTime { public static double time; }
 static class NetworkClient { public static bool active => true; }
 static class NetworkServer
@@ -61,6 +61,12 @@ static class Physics
 }
 partial class PrototypeRun
 {
+    public void Deadline()
+    {
+        Time.deltaTime=secondsRemaining;
+        Update();
+        Time.deltaTime=0;
+    }
     public static implicit operator bool(PrototypeRun r) => r!=null;
     public double LaunchTime,DepartureTime;
     int cash,quotaCredit,quotaTarget,day,cycle,SelectedOffer=-1;
@@ -68,6 +74,12 @@ partial class PrototypeRun
     bool isNightActive,runFailed,OfferPaid;
     readonly List<string> Offers=new();
     public void Expire() => SettleNight(true);
+    public void NearDeadline()
+    {
+        Time.deltaTime=secondsRemaining-.125f;
+        Update();
+        Time.deltaTime=0;
+    }
 }
 class PrototypeHuntTarget { public bool IsDead => true; }
 partial class PrototypeCarcass
@@ -101,6 +113,37 @@ partial class PrototypeDeliveryBay
     static T[] FindObjectsByType<T>(FindObjectsSortMode mode) => (T[])(object)Cargo.ToArray();
 }
 static class Session { public static readonly PrototypeRun Run=new(); }
+class BaseHost { public virtual void Update() {} }
+record WaitForSeconds(float seconds);
+partial class RoundHost : BaseHost
+{
+    PrototypeRun Run => Session.Run;
+    bool _transitioning;
+    uint _sessionGeneration=1;
+    string SaveError => null;
+    void RetryCheckpoint(float dt) {}
+    void SaveShop() => throw new Exception("unexpected save");
+    void ClearExpeditionCargo() => PrototypeDeliveryBay.Cargo.Clear();
+    void SubscribeToRun() {} // Subscribe exactly once before any clock or command.
+    public int settlements, resets, expiryEvents;
+    public System.Collections.IEnumerator pending;
+    public RoundHost()
+    {
+        Run.NightExpired+=OnNightExpired;
+        Run.NightExpired+=()=>expiryEvents++;
+        Run.NightSettled+=_=>settlements++;
+    }
+    void StartCoroutine(System.Collections.IEnumerator routine)
+    {
+        if (pending!=null || !routine.MoveNext()) throw new Exception("duplicate or missing reset");
+        pending=routine;
+    }
+    void ResetActorsAtBase(bool returning)
+    {
+        resets++;
+        foreach (var p in PrototypePlayer.Active) p.PrepareForNight(false,returning);
+    }
+}
 partial class PrototypePlayer
 {
     static readonly List<PrototypePlayer> Players=new();
@@ -127,16 +170,20 @@ partial class PrototypePlayer
     Vector2 _move;
     bool debugFlight,_holdingScreen,_sprint,_reel,_brake,low;
     bool IsDragging => false;
-    bool IsSpectator { get; set; }
+    bool _waitingForDeployment;
+    public bool IsSpectator { get=>_waitingForDeployment; set=>_waitingForDeployment=value; }
+    void ShowSpectatorState(bool oldValue,bool newValue) {}
     bool isServer => NetworkServer.active;
     float EyeHeight => 1.65f;
     class Controller { public bool detectCollisions; }
     readonly Controller _controller=new();
     void StandUp() => throw new Exception();
-    void LeaveTruck(bool force=false) {}
+    int forcedExits;
+    void LeaveTruck(bool force=false) { if (force) forcedExits++; }
     void CancelDragging(string status) {}
     void MoveCrew(Vector3 next) => transform.position=next;
-    void FaceHatch() {}
+    int revivals;
+    void FaceHatch() => revivals++;
     PrototypePlayer FindCrewBody(Vector3 eye,Vector3 aim,List<PrototypePlayer> roster) =>
         CanPickUpCrew(aimedBody) && roster.Contains(aimedBody) ? aimedBody : null;
     bool InteractionRay(Vector3 o,Vector3 d,out RaycastHit hit,float range,int mask,QueryTriggerInteraction q)
@@ -162,6 +209,94 @@ partial class PrototypePlayer
         try { Check(args[0]); return 0; }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
+    static void RescueOrder(string scenario,PrototypePlayer host,PrototypePlayer guest)
+    {
+        var manager=new RoundHost();
+        var run=Session.Run;
+        int cash=run.Cash;
+        if (scenario!="rescue-duplicate")
+        {
+            run.NearDeadline();
+            Require(run.IsNightActive && run.SecondsRemaining==.125f,"final frame setup");
+        }
+        guest.transform.position=pad+new Vector3(-4,0,-3.5f);
+        guest.health=0;
+        var waiting=new PrototypePlayer(-4) { IsSpectator=true,health=0 };
+        waiting.Use(10);
+        guest.Use(10);
+        Require(waiting._actionTime==0 && guest._actionTime==0 && run.LaunchTime==0,"downed action accepted");
+        if (scenario=="rescue-observer")
+        {
+            Players.Remove(host);
+            Players.Remove(guest);
+            manager.Update();
+            Require(run.IsNightActive && manager.pending==null && !waiting.RecoverableBody,
+                    "waiting player alone caused wipe");
+            return;
+        }
+        bool wipe=scenario is "rescue-wipe-first" or "rescue-last-down";
+        bool expiredFirst=scenario is "rescue-expiry-first" or "rescue-all-down-expiry";
+        if (scenario is "rescue-all-down-expiry" or "rescue-wipe-first") host.health=0;
+        if (scenario=="rescue-last-down") guest.transform.position=pad+new Vector3(-6,0,0);
+        if (scenario is "rescue-trade" or "rescue-last-down") host.transform.position=pad+new Vector3(-5,0,-3.5f);
+        var cargo=Add("rescue");
+        // Seed a stale console hold and movement bits from before the down.
+        guest._sprint=guest._reel=guest._brake=guest.low=guest._holdingScreen=true;
+        guest._boarding=.75f;
+        guest._winch=new object();
+        guest.winchId=71;
+        guest._serverYaw=100;
+        guest._serverPitch=40;
+        if (expiredFirst) run.Deadline();
+        if (scenario=="rescue-wipe-first") manager.Update();
+        host.Use(10.01);
+        if (expiredFirst || scenario=="rescue-wipe-first")
+        {
+            Require(!cargo.delivered && guest.revivals==0 && run.LaunchTime==0 && run.Cash==cash &&
+                    PrototypeDeliveryBay.Current.Launch(run)=="No active hunt","launch after settlement");
+        }
+        else
+        {
+            Require(cargo.delivered && run.Cash==cash+10 && run.LaunchTime==10.01,"valid launch rejected");
+            if (scenario=="rescue-last-down") Require(!host.IsAlive && !guest.IsAlive,"expected no survivor");
+            else
+            {
+                Require(guest.revivals==1 && guest.health==1 && !guest.RecoverableBody &&
+                        guest._revivalGeneration==1 && host._revivalGeneration==0,"rescue HP or generation");
+                Require(guest.forcedExits==1 && !guest._sprint && !guest._reel && !guest._brake && !guest.low &&
+                        !guest._holdingScreen && guest._boarding==0 && guest._winch==null && guest.winchId==0 &&
+                        guest._serverYaw==0 && guest._serverPitch==0 && guest._controller.detectCollisions,
+                        "revival retained stale controls");
+            }
+            manager.Update();
+            if (scenario=="rescue-trade")
+            {
+                Require(!host.IsAlive && guest.IsAlive && run.IsNightActive && manager.pending==null,
+                        "rescued survivor did not prevent wipe");
+                return;
+            }
+            if (scenario=="rescue-duplicate")
+            {
+                var hatch=guest.transform.position;
+                guest.ReviveAtPod();
+                host.Use(10.25);
+                host.Use(14.02);
+                Require(guest.revivals==1 && guest._revivalGeneration==1 && guest.transform.position==hatch && guest.health==1 &&
+                        NetworkServer.destroys==1 && run.Cash==cash+10 && run.LaunchTime==10.01,
+                        "repeat rescue, placement or credit");
+                return;
+            }
+        }
+        run.Deadline();
+        manager.Update();
+        run.CrewWipe();
+        Require(!run.IsNightActive && !guest.IsAlive && !host.IsAlive && run.Day==2 &&
+                manager.settlements==1 && manager.expiryEvents==(wipe ? 0 : 1) && manager.pending!=null &&
+                (manager.pending.Current is WaitForSeconds {seconds:3})==wipe,"wrong settlement order");
+        Require(!manager.pending.MoveNext() && manager.resets==1 && host.health==100 && guest.health==100 &&
+                waiting.IsSpectator && waiting.revivals==0 && !waiting.IsAlive &&
+                run.Cash==cash+(cargo.delivered ? 10 : 0),"reset or receipt drift");
+    }
     static void Check(string scenario)
     {
         var run=Session.Run;
@@ -170,6 +305,7 @@ partial class PrototypePlayer
         var guest=new PrototypePlayer(-7);
         Clock(scenario=="zero" ? 0 : scenario=="positive" ? .001 : 10);
         run.BeginNight();
+        if (scenario.StartsWith("rescue-")) { RescueOrder(scenario,host,guest); return; }
         int cash=run.Cash;
         void Credits(int count) => Require(NetworkServer.destroys==count && run.Cash==cash+10*count &&
             run.QuotaCredit==10*count,"duplicate or missing delivery");

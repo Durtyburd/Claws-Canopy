@@ -25,9 +25,10 @@ namespace ClawCanopy.Prototype
         internal int PullCount => aim.target.pulls;
         internal Vector3 Hand => aim.target.lastHand;
 
+        internal void SetGeneration(uint value) => _revivalGeneration=value;
         internal void LookPacket(Vector2 movement,float yaw,float pitch,bool sprint=false,
-            bool crouch=false,bool reel=false,bool drag=false,bool brake=false,bool interact=false) =>
-            CmdInput(movement,yaw,pitch,sprint,crouch,reel,drag,brake,interact);
+            bool crouch=false,bool reel=false,bool drag=false,bool brake=false,bool interact=false,uint generation=0) =>
+            CmdFieldInput(movement,yaw,pitch,sprint,crouch,reel,drag,brake,interact,generation);
 
         internal void ExpectPose(float yaw,float pitch)
         {

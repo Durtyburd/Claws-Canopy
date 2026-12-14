@@ -20,6 +20,7 @@ def recovery_source():
     truck = read("../Vehicles/PrototypeTruck.cs")
     winch = read("../Recovery/PrototypeWinch.cs")
     cargo = read("PrototypeCarcass.cs")
+    rescue = read("PrototypePlayer.Rescue.cs")
 
     def methods(source, *names):
         return "\n".join(block(source, name) for name in names)
@@ -33,7 +34,13 @@ def recovery_source():
     # Extract only the secure/release commands and the server reel dispatch.
     # OnStopServer and ClearTarget are single-line methods.
     return "\n".join([
+        "using Rigidbody = Body;",
+        "class PrototypeDeliveryBay {", line(read("PrototypeDeliveryBay.cs"), "public static readonly Vector3 Pod"), "}",
         "partial class PrototypePlayer {", axes,
+        line(rescue, "private const float RecoveryHealth"), line(rescue, "internal bool RecoverableBody"),
+        block(rescue, "internal void ReviveAtPod("), line(player, "public bool Seated"),
+        line(player, "[SyncVar] private uint _revivalGeneration").replace("[SyncVar] ", ""),
+        methods(player, "private Vector3 HatchPosition(", "private void CmdInput(", "private void CmdFieldInput("),
         line(player, "public override void OnStopServer("),
         line(player, "public bool IsAlive"), line(player, "public bool IsSpectator"),
         methods(player, "internal void WaitForDeployment(", "private void LeaveTruck(",
@@ -43,7 +50,8 @@ def recovery_source():
         methods(drag, "private void CmdBodyUse(", "private void ReceiveDragInput(",
                 "private void UpdateDragging(", "private float DragSeparation(",
                 "private bool TryBeginDragging(", "private void CancelDragging(", "private void StopDragging("),
-        "void RecoveryTick() {", line(fixed, "bool fresh ="), line(fixed, "UpdateDragging(fresh)"),
+        "void RecoveryTick() {", line(fixed, "bool fresh ="), line(fixed, "if (Seated) { TickChair("),
+        line(fixed, "UpdateDragging(fresh)"),
         fixed[fixed.index("if (_winch != null && fresh"):fixed.index("if (transform.position.y <")], "}",
         action[:action.index("if (!IsAlive)")],
         'throw new System.Exception("legacy action reached gameplay"); }',
@@ -51,6 +59,7 @@ def recovery_source():
         block(player, "private void RequestWinchAction(").replace("CmdWinchAction(", "QueueWinch("),
         block(player, "private void CmdWinchAction("), "}",
         "partial class PrototypeCarcass {", line(cargo, "public bool IsClaimedBy"),
+        block(cargo, "internal void PullTowards("),
         methods(cargo, "public bool TryClaim(", "internal bool TryTransferClaim(",
                 "public void ReleaseClaim(", "public void SetSecured("), "}",
         "partial class PrototypeTruck {",
@@ -61,7 +70,9 @@ def recovery_source():
         line(winch, "[SyncVar] private int _securedCount").replace("[SyncVar] ", ""),
         line(winch, "public int SecuredCount"),
         *[line(winch, "[SerializeField] private " + field).replace("[SerializeField] ", "")
-          for field in ("float hookReach", "float cableRange", "float secureRange", "int smallCapacity")],
+          for field in ("float hookReach", "float cableRange", "float secureRange", "int smallCapacity",
+                        "float pullAcceleration", "float maxPullSpeed")],
+        block(winch, "private void Pull(").replace("{", "{ pulls++;", 1),
         line(winch, "[SyncVar] private ulong _operationRevision").replace("[SyncVar] ", ""),
         line(winch, "internal ulong OperationRevision"), line(winch, "internal enum Intent"),
         line(winch, "private void AdvanceRevision("),
@@ -97,6 +108,8 @@ class DisconnectGripTests(unittest.TestCase):
                               ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Collections")),
                             "Recovery.cs", HERE / "DisconnectGripChecks.cs"], cwd=cwd, check=True)
             for case in ("held", "latched", "failed-hook", "transfer", "reel", "driver-hook",
+                         "hatch-use", "hatch-reel", "hatch-both", "hatch-far",
+                         "hatch-base", "hatch-empty", "hatch-moving", "hatch-blocked",
                          "driver-tow", "driver-bed", "other-claim", "shared-reel",
                          "silent-reel", "silent-held", "silent-latched", "waiting-hand",
                          "range-enter", "range-release", "range-out", "range-stale",

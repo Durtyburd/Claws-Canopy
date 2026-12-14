@@ -36,6 +36,7 @@ namespace ClawCanopy.Prototype
             _controller.detectCollisions = true;
 
             // Publish life before the next rescue searches the occupied hatch lanes.
+            unchecked { _revivalGeneration++; }
             health = RecoveryHealth;
             MoveCrew(HatchPosition(-2.25f + slot * 1.5f));
             FaceHatch();

@@ -19,6 +19,7 @@ def pad_source():
     crew = read("PrototypePlayer.CrewCarry.cs")
     rescue = read("PrototypePlayer.Rescue.cs")
     run = read("../Economy/PrototypeRun.cs")
+    manager = read("PrototypeSessionManager.cs")
     action = block(player, "private void CmdAction(")
     station = block(player, "private bool UseStation(")
 
@@ -35,7 +36,10 @@ def pad_source():
     # Use only action 0 and the orbital button branch. Retain the production
     # cooldown, pickup/drop precedence, server ray and result notice assignment.
     return "\n".join([
-        "using System; using ClawCanopy.Prototype;",
+        "using System; using System.Collections; using ClawCanopy.Prototype;",
+        "partial class RoundHost {",
+        methods(manager, "public override void Update(", "private void OnNightExpired(",
+                "private bool TickDeparture(", "private IEnumerator ResetCrewAfterSettlement("), "}",
         "partial class PrototypeDeliveryBay {", line(bay, "public static readonly Vector3 Pod"),
         methods(bay, "private void Update(", "private bool OnPad(", "public string Launch("), "}",
         "partial class PrototypePlayer {",
@@ -51,14 +55,16 @@ def pad_source():
         methods(crew, "internal bool TryCrewUse(", "private bool CanPickUpCrew(", "private bool HasCrewLink(",
                 "internal void TickCrewCarry(", "internal void ClearCrewCarry(", "private void ClearCrewLink("),
         line(rescue, "internal bool RecoverableBody"), line(rescue, "private const float RecoveryHealth"),
+        line(player, "[SyncVar] private uint _revivalGeneration").replace("[SyncVar] ", ""),
         block(rescue, "internal void ReviveAtPod("),
+        part(block(player, "public void PrepareForNight("), "public void PrepareForNight(", "charge = 100;"), "}",
         methods(player, "internal void LostOnExpedition(", "private Vector3 HatchPosition("),
         "void NoticeTick() {", line(player, "if (_launchNotice != null"), "} }",
         "partial class PrototypeCarcass {", block(read("PrototypeCarcass.cs"), "public bool TryDeliver("), "}",
         "partial class PrototypeRun {",
         *re.findall(r"\[SerializeField,[^\n]+?\] (private (?:float|int) [^;]+;)", run),
         part(run, "internal bool MatchesContract(", "private void Start()"),
-        block(run, "public bool TryDeliver("),
+        methods(run, "public bool TryDeliver(", "private void Update("),
         part(run, "public void BeginNight(", "/// <summary>Project the next shop"),
         part(run, "internal void LoadShop(", "private void Publish("),
         block(run, "private void Publish("), "}",
@@ -84,6 +90,8 @@ class PadInterlockTests(unittest.TestCase):
                            cwd=cwd, check=True)
             for case in ("host-first", "guest-first", "truck", "edges", "pickup", "drop-first",
                          "launch-first", "casualty", "excluded", "return", "wipe", "expire", "load",
-                         "zero", "positive", "delayed", "stale-result"):
+                         "zero", "positive", "delayed", "stale-result", "rescue-expiry-first",
+                         "rescue-launch-first", "rescue-wipe-first", "rescue-all-down-expiry",
+                         "rescue-trade", "rescue-duplicate", "rescue-observer", "rescue-last-down"):
                 with self.subTest(case=case):
                     subprocess.run([dotnet, "Pad.dll", case], cwd=cwd, check=True)

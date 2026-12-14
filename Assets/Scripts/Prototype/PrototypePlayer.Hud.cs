@@ -46,6 +46,9 @@ namespace ClawCanopy.Prototype
             Prompt(row,warning,true);
         }
 
+        // Settlement closes the hunt before the crew is moved back to the shop.
+        internal bool ReturningToShip(PrototypeRun run) => run && !run.IsNightActive && !IsSpectator && !InShip;
+
         private void DrawFieldHud(PrototypeRun run)
         {
             var matrix=GUI.matrix;
@@ -53,21 +56,28 @@ namespace ClawCanopy.Prototype
             try
             {
                 BeginView();
-                bool following=SpectatingCrew;
+                bool following=run && run.IsNightActive && SpectatingCrew;
+                DrawSaveWarning();
                 if (run)
                 {
+                    bool returning=ReturningToShip(run);
                     int seconds=Mathf.Max(0,Mathf.CeilToInt(run.SecondsRemaining));
                     Block(new Rect(24,22,356,56),Panel);
                     Label(new Rect(38,26,325,22),$"NIGHT {run.Day:00}    QUOTA  ${run.QuotaCredit} / ${run.QuotaTarget}",Paper,16);
                     Label(new Rect(38,49,325,23),$"CASH  ${run.Cash}    /    ESC  FIELD MENU",Amber);
                     Block(new Rect(1070,22,186,40),Panel);
-                    Label(new Rect(1084,22,158,40),run.IsNightActive ? $"HUNT   {seconds/60:00}:{seconds%60:00}" : "ABOARD SHIP",
+                    Label(new Rect(1084,22,158,40),run.IsNightActive ? $"HUNT   {seconds/60:00}:{seconds%60:00}" :
+                        returning ? "RETURNING" : IsSpectator ? "WAITING" : "ABOARD SHIP",
                         run.IsNightActive && seconds<=60 ? Coral : Amber,19,true);
+                    if (returning)
+                    {
+                        Prompt(610,run.RunFailed ? "Quota failed   /   Returning to ship" : "Returning to ship",run.RunFailed);
+                        return;
+                    }
                     if (IsAlive && run.DepartureTime>0)
                         Prompt(_backup && _backup.enabled ? 162 : 96,$"BOARD NOW   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost",true);
                     else if (IsAlive && run.RunFailed) Prompt(96,$"Quota failed   /   {KeyName(FieldAction.Deploy)}  Restart from ship",true);
                 }
-                DrawSaveWarning();
                 // A late joiner can watch the same camera but has no body to recover.
                 if (run && run.IsNightActive && RecoverableBody)
                 {

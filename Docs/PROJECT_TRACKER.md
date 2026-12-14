@@ -2,6 +2,28 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 5:09 AM Eastern
+
+CrewPreview 9DD20A23 rescue-pair-ct9_zx3f passed after synchronizing fixture-only truck transform and Rigidbody before measuring host range. Loopback endpoints and closed empty temporary slots verified. The host rejected guest pre-revival movement, accepted a fresh Reel press and stopped refreshing it after neutral. This exercised reliable guest commands with captured generation numbers, a stationary empty truck and no physical keyboard input. No natural packet delay or loaded towing claim. All 54 offline Controls groups and 11 rescue verifier tests passed. RecoveryPrototype 5F029C1B includes the return HUD and revival input generation. Both peers must update.
+
+## December 14, 5:03 AM Eastern
+
+Preview SaveChecks 10-01-19-722 returned through both wipe states in 3.005 and 3.009 scaled seconds. Reviewed normal and quota failure headers and post-reset shop. Fresh 10:02:39 UTC preview with generation-aware CmdFieldInput passed isolated rescue-pair-47fgo82w, including independent closed evidence verification. Slotless loopback host and guest, 1 HP return and purchase to 26 HP, $100 to $60 and zero credit. Separate delayed guest regression still pending. Keep playable 9D84246F until regression checks complete.
+
+RockNightResults documents 33.12s moving in the lowered 51.68s pocket visit. Survivor count changed 11 to 10 in that seed and a Para stalled elsewhere. No attribution to the rock or approval of a population-wide result. Compy virtual tail alignment is offline only.
+
+## December 14, 5:00 AM Eastern
+
+Lead retains scene and builder ownership pending review of all species in both RockNight pairs. Ecosystem is checking linked stalls and survivor differences. HUD is preparing temporary-slot return captures, Controls is integrating a local held-Reel guard for revival and Online is checking delayed inputs and isolating the rescue pair to loopback. Sound is reviewing spectator audio. Animator is evaluating a mesh-aligned tail chain offline. Next serial preview will test the rescue and return changes. Playable build remains 9D84246F.
+
+## December 14, 4:57 AM Eastern
+
+Audio checks checkpointed at 0af9f7d. Four natural RockNight observations reached expiry at 59,973 frames each with matching rosters per seed, and verified rock restoration. For 180158199 Raptor 19 never left after 201.52s on the original map. The lowered arm had two exits within 7s and two further drinks. Redirects after entry fell from 162 to 24, but a later thirst streak lasted 385.86s elsewhere. For 647226642 Raptor 20 first pocket visit fell from 146.24 to 51.68s with a second 9.14s visit. Post-entry relief count improved from two to three, redirects from four to zero. These are matched starting conditions with diverging trajectories. Check surrounding actors and map builder ownership before adopting. No permanent map change. No player running.
+
+## December 14, 4:33 AM Eastern
+
+E8702B7F reverified paired transition d9efe34c after guest instrumentation. Two Rex starts per peer, fog silent, 60 ms configured delay, active guest stop at 102 ms and 568 ms quiet. No late old packet observed. Online and Sound are independently reviewing the new guest tree capture before checkpointing the test tools. Ecosystem owns isolated baseline and lowered-rock natural night fixtures for two seeds. Animator is auditing live tail alignment. Controls and HUD are checking rescue and spectator transitions at the deadline. No live player or build left running.
+
 ## December 14, 4:30 AM Eastern
 
 RecoveryPrototype 9D84246F packaged with host warnings. Build label, environment and highlight checks passed. Preview E8702B7F RaptorAutonomyChecks 092723-491 passed 12 cases and 17,400 ticks. Starting at synthetic .70 thirst with two deterministic streams per approach, all six lowered-rock trials drank after 11.58–12.06 seconds. None drank during 29 seconds on the original layout. Initial goal progress was slightly worse on both #20 approaches. Keep terrain experimental pending natural longer routes.

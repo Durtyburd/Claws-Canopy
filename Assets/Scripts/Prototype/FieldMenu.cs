@@ -141,11 +141,13 @@ namespace ClawCanopy.Prototype
             GUI.DrawTexture(new Rect(67,43,38,38),_pine);
             Label(new Rect(117,41,380,43),"REDWOOD  /  RECOVERY",Amber,22,false,_title);
             bool live=run && run.IsNightActive;
+            bool returning=viewer.ReturningToShip(run);
             int remaining=run ? Mathf.CeilToInt(run.SecondsRemaining):0;
             var status=new Rect(width-267,44,201,40);
             Block(status,new Color(.03f,.06f,.07f,.92f));
             Block(new Rect(status.x+14,60,8,8),Amber);
-            Label(new Rect(status.x+34,44,160,40),live ? $"HUNT LIVE   {remaining/60:00}:{remaining%60:00}" : "ABOARD SHIP",Paper,15);
+            Label(new Rect(status.x+34,44,160,40),live ? $"HUNT LIVE   {remaining/60:00}:{remaining%60:00}" :
+                returning ? "RETURNING" : viewer.IsSpectator ? "WAITING" : "ABOARD SHIP",Paper,15);
             Label(new Rect(68,111,221,25),$"NIGHT  {(run ? run.Day : 1):00}  OF  {(run ? run.NightsPerQuota : 3):00}",Amber);
             for(int i=0;i<12;i++)
             for(int j=0;j<10;j++) Block(new Rect(313+i*10+j*.6f,129-j,5,1.2f),Amber);
@@ -161,8 +163,9 @@ namespace ClawCanopy.Prototype
             Label(new Rect(68,656,480,34),_page==0 ? "[ESC]  RESUME    [UP/DOWN]  NAVIGATE" : "[ESC]  BACK",Paper,13);
             Label(new Rect(width-520,656,454,34),live && viewer.RecoverableBody ?
                 (viewer.SpectatingCrew ? "DOWNED  /  SPECTATING CREW" : "DOWNED") :
-                viewer.SpectatingCrew ? "SPECTATING CREW" :
+                live && viewer.SpectatingCrew ? "SPECTATING CREW" :
                 viewer.IsSpectator ? "SPECTATOR  /  WAITING FOR NEXT DEPLOYMENT" :
+                returning ? "RETURNING TO SHIP" :
                 live ? "HUNT CONTINUES WHILE MENU IS OPEN" : "ORBITAL SUPPLY",Paper,13,true);
             GUI.matrix=old;
             GUI.color=previous;
@@ -201,6 +204,7 @@ namespace ClawCanopy.Prototype
                     float y=246+44*i++;
                     Label(new Rect(68,y,240,40),player.isLocalPlayer?"YOU":"CREW "+player.netId,Paper,19,false,_body);
                     Label(new Rect(270,y,163,40),player.IsSpectator?"SPECTATOR":
+                        player.ReturningToShip(run) ? "RETURNING" :
                         run && run.IsNightActive && player.RecoverableBody ? "DOWNED" : !player.IsAlive?"LOST":
                         player.Seated?"BOARDED":player.InShip?"ON SHIP":"IN FIELD",Amber,14,true);
                 }

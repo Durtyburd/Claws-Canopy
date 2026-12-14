@@ -163,14 +163,14 @@ namespace ClawCanopy.Prototype
         void CmdDebugLift(float lift) => events.Add(lift == 0 ? "zero-lift" : "lift");
         void CmdFocus(byte setting) { events.Add("focus"); lamp.Focus(setting); }
         void CycleCrew(int step) => events.Add("cycle" + step);
-        void CmdInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
-                      bool reel, bool drag, bool brake, bool interact)
+        void CmdFieldInput(Vector2 move, float yaw, float pitch, bool sprint, bool low,
+                           bool reel, bool drag, bool brake, bool interact, uint generation)
         {
             priorityActor?.MovementPose(yaw,pitch);
             recovery?.Receive(reel,drag);
             if (delayFieldPacket)
-                delayed.Enqueue(() => turnHost.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact));
-            else turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact);
+                delayed.Enqueue(() => turnHost.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact,generation));
+            else turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact,generation);
             jumpGrip?.SampleGrip(drag);
             drive?.Receive(move);
             if (podTest) pendingHold = interact;
@@ -227,6 +227,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("revive-reel/"))
+            {
+                CheckReviveReel(test.Substring("revive-reel/".Length));
+                return;
+            }
             if (test.StartsWith("use-turn/"))
             {
                 CheckUseTurn(test.Substring("use-turn/".Length));
@@ -428,6 +433,55 @@ namespace ClawCanopy.Prototype
                     dead = true;
                     Frame(keys,busy,"cycle1");
                     dead = false;
+                    Frame(keys,null,"forward","action0");
+                    break;
+                case "rescue-gesture":
+                    bodyUse=turnHost=new SeatServer();
+                    bodyUse.AimAtCargo();
+                    Frame(new Keyboard(Key.E),null,"input");
+                    dead=true;
+                    Frame(new Keyboard(),busy,"cycle1");
+                    Time.unscaledTime+=.6f;
+                    FaceHatch();
+                    dead=false;
+                    Frame(new Keyboard(),null,"input");
+                    Check(bodyUse.HookCalls==0 && bodyUse.Clear,"old body gesture completed after revival");
+                    Frame(new Keyboard(Key.E),null,"input");
+                    Frame(new Keyboard(),null,"input");
+                    Check(bodyUse.Latched,"fresh tap after revival failed");
+                    break;
+                case "rescue-menu":
+                    dead=true;
+                    Frame(esc,busy);
+                    FaceHatch();
+                    dead=false;
+                    Frame(keys,busy,"neutral");
+                    Frame(esc,busy);
+                    Frame(new Keyboard(),null,"input");
+                    Check(_yaw==0 && _pitch==0,"menu leaked look after revival");
+                    break;
+                case "rescue-holds":
+                    turnHost=new SeatServer();
+                    turnHost.AimAtCargo();
+                    dead=true;
+                    _sendTimer=1;
+                    var all=new Keyboard(Key.E,Key.W,Key.V,Key.R,Key.G,Key.T,Key.Space,Key.F);
+                    Frame(all,busy,"cycle1");
+                    Check(!turnHost.HoldingForFocus && !turnHost.RecoveryHeld,"dead controls reached server");
+                    // ReviveAtPod calls LeaveTruck(true), which cancels held drag.
+                    turnHost.CancelForRescue();
+                    FaceHatch();
+                    dead=false;
+                    Time.deltaTime=.01f;
+                    var held=new Keyboard { allKeys=all.allKeys.Select(b=>new Button(b.keyCode,true,false)).ToArray() };
+                    Frame(held,new Mouse {leftButton=new Button(Key.None,true,false)},"forward");
+                    Check(turnHost.HoldingForFocus && !turnHost.ReelForRescue && !turnHost.DragForRescue,
+                          "first alive sample dropped Use or resumed held Reel/drag");
+                    Time.deltaTime=.06f;
+                    Frame(new Keyboard(),null,"input");
+                    Check(!turnHost.HoldingForFocus && !turnHost.RecoveryHeld,"neutral did not clear holds");
+                    Frame(new Keyboard(Key.V),null,"input");
+                    Check(turnHost.DragForRescue,"fresh V remained suppressed");
                     Frame(keys,null,"forward","action0");
                     break;
                 default: throw new ArgumentException(test);

@@ -15,6 +15,8 @@ namespace ClawCanopy.Prototype
     {
         private static readonly List<PrototypePlayer> Players = new List<PrototypePlayer>();
         public static IReadOnlyList<PrototypePlayer> Active => Players;
+        // Reviving keeps this network identity. Fence off movement sent before rescue.
+        [SyncVar] private uint _revivalGeneration;
         [SyncVar] private float health = 100;
         [SyncVar] private float stamina = 100;
         [SyncVar] private float charge = 100;
@@ -257,6 +259,7 @@ namespace ClawCanopy.Prototype
         }
         public override void OnStartLocalPlayer()
         {
+            _observedRevivalGeneration = _revivalGeneration;
             foreach (var cam in FindObjectsByType<Camera>(FindObjectsSortMode.None))
                 if (cam.GetComponentInParent<PrototypePlayer>() == null) cam.gameObject.SetActive(false);
             var view = new GameObject("Local player view");
@@ -290,6 +293,8 @@ namespace ClawCanopy.Prototype
 
         private float _nextStandRequest;
         private bool _fieldUnfocused, _inputInterrupted;
+        private bool _wasDownForInput;
+        private uint _observedRevivalGeneration;
         private bool _waitUseRelease, _waitDragRelease, _waitReelRelease;
         private float _nextGripNeutral;
 
@@ -331,9 +336,19 @@ namespace ClawCanopy.Prototype
                 return;
             }
             if (!NetworkClient.isConnected || !NetworkClient.ready) return;
+            // FaceHatch can arrive after input resumes. A guest can miss the
+            // down frame entirely, so consume the generation on a usable sample.
+            bool revived = IsAlive && (_wasDownForInput || _observedRevivalGeneration != _revivalGeneration);
+            if (IsAlive) _observedRevivalGeneration = _revivalGeneration;
+            _wasDownForInput = !IsAlive && !IsSpectator;
             if (!_cursorLocked || !IsAlive || Seated || truckId!=0 || debugFlight) _pendingBody=0;
             bool Held(FieldAction action) => kb[FieldKeys.For(action)].isPressed;
             bool Pressed(FieldAction action) => kb[FieldKeys.For(action)].wasPressedThisFrame;
+            // A held Reel can pull another crew member's load near the hatch.
+            // Preserve fresh presses and any stricter wait imposed by focus loss.
+            if (revived && Session != null && Session.Run != null && Session.Run.IsNightActive &&
+                Held(FieldAction.Reel) && !Pressed(FieldAction.Reel))
+                _waitReelRelease=true;
             // The first sample after a device reset can be transiently empty.
             // Rearm each mapped hold separately on a later neutral sample.
             if (!_inputInterrupted)
@@ -485,9 +500,15 @@ namespace ClawCanopy.Prototype
             ApplyBeam(_light,truckId==0);
         }
 
-        [Command]
         private void CmdInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake, bool interact)
         {
+            CmdFieldInput(movement, yaw, pitch, sprint, crouch, reel, drag, brake, interact, _revivalGeneration);
+        }
+
+        [Command]
+        private void CmdFieldInput(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake, bool interact, uint generation)
+        {
+            if (generation != _revivalGeneration || !IsAlive) return;
 #if UNITY_EDITOR
             // Discard already queued local packets during a scripted physics walk.
             if (_fixtureOwnsMovement) return;

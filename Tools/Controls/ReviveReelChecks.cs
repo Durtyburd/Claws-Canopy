@@ -23,6 +23,112 @@ namespace ClawCanopy.Prototype
                 Time.unscaledTime+=Time.deltaTime;
                 Frame(kb,mouse,expected);
             }
+            if (mode.StartsWith("model-"))
+            {
+                // Model a counter change at PrepareForNight. The real local
+                // guard currently interprets any active-night change as rescue.
+                bool waiting=mode.StartsWith("model-wait");
+                bool returning=mode=="model-shop";
+                bool late=mode.StartsWith("model-late");
+                var walking=new Keyboard { allKeys=new[] {
+                    new Button(Key.W,true,false),new Button(Key.LeftShift,true,false),
+                    new Button(Key.R,mode!="model-late-walk",mode.EndsWith("-fresh"))
+                }};
+                StartLocalInput();
+                IsSpectator=waiting;
+                Session.Run.IsNightActive=returning;
+                if (waiting) Step(walking,null);
+                else Step(idle,null,"input");
+                IsSpectator=false;
+                Session.Run.IsNightActive=!returning;
+                turnHost.SetGeneration(1);
+                if (!returning) FaceHatch();
+                if (late)
+                {
+                    Time.deltaTime=.01f;
+                    Step(walking,null,"forward");
+                    Check(turnHost.FocusMotion()==0,"old guest packet crossed boundary");
+                }
+                _revivalGeneration=1;
+                if (mode=="model-late-walk")
+                {
+                    Step(walking,null);
+                    Check(turnHost.FocusMotion()==0,"unexpected immediate resend");
+                    Time.deltaTime=.05f;
+                }
+                // A held Reel triggers an immediate release packet on the
+                // generation change. Walking alone waits for the usual send.
+                Step(walking,null,"forward");
+                Check(turnHost.FocusMotion()==1 && turnHost.RunningForFocus,"held sprint not resumed");
+                Reel(returning || mode.EndsWith("-fresh"));
+                Time.deltaTime=.06f;
+                Step(idle,null,"input");
+                Step(press,null,"input");
+                Reel(true);
+                return;
+            }
+            if (mode.StartsWith("transition-"))
+            {
+                // Server state and actual lane selection run separately in
+                // DeploymentChecks. Here script the received local snapshots.
+                var controls=new Keyboard { allKeys=new[] {
+                    new Button(Key.W,true,false),new Button(Key.LeftShift,true,false),
+                    new Button(Key.E,true,false),new Button(Key.V,true,false),new Button(Key.R,true,false)
+                }};
+                bool waiting=mode.StartsWith("transition-wait");
+                bool blur=mode.EndsWith("blur");
+                StartLocalInput();
+                if (waiting)
+                {
+                    IsSpectator=true;
+                    Step(controls,null);
+                    Session.Run.IsNightActive=false;
+                    Step(controls,null);
+                    if (blur) OnApplicationFocus(false);
+                    IsSpectator=false;
+                    Session.Run.IsNightActive=true;
+                    FaceHatch();
+                }
+                else
+                {
+                    dead=true;
+                    Step(idle,null);
+                    dead=false;
+                    turnHost.SetGeneration(++_revivalGeneration);
+                    FaceHatch();
+                    Step(idle,null,"input");
+                    Step(controls,null,"forward");
+                    Reel(true);
+                    if (blur) OnApplicationFocus(false);
+                    Session.Run.IsNightActive=false;
+                }
+                turnHost.CancelForRescue(); // PrepareForNight cancels V.
+                if (blur)
+                {
+                    Step(controls,null);
+                    OnApplicationFocus(true);
+                    Step(idle,null,"input");
+                }
+                Step(controls,null,"forward");
+                Check(turnHost.FocusMotion()==1 && turnHost.RunningForFocus,"walking or sprint blocked");
+                Check(turnHost.HoldingForFocus==!blur && turnHost.DragForRescue==false,
+                      "Use or drag after transition");
+                Reel(!blur);
+                Step(idle,null,"input");
+                Check(turnHost.FocusMotion()==0 && !turnHost.RecoveryHeld && !turnHost.HoldingForFocus,
+                      "transition neutral");
+                if (!waiting)
+                {
+                    Session.Run.IsNightActive=true;
+                    FaceHatch();
+                    turnHost.CancelForRescue();
+                    Step(idle,null,"input");
+                }
+                Step(new Keyboard(Key.W,Key.E,Key.V,Key.R),null,"forward","action0");
+                Check(turnHost.HoldingForFocus && turnHost.DragForRescue && turnHost.ReelForRescue,
+                      "fresh transition presses rejected");
+                return;
+            }
             if (mode=="spawn")
             {
                 turnHost.SetGeneration(_revivalGeneration=7);

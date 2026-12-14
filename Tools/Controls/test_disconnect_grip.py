@@ -35,12 +35,18 @@ def recovery_source():
     # OnStopServer and ClearTarget are single-line methods.
     return "\n".join([
         "using Rigidbody = Body;",
-        "class PrototypeDeliveryBay {", line(read("PrototypeDeliveryBay.cs"), "public static readonly Vector3 Pod"), "}",
+        "class PrototypeDeliveryBay {", line(read("PrototypeDeliveryBay.cs"), "public static readonly Vector3 Pod"),
+        line(read("PrototypeDeliveryBay.cs"), "public static readonly Vector3 Ship"), "}",
         "partial class PrototypePlayer {", axes,
         line(rescue, "private const float RecoveryHealth"), line(rescue, "internal bool RecoverableBody"),
         block(rescue, "internal void ReviveAtPod("), line(player, "public bool Seated"),
         line(player, "[SyncVar] private uint _revivalGeneration").replace("[SyncVar] ", ""),
         methods(player, "private Vector3 HatchPosition(", "private void CmdInput(", "private void CmdFieldInput("),
+        methods(player, "internal static Vector3 ShopSpawn(", "public void PrepareForNight(",
+                "private void MoveCrew(", "private void RpcSnapCrewPose(", "private void SnapCrewPose("),
+        "Vector3 WalkingVelocity() {", line(fixed, "bool fresh ="),
+        fixed[fixed.index("if (stamina <= 0)"):fixed.index("if (launch &&")],
+        line(fixed, "float moveSpeed ="), "return move * moveSpeed; }",
         line(player, "public override void OnStopServer("),
         line(player, "public bool IsAlive"), line(player, "public bool IsSpectator"),
         methods(player, "internal void WaitForDeployment(", "private void LeaveTruck(",
@@ -106,10 +112,13 @@ class DisconnectGripTests(unittest.TestCase):
             subprocess.run([dotnet, roslyn / "csc.dll", "/nologo", "/out:Recovery.dll",
                             *(f"/r:{libs / (name + '.dll')}" for name in
                               ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Collections")),
-                            "Recovery.cs", HERE / "DisconnectGripChecks.cs"], cwd=cwd, check=True)
+                            "Recovery.cs", HERE / "DisconnectGripChecks.cs", HERE / "DeploymentChecks.cs"],
+                           cwd=cwd, check=True)
             for case in ("held", "latched", "failed-hook", "transfer", "reel", "driver-hook",
                          "hatch-use", "hatch-reel", "hatch-both", "hatch-far",
                          "hatch-base", "hatch-empty", "hatch-moving", "hatch-blocked",
+                         "phase-wait", "phase-occupied", "phase-revived", "phase-return",
+                         "phase-deploy", "phase-delayed", "phase-expired", "model-clear", "model-advance",
                          "driver-tow", "driver-bed", "other-claim", "shared-reel",
                          "silent-reel", "silent-held", "silent-latched", "waiting-hand",
                          "range-enter", "range-release", "range-out", "range-stale",

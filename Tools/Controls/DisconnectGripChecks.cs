@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 
-static class Time { public static float time = 1; }
+static class Time { public static float time = 1; public const float fixedDeltaTime=.02f; }
 static class Mathf
 {
     public static float Max(float a,float b) => Math.Max(a,b);
@@ -15,6 +15,7 @@ static class Mathf
 }
 record struct Vector2(float x,float y)
 {
+    public float sqrMagnitude => x*x+y*y;
     public static Vector2 ClampMagnitude(Vector2 v,float limit) => v;
     public static Vector2 zero => default;
 }
@@ -34,6 +35,7 @@ record struct Vector3(float x,float y,float z)
 }
 struct Quaternion
 {
+    public static Quaternion identity => default;
     public static Quaternion Euler(float x,float y,float z) => default;
     public static Quaternion Inverse(Quaternion q) => q;
     public static Quaternion operator *(Quaternion a,Quaternion b) => a;
@@ -41,6 +43,7 @@ struct Quaternion
 }
 class Transform
 {
+    public void SetPositionAndRotation(Vector3 p,Quaternion q) { position=p; rotation=q; }
     public Vector3 position;
     public Quaternion rotation;
     public Vector3 TransformPoint(Vector3 v) => v+position;
@@ -138,6 +141,7 @@ enum FindObjectsSortMode { None }
 enum QueryTriggerInteraction { Ignore }
 static class Physics
 {
+    public static void SyncTransforms() {}
     public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int mask,QueryTriggerInteraction q) => true;
 }
 record Collider(PrototypeCarcass Body)
@@ -186,7 +190,6 @@ partial class PrototypePlayer : NetworkBehaviour
     bool _holdingScreen,debugFlight;
     bool IsCarriedByCrew => false;
     string _launchNotice;
-    void MoveCrew(Vector3 position) => transform.position=position;
     void FaceHatch() {} // Local input is exercised in ControlsHarness.
     void TickChair(bool fresh) => throw new Exception("chair input after revival");
     bool Jumping => false;
@@ -196,7 +199,7 @@ partial class PrototypePlayer : NetworkBehaviour
     class Controller { public bool enabled=true,detectCollisions; }
     readonly Controller _controller=new();
     void ClearCrewCarry() {}
-    void ShowSpectatorState(bool oldValue,bool value) {}
+    void ShowSpectatorState(bool oldValue,bool value) => hidden=value;
     void StandUp() => throw new Exception();
     bool CanStand() => true;
     PrototypeTruck _truck;
@@ -558,6 +561,8 @@ partial class PrototypePlayer : NetworkBehaviour
         NetworkServer.spawned.Add(3,new(null));
         if (NetworkServer.active) NetworkServer.spawned.Add(hook.netId,new(hook));
         if (scenario.StartsWith("hatch-")) { HatchInput(scenario); return; }
+        if (scenario.StartsWith("phase-")) { CheckDeployment(scenario); return; }
+        if (scenario.StartsWith("model-")) { ModelReset(scenario); return; }
         if (scenario.StartsWith("cargo-")) { Capacity(scenario); return; }
         var guest=new PrototypePlayer(8);
         var host=new PrototypePlayer(9);

@@ -522,7 +522,13 @@ class ControlsTests(unittest.TestCase):
         for case in ("spawn", "stand", "deployment", "return", "held", "fresh",
                      "remap", "remap-fresh", "blur", "missing", "late", "early",
                      "queued", "unseen", "unseen-fresh", "unseen-unready", "immediate-neutral",
-                     "subtick", "late-fresh"):
+                     "subtick", "late-fresh", "transition-wait", "transition-wait-blur",
+                     "transition-return", "transition-return-blur"):
+            with self.subTest(case=case):
+                self.run_case("revive-reel/" + case)
+
+    def test_phase_reset_model(self):
+        for case in ("model-wait", "model-wait-fresh", "model-shop", "model-deploy", "model-late", "model-late-walk"):
             with self.subTest(case=case):
                 self.run_case("revive-reel/" + case)
 

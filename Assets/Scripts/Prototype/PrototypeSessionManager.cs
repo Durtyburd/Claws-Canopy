@@ -362,6 +362,7 @@ namespace ClawCanopy.Prototype
         public override void Update()
         {
             base.Update();
+            RetryCheckpoint(Time.unscaledDeltaTime);
             if (!NetworkServer.active || _transitioning || Run == null || !Run.IsNightActive) return;
             SubscribeToRun();
             if (TickDeparture()) return;

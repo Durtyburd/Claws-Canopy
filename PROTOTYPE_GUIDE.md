@@ -10,6 +10,8 @@ The host saves after day settlement and purchases. If the game closes during a h
 
 This is the first isolated implementation slice, not the finished map or production gameplay. Original scenes, species AI, controller prefabs and build-scene settings remain separate.
 
+If the host sees **Save failed. Retrying.**, keep the session open and check free space and folder permissions. The game retries the checkpoint after five seconds and then every 30 seconds. Closing the session before the warning clears can lose unsaved progress. A retry only writes the checkpoint and never repeats the purchase.
+
 ## Listening in the forest
 
 Both Windows prototype shortcuts include spatial footsteps for ordinary dinosaur movement. Listen for steps within 30 metres. An animal can fall silent as it stalks, takes cover or prepares an ambush. The Iguanodon gives no dedicated warning. Use the master volume in the field menu to adjust the mix.

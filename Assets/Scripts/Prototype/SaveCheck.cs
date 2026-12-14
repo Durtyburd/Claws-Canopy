@@ -74,12 +74,14 @@ namespace ClawCanopy.Prototype
             Finish(true, "Fresh slot, paid Buy, isolated reloads, three wipes and saved quota restart");
         }
 
+        private bool expectingWriteError;
+
         private void CheckIsolation()
         {
             Require(manager && manager.GetInstanceID() == managerId && NetworkManager.singleton == manager,
                 $"Original manager {managerId} lost or replaced during {phase}. No further slots opened.");
             Require(manager.SaveCheckPinned(root), "Temporary scope lost. No further slots opened.");
-            Require(string.IsNullOrEmpty(manager.SaveError), "Save error: " + manager.SaveError);
+            Require(expectingWriteError || string.IsNullOrEmpty(manager.SaveError), "Save error: " + manager.SaveError);
         }
 
         private string PathFor(int slot) => Path.Combine(root, $"camp-{slot}.json");
@@ -207,7 +209,7 @@ namespace ClawCanopy.Prototype
             Require(!keyboard[key].isPressed, "Buy release missing");
             yield return Until("live purchase", () => player.ShopHealth == 125 && RunState.Cash == 60);
             RemoveKeyboard();
-            CheckShop(1, 1, 125, true);
+            if (!expectingWriteError) CheckShop(1, 1, 125, true);
         }
 
         private IEnumerator Wipe(int day, bool switchDuringFall = false)
@@ -262,7 +264,26 @@ namespace ClawCanopy.Prototype
             yield return null;
             yield return Open(1, true);
             CheckShop(1, 1, 100, false);
-            yield return Buy();
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-cs-save-retry") >= 0)
+            {
+                // Windows denies replacement while this temporary file lacks delete sharing.
+                string original = File.ReadAllText(PathFor(1));
+                expectingWriteError = true;
+                using (var locked = File.Open(PathFor(1), FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    yield return Buy();
+                    Require(!string.IsNullOrEmpty(manager.SaveError) && File.ReadAllText(PathFor(1)) == original,
+                        "Purchase did not hit the intended replacement failure");
+                    Note("Temporary slot locked, live purchase committed, original unchanged");
+                }
+                var began = Time.realtimeSinceStartup;
+                yield return Until("automatic save retry", () => string.IsNullOrEmpty(manager.SaveError));
+                expectingWriteError = false;
+                Require(File.ReadAllText(PathFor(1)+".bak") == original, "Retry lost original backup");
+                CheckShop(1, 1, 125, true);
+                Note($"Automatic recovery after {Time.realtimeSinceStartup-began:F2}s with one receipt");
+            }
+            else yield return Buy();
             string first = File.ReadAllText(PathFor(1));
             yield return Close();
 

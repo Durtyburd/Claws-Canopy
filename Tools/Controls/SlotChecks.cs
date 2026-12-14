@@ -66,7 +66,11 @@ namespace ClawCanopy.Prototype.SlotFixture
         public static implicit operator bool(Shop shop) => shop != null;
     }
 
-    public class ManagerBase { public virtual void OnStopServer() {} }
+    public class ManagerBase
+    {
+        public virtual void OnStopServer() {}
+        public virtual void Update() {}
+    }
     record WaitForSeconds(float seconds);
     public sealed partial class PrototypeSessionManager : ManagerBase
     {
@@ -79,6 +83,7 @@ namespace ClawCanopy.Prototype.SlotFixture
         uint _sessionGeneration;
         IEnumerator pending;
         int resets;
+        bool TickDeparture() => false;
         void ClearExpeditionCargo() {}
         void ResetActorsAtBase(bool returning)
         {

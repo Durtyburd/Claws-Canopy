@@ -23,6 +23,8 @@ namespace ClawCanopy.Prototype
         private int _slot;
         private Camp _loaded;
         private FileStream _slotLock;
+        private byte[] _pendingCheckpoint;
+        private float _retryAfter;
         internal string SaveError { get; private set; }
         private string _saveRoot;
         private string SlotPath(int slot)
@@ -112,6 +114,8 @@ namespace ClawCanopy.Prototype
 
         private void CloseSlot()
         {
+            _pendingCheckpoint=null;
+            _retryAfter=0;
             _slotLock?.Dispose();
             _slotLock=null;
             _slot=0;
@@ -144,6 +148,8 @@ namespace ClawCanopy.Prototype
                 NetworkServer.localConnection?.identity==null) return;
             var host=NetworkServer.localConnection.identity.GetComponent<PrototypePlayer>();
             if (!host || (!settled && (!host.IsAlive || !host.InShip))) return;
+            // A newer committed transaction supersedes any older retry.
+            _pendingCheckpoint=null;
             try
             {
                 var state=new Camp
@@ -154,6 +160,26 @@ namespace ClawCanopy.Prototype
                 };
                 var json=JsonUtility.ToJson(state);
                 var bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Envelope { json=json,digest=Digest(json) }));
+                PersistCheckpoint(bytes, false);
+            }
+            catch (Exception error)
+            {
+                ReportSaveError(error);
+            }
+        }
+
+        // Retry only the exact shop snapshot. The crew may be in the field now.
+        private void RetryCheckpoint(float elapsed)
+        {
+            if (_pendingCheckpoint==null || _slotLock==null || !NetworkServer.active) return;
+            _retryAfter-=elapsed;
+            if (_retryAfter<=0) PersistCheckpoint(_pendingCheckpoint, true);
+        }
+
+        private void PersistCheckpoint(byte[] bytes, bool retry)
+        {
+            try
+            {
                 var temp=_campPath+".tmp";
                 using (var file=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None))
                 {
@@ -163,13 +189,21 @@ namespace ClawCanopy.Prototype
                 ReadCamp(temp,_slot);
                 if (File.Exists(_campPath)) File.Replace(temp,_campPath,_campPath+".bak");
                 else File.Move(temp,_campPath);
+                _pendingCheckpoint=null;
                 SaveError=null;
             }
             catch (Exception error)
             {
-                SaveError="Save failed. Check disk space and permissions.";
-                Debug.LogError(SaveError+" "+error.Message);
+                _pendingCheckpoint=bytes;
+                _retryAfter=retry ? 30f : 5f;
+                if (!retry) ReportSaveError(error);
             }
+        }
+
+        private void ReportSaveError(Exception error)
+        {
+            SaveError=_pendingCheckpoint!=null ? "Save failed. Retrying. Keep the session open." : "Save failed. Check disk space and permissions.";
+            Debug.LogError(SaveError+" "+error.Message);
         }
     }
 

@@ -124,6 +124,8 @@ partial class PrototypeSessionManager
     string _campPath,_loaded;
     int _slot;
     FileStream _slotLock;
+    byte[] _pendingCheckpoint;
+    float _retryAfter;
     internal int labels, opens, selected;
     internal string SlotLabel(int slot)
     {
@@ -154,6 +156,7 @@ partial class PrototypeSessionManager
     {
         if (!NetworkServer.active) return;
         CloseSlot();
+        if (_pendingCheckpoint!=null || _retryAfter!=0) throw new Exception("pending retry after slot close");
         NetworkServer.Shutdown();
         mode=NetworkManagerMode.Offline;
     }

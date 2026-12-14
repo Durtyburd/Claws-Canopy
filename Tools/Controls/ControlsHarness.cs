@@ -43,7 +43,7 @@ namespace UnityEngine
     }
     static partial class Time
     {
-        public static float deltaTime = .06f, unscaledTime = 1;
+        public static float deltaTime = .06f, unscaledTime = 1, unscaledDeltaTime;
         public static float time => unscaledTime;
     }
     static partial class Mathf

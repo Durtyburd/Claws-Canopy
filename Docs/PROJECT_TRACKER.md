@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 2:12 AM Eastern
+
+RecoveryPrototype 797EA45A passed the packaged environment and calibrated lighting checks. A deliberate replacement failure on a temporary purchase recovered after 4.93 s with one receipt, $60 cash, 125 HP and an intact backup. The manager retries a failed disk write after five seconds, then every 30 seconds while the slot stays open. Newer transactions supersede queued writes. Close discards pending data. Controls passed 47 groups. Corrupt primary recovery remains manual.
+
+Local campaign pair 0737aa54c94a4820b6e67e40c0fab42b passed in the packaged player. Two purchases, abrupt test host loss during the hunt and a fresh host reopening the same temporary slot preserved both receipts and $20. The same guest process reconnected with 100 HP, host 125 HP. Slots 2 and 3 stayed empty. Loopback-only fixture, no Steam claim. Eleven synthetic evidence tests passed.
+
+Animation trial 070530-840 recorded 862 pairs. Compy left forelimb passed the distortion screen, but Raptor attack compressed edge 4010–4011 to 8.51% of rest. Keep both arm overlays isolated until visual and rig review.
+
+## December 14, 2:05 AM Eastern
+
+RecoveryPrototype 62A1C71C passed the packaged temporary save check. The same process reopened fresh host sessions, preserved purchases across reload, advanced three wipes through the quota reset, preserved slot 2 and left slot 3 empty. Menu captures completed at 960×540 and 1280×720 for HUD review. No active build.
+
+Online owns a separate loopback-only campaign pair with disposable checkpoints to verify abrupt host loss, host restoration and guest rejoin. Controls is auditing disk failure during purchases. Animator owns the isolated upper limb transition check, including the guarded GaitCheck calls. Ecosystem is classifying remaining turn-night stalls. Sound is estimating step opportunities from recorded routes. Lead holds serial build ownership and will review these fixtures before launch.
+
 ## December 14, 1:59 AM Eastern
 
 RecoveryPrototype 62A1C71C includes the forward-step check for turning Compys. All 77 ecosystem tests and 3,969 offline wildlife assertions passed. The five other species keep previous movement. In one matched full-night comparison on seed 180158199 the guard prevented the two prolonged bank stalls. Peak sampled attempted walking within half a metre fell from 191 to 19 seconds. Short descent searches fell from 649 to 12. One trial animal died before expiry, routes differed and remaining stalls still need attention. See Tools/Ecosystem/EdgeTurns.md. No longer descent enabled.

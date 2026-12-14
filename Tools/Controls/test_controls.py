@@ -38,6 +38,9 @@ def label_code():
     field = block(hud, "private void DrawFieldPrompts(")
     aimed = block(hud, "private string AimedPrompt(")
     methods = [key_name]
+    warning, = re.findall(r"if \((isServer && Session && [^\n]+)\)\s*Prompt\(581,Session.SaveError,true\);", field)
+    methods.append("internal static string ShopWarning(bool isServer, SlotFixture.PrototypeSessionManager Session) => " +
+                   warning.replace("&& Session &&", "&& Session != null &&") + " ? Session.SaveError : null;")
     hint, = re.findall(r"string healthHint=[^;]+;", field)
     methods.append("internal static string ShopHint(float health, SlotFixture.Shop run) { " +
                    hint + " return healthHint; }")
@@ -308,7 +311,7 @@ def settlement_code():
              "var player = Register(connection);\n" +
              join[join.index("if (waiting) player.WaitForDeployment();"):join.index("NetworkServer.AddPlayerForConnection")] +
              join[join.index("if (!waiting) player.PrepareForNight();"):])
-    callbacks = ("public override void OnStopServer(", "private void SubscribeToRun(",
+    callbacks = ("public override void Update(", "public override void OnStopServer(", "private void SubscribeToRun(",
                  "private void UnsubscribeFromRun(", "private void OnNightExpired(",
                  "private IEnumerator ResetCrewAfterSettlement(")
     return ("\nnamespace ClawCanopy.Prototype.SlotFixture {\nusing System.Collections;\n" +
@@ -398,6 +401,18 @@ class ControlsTests(unittest.TestCase):
                      "shared", "both", "depleted", "blur-held", "blur-edge", "device", "menu"):
             with self.subTest(case=case):
                 self.run_case("slots/input-" + case)
+
+    def test_purchase_write_recovery(self):
+        for buyer in ("host", "guest"):
+            for action in ("retry", "press", "reopen", "backup"):
+                with self.subTest(buyer=buyer, action=action):
+                    self.run_case(f"slots/input-fault-{buyer}-{action}")
+
+    def test_purchase_checkpoint_timer(self):
+        for buyer in ("host", "guest"):
+            for action in ("timer", "hunt", "backoff", "replace", "supersede", "switch"):
+                with self.subTest(buyer=buyer, action=action):
+                    self.run_case(f"slots/input-fault-{buyer}-{action}")
 
     def test_slot_settlement(self):
         for case in ("wipe", "expiry", "extract", "lost", "failure", "expiry-failure",

@@ -1,5 +1,30 @@
 # Driver exit on forest terrain
 
+## Four support rays, schema 3
+
+The Windows development capture at 2026-12-14 12:06:59.2422854 UTC recorded seven complete attempts. All seven dispatch decisions matched the probes and all seven outcome checks passed. The only change from schema 2 was refusal on the west rail. Its top was the actual first hit and the standing capsule was clear. Both longitudinal rays hit the rail, while the lateral rays hit surfaces more than a metre lower. The driver remained seated through tick 50.
+
+| Attempt | Rim height differences from first hit in metres (+X, −X, +Z, −Z) | Result through tick 50 |
+|---|---|---|
+| Deck | 0, 0, 0, 0 | Exited, grounded |
+| Inside rail | 0, +1.110, 0, 0 | Retained at capsule check |
+| Rail top | −1.110, −1.127, 0, 0 | Retained at rim check |
+| Ridge up | +0.060, −0.061, 0, 0 | Exited, grounded |
+| Ridge down | +0.060, −0.060, 0, 0 | Exited, grounded |
+| Bank down | −0.010, +0.001, −0.119, +0.119 | Exited, grounded 0.868 m below visual water |
+| Bank across | −0.010, −0.002, −0.119, +0.106 | Retained at upper height limit |
+
+All four diagnostic rays start 3.25 m above the truck bottom at world-axis offsets of 0.30 m and extend 4.80 m down. The fixture saves all first hits even when the live method exits early. The older five-point footprint starts near the feet and can miss elevated surfaces, as seen inside the rail. The four rays sample discrete points and cannot exclude every diagonal ledge or gap.
+
+The separate 12:06:45.5874785 UTC flat run passed all 16 outcomes, eight exits and eight refusals. It records center support and actual player states without rim rays. Replay the latest files from the repository root with
+
+```powershell
+python -B Tools/Controls/verify_truck_exit_terrain.py Builds/CrewPreview/TruckExitTerrainChecks/result.json
+python -B Tools/Controls/verify_truck_exit.py Builds/CrewPreview/TruckExitChecks/result.json --require-safe
+```
+
+The terrain verifier reports capture integrity, dispatch consistency and schema 3 outcomes separately. A nominal rail attempt that misses the actual west rail top cannot pass the outcome check.
+
 ## Original run, schema 1
 
 **The across-grade exit placed the player beneath the riverbank.** The truck drifted 0.225 m before the attempt. At the resulting exit XZ (−27.003, 64.227), the down ray began at Y −1.155, already 0.528 m below the bank measured by the higher ray. The first hit was the riverbed at −2.750. The standing capsule was clear there. The controller remained grounded on the riverbed with feet 2.042 m below the bank after one second. A grounded flag alone misses this failure.

@@ -42,6 +42,13 @@ def policies(bits):
 
 
 def measure(a):
+    if "rims" in a:
+        # Reconstruct pre-rim eligibility so the rejected rail still participates.
+        first = a["first"]
+        if (not first["hit"] or first["body"] or first["controller"] or first["normal"]["y"] < MIN_Y
+                or first["point"]["y"] > a["legacyStart"]["y"] or a["overlaps"]):
+            return None
+        return tuple(supports(first, s) for s in a["rims"])
     if not a["allowed"]:
         return None
     first = a["first"]
@@ -71,7 +78,7 @@ def rail(angle, offset, width=.31):
 
 
 def compare(world, controls):
-    if world["schema"] != 2 or controls["schema"] != 2:
+    if world["schema"] not in (2, 3) or controls["schema"] != 2:
         raise ValueError("expected raised-ray terrain and sixteen-case flat captures")
     with contextlib.redirect_stdout(io.StringIO()):
         if terrain.verify(world):
@@ -81,7 +88,7 @@ def compare(world, controls):
         raise ValueError("unexpected flat outcomes")
     print("Rim order +X -X +Z -Z. Policies X pair | either pair | 3+ | all 4")
     for label, rows in [
-        ("terrain measured " + world["run"], [(a["name"], measure(a)) for a in world["attempts"]]),
+        ("terrain pre-rim eligibility " + world["run"], [(a["name"], measure(a)) for a in world["attempts"]]),
         ("flat estimated, no rim rays " + controls["run"],
          [(f"{t['floor']} {t['scenario']} {t['roll']}", deck_estimate(t)) for t in controls["trials"]]),
     ]:

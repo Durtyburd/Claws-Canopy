@@ -69,10 +69,44 @@ namespace UnityEngine
         public static float floorY,normalY=1,ceiling=float.PositiveInfinity;
         public static float upperY=float.PositiveInfinity;
         public static Collider surface=new();
+        public static string profile;
+        public static int rimMask;
+        static Vector3 center;
+        static int cleared;
         public static bool Raycast(Vector3 origin,Vector3 direction,out RaycastHit hit,float max,int mask,QueryTriggerInteraction q)
         {
             float first=origin.y>=upperY ? upperY : floorY;
-            hit=new(new(origin.x,first,origin.z),new(0,normalY,0),surface);
+            float ny=normalY;
+            Collider shape=surface;
+            if (max==4.5f) { center=origin; cleared=checks; rimMask=0; }
+            else
+            {
+                if (checks!=cleared+1 || blocked || top>=ceiling || max!=4.8f ||
+                    mask!=-1 || direction!=Vector3.down || q!=QueryTriggerInteraction.Ignore)
+                    throw new Exception("rim order, length, mask or direction");
+                var offset=origin-center;
+                float x=offset.x, z=offset.z;
+                if (offset.y!=0 || MathF.Min(MathF.Abs(x),MathF.Abs(z))!=0 ||
+                    MathF.Abs(MathF.Max(MathF.Abs(x),MathF.Abs(z))-.30f)>.00001f)
+                    throw new Exception("expected world radius offset");
+                int bit=x>0 ? 1 : x<0 ? 2 : z>0 ? 4 : 8;
+                if ((rimMask&bit)!=0) throw new Exception("repeated rim");
+                rimMask|=bit;
+                if (profile=="rim-miss-"+bit) { hit=default; return false; }
+                if (profile=="rim-oblique" && MathF.Abs((x+z)/MathF.Sqrt(2))>.155f) first-=1.11f;
+                if (profile=="rim-slope") { first+=x; ny=.707107f; }
+                if (bit==8)
+                {
+                    if (profile=="rim-ledge") first-=.301f;
+                    if (profile=="rim-rise") first+=.30002f;
+                    if (profile=="rim-tolerance") first+=.30001f;
+                    if (profile=="rim-steep") ny=.707106f;
+                    if (profile=="rim-dynamic") shape=new Collider { attachedRigidbody=new Handle() };
+                    if (profile=="rim-controller") shape=new CharacterController();
+                    if (profile=="rim-reach") first-=.30f;
+                }
+            }
+            hit=new(new(origin.x,first,origin.z),new(0,ny,0),shape);
             return supported && direction==Vector3.down && origin.y>=first && origin.y-first<=max;
         }
         public static bool blocked;

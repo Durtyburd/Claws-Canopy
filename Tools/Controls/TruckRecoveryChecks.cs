@@ -87,8 +87,8 @@ namespace ClawCanopy.Prototype
                 Physics.floorY=z==69 ? -2.75f : 0;
                 truck.Support(rootY-(roll==0 ? -1 : roll==180 ? 2.2f : 1.3f),
                               rootY-(roll==0 ? 0 : roll==180 ? 1 : 1.51f));
-                expected=yaw==0 ? new(25+v.x,Physics.floorY+.1f,z+v.z) :
-                                  new(25+v.z,Physics.floorY+.1f,z-v.x);
+                expected=new(25+v.x*MathF.Cos(yaw)+v.z*MathF.Sin(yaw),Physics.floorY+.1f,
+                             z+v.z*MathF.Cos(yaw)-v.x*MathF.Sin(yaw));
             }
             void Blocked(bool obstacle=true)
             {
@@ -107,6 +107,25 @@ namespace ClawCanopy.Prototype
                 Require(_truck==null && truckId==0 && truck.Parked && _controller.enabled &&
                         (transform.position-expected).sqrMagnitude<.00001f,"exit state or landing");
                 View(false,63);
+            }
+            if (mode.StartsWith("rim-"))
+            {
+                Pose(0,0,25,.63f);
+                Physics.profile=mode;
+                if (mode=="rim-reach") { Physics.floorY=-1.25f; expected+=Vector3.down*1.25f; }
+                if (mode is "rim-deck" or "rim-slope" or "rim-reach" or "rim-tolerance")
+                {
+                    ExitPress();
+                    Exited();
+                    Require(Physics.rimMask==15,"missing world rim");
+                }
+                else
+                {
+                    Blocked(mode=="rim-blocked");
+                    Require(Physics.checks==1 && (Physics.rimMask==0)==(mode=="rim-blocked"),
+                        "clearance must precede rim rejection");
+                }
+                return;
             }
             switch (mode)
             {

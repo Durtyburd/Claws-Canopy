@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:10 AM Eastern
+
+Crew preview adds four driver support probes at the standing radius. All 16 deck outcomes, all seven terrain grades and 63 Controls tests passed. At 12:06:59 only the bridge rail top changed, retaining the seated driver on a surface with side drops of 1.110 and 1.127 m. Camp HUD retry 120800-379 also passed. Individual probes can miss gaps between directions. Water behavior remains unchanged. Main build 2987B924 awaits the next serial package pass while the guest step fixture is being edited.
+
+Cargo tests 9c45bba4 and 3e96e92d passed takeover and exposed a guest physics discrepancy. On the stationary small load the root differed by 6.6 mm and measured render bones by up to 8.2 mm while the guest had zero local center of mass and a 955 mm world-center difference. The large tow was moving. Its 3.36 m local center difference requires a separate timing review. Online reviews the traces, Sound owns guest walking and exit checks on mapped ground. No cargo physics edits.
+
+## December 14, 7:02 AM Eastern
+
+37a6a64 published the loaded driver and bank trials. The paired load records differ in world center of mass by 0.955 m for the parked Raptor and roughly 3.36 m for the tow. Animator's serialized root-to-center distances are 0.960 and 3.363 m. Online owns an opt-in paired pose diagnostic to compare origins, local centers, physics and rendered bones over overlapping times. The unpaired observations do not establish visible displacement. No cargo behavior change.
+
 ## December 14, 7:00 AM Eastern
 
 Crew preview a3b9e757 (small bed) and 35e40f68 (large tow) passed in separate host and guest runs. Both retained the same secured claim through the seated guest disconnect, then allowed the host to take over, exit and release once without credit. The earlier 2e3e461a test mixed up driver and vehicle IDs. Both corrected runs reverified offline. Truck stationary throughout, no moving disconnect evidence.

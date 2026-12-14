@@ -265,7 +265,7 @@ namespace ClawCanopy.Prototype
         // centres from Tools/Ecosystem/ExitTerrain.md, never assumed landings.
         [Serializable] sealed class TerrainReport
         {
-            public int schema=2;
+            public int schema=3;
             public string run,detail,scene;
             public bool complete,solo,slotless,listening;
             public float step;
@@ -280,6 +280,8 @@ namespace ClawCanopy.Prototype
             public bool allowed;
             public Vector3 legacyStart;
             public Surface first,reference,legacyFirst;
+            public Vector3[] rimStarts;
+            public Surface[] rims;
             public string[] overlaps,legacyOverlaps;
             public Surface[] footprint;
             public List<Reading> settling=new(),after=new();
@@ -415,6 +417,8 @@ namespace ClawCanopy.Prototype
             a.first=new Surface();
             a.legacyFirst=new Surface();
             a.legacyOverlaps=Array.Empty<string>();
+            a.rimStarts=Array.Empty<Vector3>();
+            a.rims=Array.Empty<Surface>();
             a.reference=new Surface();
             a.overlaps=Array.Empty<string>();
             a.footprint=Array.Empty<Surface>();
@@ -440,6 +444,15 @@ namespace ClawCanopy.Prototype
                     a.overlaps=TerrainOverlaps(feet);
                     a.footprint=Footprint(feet);
                 }
+                // Measure every raw first hit even if the production query
+                // would short-circuit. Footprint() uses different origins.
+                var x=Vector3.right*.30f;
+                var z=Vector3.forward*.30f;
+                a.rimStarts=new[]{a.rayStart+x,a.rayStart-x,a.rayStart+z,a.rayStart-z};
+                a.rims=new Surface[4];
+                for (int i=0;i<a.rims.Length;i++)
+                    a.rims[i]=Physics.Raycast(a.rimStarts[i],Vector3.down,out var rim,4.8f,~0,
+                        QueryTriggerInteraction.Ignore) ? Describe(rim) : new Surface();
                 a.reference=Support(a.legacyStart+Vector3.up*4,true);
             }
             a.allowed=_truck.TryDriverExit(out a.returned);

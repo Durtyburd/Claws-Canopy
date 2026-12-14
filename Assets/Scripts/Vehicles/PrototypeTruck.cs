@@ -147,8 +147,21 @@ namespace ClawCanopy.Prototype
 
             // Always reserve the full standing height, including when entering crouched.
             exit = floor.point + Vector3.up * .10f;
-            return !Physics.CheckCapsule(exit + Vector3.up * .30f, exit + Vector3.up * 1.50f,
-                .30f, ~0, QueryTriggerInteraction.Ignore);
+            if (Physics.CheckCapsule(exit + Vector3.up * .30f, exit + Vector3.up * 1.50f,
+                .30f, ~0, QueryTriggerInteraction.Ignore)) return false;
+
+            // A narrow bridge rail can support the center ray alone. Check one
+            // standing radius in each direction, allowing a 45-degree grade.
+            const float radius = .30f;
+            bool Supported(float x, float z)
+            {
+                return Physics.Raycast(side + new Vector3(x, 0, z), Vector3.down, out var rim,
+                           4.5f + radius, groundLayers, QueryTriggerInteraction.Ignore) &&
+                       !rim.rigidbody && !(rim.collider is CharacterController) &&
+                       rim.normal.y >= .707107f && Mathf.Abs(rim.point.y - floor.point.y) <= radius + .00001f;
+            }
+            return Supported(radius, 0) && Supported(-radius, 0) &&
+                   Supported(0, radius) && Supported(0, -radius);
         }
 
         private void ConfigureSlidingContacts()

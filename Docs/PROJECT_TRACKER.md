@@ -2,6 +2,22 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 6:49 AM Eastern
+
+Playable 2987B924 includes the owner-only blocked exit prompt and higher driver support ray with the original ±1.25 m limit. Both peers need matching builds. The 11:43:38 terrain capture found a driver 2.042 m below the riverbank. At 11:47:00 the bank blocked the attempt and the driver stayed seated through 50 ticks. The other six outcomes held, including accepted rail-top and submerged downhill exits. Forced exit and unloading remain unchanged.
+
+Host HUD 114539-715 at 960×540 showed the mapped retry line and cleared on success. Guest runs da771f63 and ef82f2f2 passed two owner-only denials, successful exit, walking, re-entry and seated disconnect. Gameplay used loopback. Unity reported separate development discovery broadcasts. Tests used staged actions with a stationary truck. All 16 controlled deck outcomes, 56 Controls groups, 92 recovery hints, environment checks and package labels passed.
+
+## December 14, 6:40 AM Eastern
+
+Crew preview compiled the exit feedback. TruckExitChecks at 11:39:23 UTC passed all 16 safety outcomes. Host HUD, paired guest delivery and the seven terrain cases are separate pending checks. Ecosystem completed ExitTerrain.md. Three isolated Compy death runs captured 253 samples each at frames 258, 273 and 288. Lead and Animator verified all 759 paired samples. Maximum handoff movement was 0.00112 mm. At frame 273, settled penetration increased from 63.83 to 68.92 mm and all 80 distal vertices remained below the floor. Keep the production rig unchanged. Evaluate physical tail coverage separately.
+
+## December 14, 6:38 AM Eastern
+
+32f8754 records the six unload trials. Seth's unsafe unload and recovery sound decisions remain open. Playable 73E17ECE retains the verified driver exit checks. Lead added owner-only notification on a blocked voluntary exit and HUD added a mapped retry prompt. Controls passed 56 groups, HUD passed 92 recovery and 66 pod cases. Live delivery and rendering still await testing.
+
+Online owns the parked guest driver and seated disconnect test, with Sound's camera and listener checks. Ecosystem is documenting actual bridge, bank and slope locations. Controls is planning a terrain test and HUD is reviewing screenshot coverage. Animator owns the isolated Compy tail death experiment. The development build waits for the in-progress CaptureDeath method and paired test source. Lead runs builds serially.
+
 ## December 14, 6:27 AM Eastern
 
 Commit 73a0f7e includes release input and driver regressions. Lead reran recovery routing, disconnect, release and driver cadence checks. First unload run stopped on the Compy prefab lookup. Corrected run 112622-280 yielded 1,092 snapshots across six accepted releases. Wall penetration was 371 mm Raptor and 276 mm Compy. The Compy fell 3.33 m onto the catch floor. The Raptor fell 3.03 m despite partial head and neck support, so only the Compy is a fully unsupported control. No unsafe unload fix has shipped. The parked truck test uses direct authority calls and excludes player input and guest replication.

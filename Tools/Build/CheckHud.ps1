@@ -32,6 +32,9 @@ $driver = $driver.Replace('{KeyName(FieldAction.Brake)}','Numpad Multiply')
 $driver = $driver.Replace('{KeyName(FieldAction.Light)}','Numpad Divide')
 $driver = $driver.Replace('{KeyName(FieldAction.Use)}','Numpad Subtract')
 $driverSize = if ($driver.Length -le 66) {15} elseif ($driver.Length -le 77) {13} else {12}
+$denial = [regex]::Match($hud,'Prompt\(581,\$"(Exit blocked[^"]+)",true\)').Groups[1].Value
+if (!$denial.Contains('{KeyName(FieldAction.Use)}')) {throw 'Missing mapped exit retry warning'}
+$denial = $denial.Replace('{KeyName(FieldAction.Use)}','Numpad Multiply')
 
 # A reversing driver may also be outside the pod during the departure countdown.
 $mirror = [regex]::Match($backup,'Block\(new Rect\((\d+),(\d+),(\d+),(\d+)\),Panel\)')
@@ -71,6 +74,7 @@ try {
             @('Consolas',14,'HEADLIGHTS  OFF',185),
             @('Consolas',13,'REVERSE',75),
             @('Consolas',$driverSize,$driver,580),
+            @('Consolas',15,$denial,580),
             @('Consolas',15,'V  Drag   /   Body is secured, claimed, blocked, or out of reach',580),
             @('Consolas',14,'Double Space toggles flight   /   Space up   /   Ctrl down   /   Shift fast',690),
             @('Consolas',19,'HUNT   20:00',158),
@@ -84,6 +88,6 @@ try {
                 }
             } finally { $font.Dispose() }
         }
-        Write-Output "$size passed $($rectangles.Count) bounds and ten text widths"
+        Write-Output "$size passed $($rectangles.Count) bounds and eleven text widths"
     }
 } finally { $graphics.Dispose(); $bitmap.Dispose() }

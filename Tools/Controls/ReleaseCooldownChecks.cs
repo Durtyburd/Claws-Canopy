@@ -50,6 +50,7 @@ partial class PrototypePlayer
                 release();
                 Time.time+=.10f;
                 CmdAction(0);
+                Expect(blockedNotices==0,"exit during Release cooldown sent notice");
                 Expect(!first.IsAttached && _truck!=null,"Release did not gate early exit");
                 Time.time+=.03f;
                 CmdAction(0);
@@ -59,6 +60,7 @@ partial class PrototypePlayer
             CmdAction(0);
             release();
             bool blocked=scenario=="release-blocked";
+            Expect(blockedNotices==(blocked ? 1 : 0),"exit and Release notification count");
             Expect((_truck!=null)==blocked && _controller.enabled!=blocked &&
                    hook._truck.Parked!=blocked && first.IsSecured,"exit and Release both executed");
             float ready=_actionTime;
@@ -69,6 +71,7 @@ partial class PrototypePlayer
             Time.time=ready;
             DispatchWinch(false);
             Expect(!first.IsAttached && (_truck!=null)==blocked,"eligible Release rejected after exit");
+            Expect(blockedNotices==(blocked ? 1 : 0),"Release repeated exit notice");
             return;
         }
         if (scenario=="release-repeat")

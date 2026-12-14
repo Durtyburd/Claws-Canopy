@@ -33,7 +33,7 @@ namespace ClawCanopy.Prototype
         [SyncVar] private bool low;
         [SyncVar] private bool _runningSteps;
         [SyncVar] private int grassZones;
-        [SyncVar] private uint truckId;
+        [SyncVar(hook = nameof(DriverTruckChanged))] private uint truckId;
         [SyncVar] private uint winchId;
         private CharacterController _controller;
         private Camera _camera;
@@ -756,13 +756,32 @@ namespace ClawCanopy.Prototype
             return closest;
         }
 
+        // Only the requesting driver should see a refused exit. A held seat
+        // on its own is ambiguous while a command is still in transit.
+        private double _exitBlockedUntil;
+        private bool ExitBlockedNotice => isLocalPlayer && IsAlive && truckId != 0 &&
+            Time.unscaledTimeAsDouble < _exitBlockedUntil;
+
+        private void DriverTruckChanged(uint previous, uint current) => _exitBlockedUntil = 0;
+
+        [TargetRpc]
+        private void TargetExitBlocked(NetworkConnectionToClient owner, uint truck)
+        {
+            if (isLocalPlayer && IsAlive && truck != 0 && truckId == truck)
+                _exitBlockedUntil = Time.unscaledTimeAsDouble + 2.5;
+        }
+
         private void LeaveTruck(bool force = false)
         {
             CancelDragging("Left vehicle");
             if (_truck == null) { truckId = 0; return; }
             Vector3 exit = _truck.ExitPoint.position;
             // Disconnect and death must still release the seat even without standing room.
-            if (!force && IsAlive && !_truck.TryDriverExit(out exit)) return;
+            if (!force && IsAlive && !_truck.TryDriverExit(out exit))
+            {
+                if (connectionToClient != null) TargetExitBlocked(connectionToClient, truckId);
+                return;
+            }
             _truck.SetDriven(false); _truck = null; truckId = 0;
             _move = DriveAxes(_move, false);
             transform.position = exit; _controller.enabled = true;

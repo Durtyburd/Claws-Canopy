@@ -60,6 +60,15 @@ namespace ClawCanopy.Prototype
     {
         bool isServer => true;
         float _actionTime;
+        // Record the server call boundary only. No Mirror delivery or HUD timing.
+        object connectionToClient=new();
+        int blockedNotices;
+        void TargetExitBlocked(object owner,uint id)
+        {
+            Require(owner!=null && owner==connectionToClient && _truck && id==_truck.netId && id==truckId,
+                    "blocked exit addressed to wrong driver or truck");
+            blockedNotices++;
+        }
         void CheckRecovery(string mode,PrototypeTruck truck)
         {
             _controller.enabled=false;
@@ -84,12 +93,17 @@ namespace ClawCanopy.Prototype
             void Blocked(bool obstacle=true)
             {
                 Physics.blocked=obstacle;
+                int prior=blockedNotices;
                 ExitPress();
+                Require(blockedNotices==prior+(connectionToClient==null ? 0 : 1),
+                        "expected one blocked exit notice per accepted connected press");
                 Require(_truck==truck && truckId==truck.netId && !truck.Parked &&
                         !_controller.enabled && _move==new Vector2(1,-1),"lost control on blocked exit");
             }
             void Exited()
             {
+                Require(blockedNotices==(mode=="retry" ? 1 : mode=="blocked-retry" ? 2 : 0),
+                        "successful exit changed notice count");
                 Require(_truck==null && truckId==0 && truck.Parked && _controller.enabled &&
                         (transform.position-expected).sqrMagnitude<.00001f,"exit state or landing");
                 View(false,63);
@@ -131,6 +145,27 @@ namespace ClawCanopy.Prototype
                     Require(Physics.checks==(mode is "ceiling" or "rolled-blocked" ? 1 : 0),
                             "incorrect clearance stage");
                     break;
+                case "bank-over-bed":
+                    // 11:43:38Z settled bank-across. The original ray started
+                    // below the bank and could place the driver on the riverbed.
+                    Pose(0,-2.405334f,69);
+                    Physics.upperY=-.628f;
+                    Blocked(false);
+                    Require(Physics.checks==0,"high bank reached clearance stage");
+                    break;
+                case "upper-limit":
+                case "lower-limit":
+                case "below-limit":
+                case "above-limit":
+                    Pose(0,0);
+                    Physics.floorY=mode switch {
+                        "upper-limit"=>1.25f, "lower-limit"=>-1.25f,
+                        "below-limit"=>-1.251f, _=>1.251f };
+                    if (mode is "below-limit" or "above-limit") { Blocked(false); break; }
+                    expected+=Vector3.up*Physics.floorY;
+                    ExitPress();
+                    Exited();
+                    break;
                 case "river":
                 case "river-blocked":
                     Pose(0,-2.75f,69); // Forest river bed, exit at z=70.
@@ -141,6 +176,27 @@ namespace ClawCanopy.Prototype
                     FallCheck();
                     Require(IsAlive && RiverNightView.Submerged(transform.position+Vector3.up*1.65f)>0,
                             "submerged living exit");
+                    break;
+                case "owner-missing":
+                    connectionToClient=null;
+                    Blocked();
+                    break;
+                case "blocked-retry":
+                    Pose(0,0);
+                    Blocked();
+                    float ready=_actionTime;
+                    Require(MathF.Abs(ready-Time.time-.12f)<.00001f,"blocked exit cooldown duration");
+                    Time.time=ready-.001f;
+                    ExitPress();
+                    Require(blockedNotices==1 && Physics.checks==1 && _actionTime==ready,
+                            "early blocked retry notified or extended cooldown");
+                    Time.time=ready;
+                    Blocked();
+                    Require(Physics.checks==2,"eligible blocked retry skipped placement");
+                    Physics.blocked=false;
+                    Time.time=_actionTime;
+                    ExitPress();
+                    Exited();
                     break;
                 case "retry":
                     Pose(0,0);
@@ -169,6 +225,7 @@ namespace ClawCanopy.Prototype
                     transform.position=new(mode=="void-base" ? 0 : 25,-16,0);
                     Physics.blocked=true;
                     FallCheck();
+                    Require(blockedNotices==0,"fall cleanup notified driver");
                     Require(mode=="void-base" ? IsAlive && _truck==truck :
                             !IsAlive && _truck==null && truck.Parked,"base footprint fall policy");
                     break;
@@ -176,7 +233,8 @@ namespace ClawCanopy.Prototype
                     Blocked();
                     health=0;
                     LeaveTruck();
-                    Require(Physics.checks==1 && truck.Parked && truckId==0,"death retained blocked driver");
+                    Require(Physics.checks==1 && truck.Parked && truckId==0 && blockedNotices==1,
+                            "death retained driver or repeated blocked notice");
                     break;
                 case "settle":
                     truck.DisableTruck();

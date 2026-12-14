@@ -188,6 +188,13 @@ partial class PrototypePlayer : NetworkBehaviour
     static T[] FindObjectsByType<T>(FindObjectsSortMode mode) => (T[])(object)scene;
     readonly Transform transform=new();
     readonly uint netId;
+    readonly object connectionToClient=new();
+    int blockedNotices;
+    void TargetExitBlocked(object owner,uint id)
+    {
+        Expect(owner==connectionToClient && id!=0 && id==truckId,"wrong exit notice recipient");
+        blockedNotices++;
+    }
     PrototypePlayer(uint id) { netId=id; Players.Add(this); }
     int GetInstanceID() => throw new Exception("missing player identity");
     bool isServer => true;
@@ -643,6 +650,7 @@ partial class PrototypePlayer : NetworkBehaviour
             }
         }
         guest.OnStopServer();
+        Expect(guest.blockedNotices==0,"forced disconnect sent blocked exit notice");
         Expect(!Players.Contains(guest) && !guest.IsDragging && !guest._dragHeld && !guest._gripLatched &&
                guest._draggedCarcassNetId==0 && guest.truckId==0 && guest._truck==null,"disconnect state");
         if (driving) Expect(hook._truck.Parked,"blocked exit retained driver commands");

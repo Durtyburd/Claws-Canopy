@@ -65,7 +65,9 @@ public class PodHints {
     bool IsDragging=>false; bool _dragHeld=>false;
     float _gripLostUntil=>0;
     string DragAttemptHint()=>throw new Exception("Unexpected drag attempt");
-    int truckId=>0; float charge=100, health=100, _boarding=.5f, _focus=.5f, _lightHintUntil=0;
+    int truckId;
+    bool ExitBlockedNotice;
+    float charge=100, health=100, _boarding=.5f, _focus=.5f, _lightHintUntil=0;
     string _launchNotice, DragStatus="";
     Node transform=new Node(), _camera=new Node();
     class Manager : Node {public string SaveError=>null;}
@@ -227,6 +229,13 @@ public class PodHints {
         Check(Has(503,"!Leave") && Has(620,"put down") && Has(659,"Clear pad"),"carry and hazard");
         CarryingCrew=onPad=false; _launchNotice="Unload with G and move the truck clear";
         Frame(); Check(Has(542,"clear") && !rows.ContainsKey(620),"truck interlock");
+        truckId=3; onPad=true; Frame();
+        Check(Has(620,"[Use] Exit truck") && !rows.ContainsKey(581),"driving without a refusal");
+        ExitBlockedNotice=true; Frame();
+        Check(Has(503,"!Leave") && Has(542,"clear") && Has(581,"!Exit blocked") && Has(581,"retry [Use]") &&
+              Has(620,"[Brake]") && Has(620,"[Light]") && Has(620,"[Use] Exit truck"),"denial, hazards and mapped driver controls");
+        ExitBlockedNotice=false; truckId=0; onPad=false; Frame();
+        Check(rows.Count==1 && Has(542,"clear"),"successful exit preserves unrelated notice only");
         _launchNotice=null; charge=20; Frame(); Check(Has(620,"[Service]") && rows.Count==1,"low charge at base");
         charge=21; Frame(); Check(rows.Count==0,"recharge hint clears");
         transform.position=PrototypeDeliveryBay.Pod; Frame();

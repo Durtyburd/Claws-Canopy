@@ -17,6 +17,8 @@ namespace ClawCanopy.Prototype
         private int Expected => !_menus && Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-drive-check")>=0 ? 6 : 4;
         private float _deadline;
         private bool _finished, _menus;
+        internal bool CheckExitHud { get; private set; }
+        private IDisposable _exitRun;
         private string _files = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -25,6 +27,9 @@ namespace ClawCanopy.Prototype
             var args = Environment.GetCommandLineArgs();
             bool menus = Array.Exists(args, a => a == "-cs-menu-check");
             bool hud = Array.Exists(args, a => a == "-cs-hud-check");
+            bool exit = Array.IndexOf(args, "-cs-exit-hud-check") >= 0;
+            if (exit && (!hud || Array.Exists(args, a => a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) &&
+                a != "-csdev" && a != "-cs-hud-check" && a != "-cs-exit-hud-check"))) return;
             if (!Debug.isDebugBuild || Application.isBatchMode ||
                 !Array.Exists(args, a => a == "-csdev") ||
                 menus == hud) return;
@@ -32,11 +37,15 @@ namespace ClawCanopy.Prototype
             var check = new GameObject("HUD capture check").AddComponent<HudCaptureCheck>();
             check._menus = menus;
             check._folder = Path.Combine(Directory.GetParent(Application.dataPath).FullName, menus ? "MenuChecks" : "HudChecks");
+            check.CheckExitHud = exit;
+            if (exit) check._folder = Path.Combine(check._folder, "Exit", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-UTC");
             check._result = Path.Combine(check._folder, "result.txt");
             check._prefix = DateTime.UtcNow.ToString("yyyy-MM-dd_HH-mm-ss-fff") + (menus ? "_UTC_menu-" : "_UTC_hud-");
             check._deadline = Time.realtimeSinceStartup + 60;
             Application.runInBackground = true;
-            check.StartCoroutine(check.Guard(check.Run(args)));
+            var run = check.Run(args);
+            if (exit) check._exitRun = (IDisposable)run;
+            check.StartCoroutine(check.Guard(run));
         }
 
         private void Update()
@@ -84,6 +93,7 @@ namespace ClawCanopy.Prototype
                 var pages = StageLobby(manager);
                 while (pages.MoveNext()) yield return pages.Current;
             }
+            if (CheckExitHud) Require(manager.ExitCheckSlotless, "Expected no save slot");
             NetworkServer.listen=false;
             manager.StartHost();
             float timeout = Time.realtimeSinceStartup + 15;
@@ -93,13 +103,24 @@ namespace ClawCanopy.Prototype
                 yield return null;
             }
             var player = NetworkClient.localPlayer.GetComponent<PrototypePlayer>();
-            yield return new WaitForSecondsRealtime(.5f);
-            Require(player && player.InShip && player.isLocalPlayer && player.isServer, "Expected host aboard ship");
-            player.DeployForCheck();
-            yield return new WaitForSecondsRealtime(.5f);
-            Require(manager.Run && manager.Run.IsNightActive, "Deployment failed");
-            var stages = _menus ? player.StageFieldMenu(this) : player.StageHudFrames(this);
-            while (stages.MoveNext()) yield return stages.Current;
+            if (CheckExitHud)
+            {
+                Require(player && player.isLocalPlayer && player.isServer && !NetworkServer.listen &&
+                    NetworkServer.connections.Count == 1 && manager.ExitCheckSlotless, "Expected isolated host");
+                player.SetFixtureMovement(true);
+            }
+            try
+            {
+                yield return new WaitForSecondsRealtime(.5f);
+                Require(player && player.InShip && player.isLocalPlayer && player.isServer, "Expected host aboard ship");
+                player.DeployForCheck();
+                yield return new WaitForSecondsRealtime(.5f);
+                Require(manager.Run && manager.Run.IsNightActive, "Deployment failed");
+                var stages = _menus ? player.StageFieldMenu(this) : player.StageHudFrames(this);
+                using (stages as IDisposable)
+                    while (stages.MoveNext()) yield return stages.Current;
+            }
+            finally { if (CheckExitHud && player) player.SetFixtureMovement(false); }
         }
 
         // The manager and its non-partial lobby expose no navigation API. Limit reflection
@@ -170,14 +191,43 @@ namespace ClawCanopy.Prototype
                 _count++;
                 _files += "\n" + name;
                 File.AppendAllText(_result, "\n" + name);
+                if (CheckExitHud) CheckExitPixels(image, context);
             }
             finally { Destroy(image); }
+        }
+
+        private void CheckExitPixels(Texture2D image, string context)
+        {
+            int Pixels(int x, int y, int width, Color32 ink)
+            {
+                float scale = Mathf.Min(image.width / 1280f, image.height / 720f);
+                int left = Mathf.RoundToInt(image.width * .5f + (x - 640) * scale);
+                int bottom = Mathf.RoundToInt(image.height * .5f + (360 - y - 33) * scale);
+                int count = 0;
+                foreach (Color32 c in image.GetPixels(left, bottom, Mathf.RoundToInt(width * scale), Mathf.RoundToInt(33 * scale)))
+                    if (Math.Abs(c.r - ink.r) <= 18 && Math.Abs(c.g - ink.g) <= 18 && Math.Abs(c.b - ink.b) <= 18) count++;
+                return count;
+            }
+
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            int warning = Pixels(338, 581, 3, FieldMenu.Coral);
+            int text = Pixels(354, 581, 580, linear ? FieldMenu.Coral.linear : FieldMenu.Coral);
+            int controls = Pixels(338, 620, 3, FieldMenu.Amber);
+            int label = Pixels(354, 620, 580, linear ? FieldMenu.Paper.linear : FieldMenu.Paper);
+            _files += $" use={FieldKeys.Label(FieldAction.Use)} t={Time.unscaledTimeAsDouble:F3} warning={warning}/{text} controls={controls}/{label}";
+            Require(context == "exit-blocked" ? warning >= 6 && text >= 20 : warning < 6,
+                "Unexpected exit warning pixels at " + context);
+            if (context == "truck" || context == "exit-blocked")
+                Require(controls >= 6 && label >= 20, "Driver controls missing at " + context);
         }
 
         private void Finish(bool passed, string detail)
         {
             if (_finished) return;
             _finished = true;
+            // A timeout can interrupt a yielded frame. Unwind the blocker and movement reservation before Quit.
+            try { _exitRun?.Dispose(); }
+            catch (Exception error) { passed = false; detail += " Cleanup failed: " + error; }
             string summary = $"{(passed ? "PASS" : "FAIL")} {_width}x{_height} {_count}/{Expected} {_prefix} {detail}";
             try
             {
@@ -255,8 +305,11 @@ namespace ClawCanopy.Prototype
         internal IEnumerator StageHudFrames(HudCaptureCheck check)
         {
             HudCaptureCheck.Require(MayUseDevelopmentTools && _menu != null, "Host controls unavailable");
-            var exit = CheckHatch();
-            while(exit.MoveNext()) yield return exit.Current;
+            if (!check.CheckExitHud)
+            {
+                var exit = CheckHatch();
+                while(exit.MoveNext()) yield return exit.Current;
+            }
             var trucks = FindObjectsByType<PrototypeTruck>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             HudCaptureCheck.Require(trucks.Length == 1, "Expected one shared crew truck");
             var truck = trucks[0];
@@ -281,7 +334,8 @@ namespace ClawCanopy.Prototype
             CaptureHudFrame(check, "foot", !InShip && !Seated && truckId == 0 && _controller.isGrounded);
 
             // Mirror dispatches the ordinary E action after the matching aim packet.
-            CmdInput(Vector2.zero, _yaw, _pitch, false, false, false, false, true, false);
+            if (check.CheckExitHud) ReceiveMovement(Vector2.zero, _yaw, _pitch, false, false, false, false, true);
+            else CmdInput(Vector2.zero, _yaw, _pitch, false, false, false, false, true, false);
             CmdAction(0);
             yield return new WaitForSecondsRealtime(.5f);
             HudCaptureCheck.Require(Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,_yaw))<1,
@@ -293,6 +347,14 @@ namespace ClawCanopy.Prototype
             HudCaptureCheck.Require(Vector3.Distance(_camera.transform.position, truck.DriverViewPosition)<.02f,
                 "Driver camera not attached to truck view");
             CaptureHudFrame(check, "truck", truck.IsDriven && _truck == truck && truckId == truck.netId && truckId != 0);
+
+            if (check.CheckExitHud)
+            {
+                var attempt = CheckVoluntaryExit(check, truck);
+                using (attempt as IDisposable)
+                    while (attempt.MoveNext()) yield return attempt.Current;
+                yield break;
+            }
 
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-drive-check")>=0)
             {
@@ -400,6 +462,61 @@ namespace ClawCanopy.Prototype
             yield return end;
             HudCaptureCheck.Require(Mathf.Abs(_camera.fieldOfView-expected)<.01f,"Exit FOV");
             Debug.Log("DriveCheck free look and exit passed");
+        }
+
+        private IEnumerator CheckVoluntaryExit(HudCaptureCheck check, PrototypeTruck truck)
+        {
+            var end = new WaitForEndOfFrame();
+            HudCaptureCheck.Require(!ExitBlockedNotice && Time.time >= _actionTime, "Unexpected entry cooldown or denial");
+            HudCaptureCheck.Require(truck.TryDriverExit(out var feet), "No clear exit before obstruction");
+            var obstacle = new GameObject("HUD check exit obstruction");
+            double expires;
+            try
+            {
+                obstacle.transform.position = feet + Vector3.up;
+                var box = obstacle.AddComponent<BoxCollider>();
+                box.size = new Vector3(1.4f, 2f, 1.4f);
+                Physics.SyncTransforms();
+                HudCaptureCheck.Require(!truck.TryDriverExit(out _), "Obstruction did not block exit");
+                CmdAction(0);
+                double timeout = Time.unscaledTimeAsDouble + 3;
+                while (!ExitBlockedNotice)
+                {
+                    HudCaptureCheck.Require(truckId == truck.netId && Time.unscaledTimeAsDouble < timeout,
+                        "No denial received while driving");
+                    yield return null;
+                }
+                expires = _exitBlockedUntil;
+                yield return end;
+                CaptureHudFrame(check, "exit-blocked", ExitBlockedNotice && _truck == truck &&
+                    truckId == truck.netId && truck.IsDriven && !_controller.enabled && !truck.TryDriverExit(out _));
+            }
+            finally
+            {
+                obstacle.SetActive(false);
+                Destroy(obstacle);
+                Physics.SyncTransforms();
+            }
+
+            while (Time.time < _actionTime && ExitBlockedNotice) yield return null;
+            HudCaptureCheck.Require(ExitBlockedNotice && truck.TryDriverExit(out _), "No clear retry during denial");
+            CmdAction(0);
+            while (truckId != 0)
+            {
+                HudCaptureCheck.Require(Time.unscaledTimeAsDouble < expires, "Retry did not release seat before expiry");
+                yield return null;
+            }
+            // isGrounded reflects the last Move, which can predate entry into the cab.
+            yield return new WaitForFixedUpdate();
+            while (!_controller.enabled || !_controller.isGrounded)
+            {
+                HudCaptureCheck.Require(Time.unscaledTimeAsDouble < expires, "Exit not grounded before notice expiry");
+                yield return null;
+            }
+            yield return end;
+            CaptureHudFrame(check, "exit-clear", Time.unscaledTimeAsDouble < expires && !ExitBlockedNotice &&
+                _exitBlockedUntil == 0 && _truck == null && truckId == 0 && !truck.IsDriven &&
+                _controller.enabled && _controller.isGrounded && !Seated && !InShip && _driverViewId == 0);
         }
 
         private void CaptureHudFrame(HudCaptureCheck check, string context, bool staged)

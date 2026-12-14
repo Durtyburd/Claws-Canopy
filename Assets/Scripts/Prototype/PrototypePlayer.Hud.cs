@@ -234,6 +234,10 @@ namespace ClawCanopy.Prototype
                 if (!launchLocked) switchHint=$"{KeyName(FieldAction.Use)}  Launch cargo";
                 else if (!cachedLaunch) switchHint=launching;
             }
+            // The driver keeps the seat on a refusal. Only the server notice
+            // distinguishes that case from an exit still in transit.
+            if (inField && ExitBlockedNotice)
+                Prompt(581,$"Exit blocked   Reposition truck, then retry {KeyName(FieldAction.Use)}",true);
             // Use drops a carried crewmate even over the launch switch. Keep pad
             // warnings above both rows and leave reach/occlusion to the input helper.
             if (inField && truckId==0)
@@ -319,7 +323,8 @@ namespace ClawCanopy.Prototype
             float gap=Vector3.Distance(truck.WinchPoint.position,target.Body.worldCenterOfMass);
             if (isServer ? truck.Body.linearVelocity.sqrMagnitude>1f : winch.MotionBlocked)
                 return $"Stop truck to operate winch   {unhook}";
-            if (!isServer || !winch.MotionBlocked) Prompt(581,"WINCH   /   "+winch.Status);
+            if (!ExitBlockedNotice && (!isServer || !winch.MotionBlocked))
+                Prompt(581,"WINCH   /   "+winch.Status);
             if (gap<=HudSecureRange)
                 return $"{KeyName(FieldAction.Secure)} Secure when stopped   {unhook}";
             if (truckId!=0) return $"Exit truck to reel   {unhook}";

@@ -106,7 +106,8 @@ namespace ClawCanopy.Prototype.CrewFixture
         bool Raycast(Vector3 eye,Vector3 aim,out RaycastHit hit,float range,int mask,QueryTriggerInteraction query)
             => throw new Exception("unexpected non-use ray");
         string KeyName(FieldAction action) => FieldKeys.Label(action);
-        void Prompt(int y,string text) { if (y==620) hint=text; }
+        bool ExitBlockedNotice => false; // On-foot crew interactions only.
+        void Prompt(float y,string text,bool warning=false) { if (y==620) hint=text; }
         string BodyHint(Collider part,bool close,PrototypeWinch winch) =>
             part && part.GetComponentInParent<PrototypeCarcass>() ? "dinosaur" : null;
         internal uint Pending { set => _pendingBody=value; }

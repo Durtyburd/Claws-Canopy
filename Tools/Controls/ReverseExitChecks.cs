@@ -67,11 +67,13 @@ namespace UnityEngine
     {
         public static bool supported=true,solid;
         public static float floorY,normalY=1,ceiling=float.PositiveInfinity;
+        public static float upperY=float.PositiveInfinity;
         public static Collider surface=new();
         public static bool Raycast(Vector3 origin,Vector3 direction,out RaycastHit hit,float max,int mask,QueryTriggerInteraction q)
         {
-            hit=new(new(origin.x,floorY,origin.z),new(0,normalY,0),surface);
-            return supported && direction==Vector3.down && origin.y>=floorY && origin.y-floorY<=max;
+            float first=origin.y>=upperY ? upperY : floorY;
+            hit=new(new(origin.x,first,origin.z),new(0,normalY,0),surface);
+            return supported && direction==Vector3.down && origin.y>=first && origin.y-first<=max;
         }
         public static bool blocked;
         public static float bottom,top,radius;
@@ -278,6 +280,7 @@ namespace ClawCanopy.Prototype
                 case "disconnect":
                     Physics.blocked=true;
                     OnStopServer();
+                    Require(blockedNotices==0 && Physics.checks==0,"forced exit probed placement or notified");
                     OnStopLocalPlayer();
                     Require(truck.Parked && !cam.enabled && !cam.targetTexture && cam.gameObject.destroyed &&
                             texture.released && texture.destroyed,"disconnect leaked mirror or throttle");

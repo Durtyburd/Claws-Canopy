@@ -138,10 +138,12 @@ namespace ClawCanopy.Prototype
                     shape.attachedRigidbody == _body)
                     bottom = Mathf.Min(bottom, shape.bounds.min.y);
             if (!float.IsFinite(bottom)) return false;
-            side.y = bottom + 1.25f;
-            if (!Physics.Raycast(side, Vector3.down, out var floor, 2.5f, groundLayers,
+            // A short ray can start underneath a sloped bank and hit the riverbed.
+            // Check above the standing space but keep the same exit height range.
+            side.y = bottom + 3.25f;
+            if (!Physics.Raycast(side, Vector3.down, out var floor, 4.5f, groundLayers,
                     QueryTriggerInteraction.Ignore) || floor.rigidbody || floor.normal.y < .707107f ||
-                floor.collider is CharacterController) return false;
+                floor.point.y > bottom + 1.25f || floor.collider is CharacterController) return false;
 
             // Always reserve the full standing height, including when entering crouched.
             exit = floor.point + Vector3.up * .10f;

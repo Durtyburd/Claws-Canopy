@@ -115,9 +115,10 @@ class ReverseExitTests(unittest.TestCase):
                 subprocess.run([self.dotnet, self.cwd / "Exit.dll", case], cwd=self.cwd, check=True)
 
     def test_truck_recovery(self):
-        for case in ("side-solid", "side-mesh", "roof", "river", "river-blocked", "retry",
+        for case in ("side-solid", "side-mesh", "roof", "river", "river-blocked", "retry", "blocked-retry",
+                     "bank-over-bed", "upper-limit", "lower-limit", "above-limit", "below-limit",
                      "clearance", "void-base", "void-field", "blocked-death", "settle",
                      "other-side", "ledge", "ceiling", "rolled-blocked", "steep", "dynamic",
-                     "controller", "vertical", "no-hull", "yaw"):
+                     "controller", "vertical", "no-hull", "yaw", "owner-missing"):
             with self.subTest(case=case):
                 subprocess.run([self.dotnet, self.cwd / "Exit.dll", "recovery/" + case], cwd=self.cwd, check=True)

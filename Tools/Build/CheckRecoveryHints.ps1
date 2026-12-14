@@ -40,6 +40,13 @@ $canFit = Get-RecoverySnippet $winchSource '(?s)internal bool CanFit\(bool large
 $ray = Get-RecoverySnippet $hud '(?s)Collider aimed\s*=.*?(?=\s*if \(inField\))'
 $limits = Get-RecoverySnippet $hud 'private const float HudCableRange\s*=[^;]+;'
 $dispatch = Get-RecoverySnippet $hud '(?s)private void DrawFieldPrompts\(.*?\n        \}'
+$exitPrompt = Get-RecoverySnippet $dispatch 'if \(inField && ExitBlockedNotice\)\s*Prompt\(581,[^;]+;'
+$exitState = Get-RecoverySnippet $player '(?s)private double _exitBlockedUntil;.*?private void DriverTruckChanged\(.*?;'
+$denied = Get-RecoverySnippet $player '(?s)private void TargetExitBlocked\(.*?\n        \}'
+if ($player -notmatch '\[SyncVar\(hook\s*=\s*nameof\(DriverTruckChanged\)\)\]\s*private uint truckId;' -or
+    $player -notmatch '(?s)if \(!force && IsAlive && !_truck.TryDriverExit\(out exit\)\)\s*\{\s*if \(connectionToClient != null\) TargetExitBlocked\(connectionToClient, truckId\);\s*return;') {
+    throw 'Review the voluntary exit result and driver change hook'
+}
 if ($dispatch -match 'KeyName\(FieldAction\.Release\)' -or
     $dispatch -notmatch 'recovery\s*=\s*RecoveryHint\(winch,\s*dragging\)' -or
     $dispatch -notmatch 'Prompt\(\s*659,\s*recovery\)' -or
@@ -110,9 +117,18 @@ public class RecoveryHintRegression {
         return first && hitDistance <= limit && mask == ~0 && triggers == QueryTriggerInteraction.Ignore;
     }
     enum FieldAction { Drag, Use, Reel, Secure, Release }
-    static string KeyName(FieldAction action) => "[" + action + "]";
+    string useKey="[Use]";
+    string KeyName(FieldAction action) => action==FieldAction.Use ? useKey : "[" + action + "]";
+    class NetworkConnectionToClient {}
+    static class Time {public static double unscaledTimeAsDouble;}
+    bool isLocalPlayer=true,IsAlive=true;
+    $exitState
+    $denied
     string winchStatus;
-    void Prompt(int y,string text) { if (y==581) winchStatus=text; }
+    void Prompt(int y,string text,bool warning=false) {
+        if(y!=581 || winchStatus!=null) throw new Exception("Competing status: "+text);
+        winchStatus=(warning?"!":"")+text;
+    }
     Node transform = new Node(), _camera = new Node();
     bool isServer = true, IsDragging, InShip;
     bool GripLatched;
@@ -146,10 +162,19 @@ public class RecoveryHintRegression {
         NetworkClient.spawned.Add(1,new Node { component = winch });
         string Hint() {
             winchStatus=null;
+            bool inField=!InShip;
+            $exitPrompt
             return RecoveryHint(NearestHudWinch(),IsDragging);
         }
 
         Check(Hint()==null,"empty winch");
+        truckId=1;
+        TargetExitBlocked(null,1);
+        Check(Hint()==null && winchStatus.StartsWith("!Exit blocked"),"denial with no active hook");
+        NetworkClient.spawned.Clear();
+        Check(Hint()==null && winchStatus.EndsWith("retry [Use]"),"denial without a resolved winch");
+        NetworkClient.spawned.Add(1,new Node {component=winch});
+        DriverTruckChanged(1,0); truckId=0;
         Check(Aim()==null,"living animal");
         animal.IsDead = true;
         body.worldCenterOfMass = 4;
@@ -289,6 +314,41 @@ public class RecoveryHintRegression {
         Check(Aim()==null && !Hint().Contains("[Reel]") && Hint().Contains("Exit truck"),"driver cannot reel");
         winch.Target.worldCenterOfMass = 3.5f;
         Check(Hint().Contains("[Secure]"),"driver can secure at limit");
+        foreach(bool host in new[]{true,false}) {
+            isServer=host;
+            Time.unscaledTimeAsDouble=10;
+            truckId=1;
+            string actions=Hint();
+            string normal=winchStatus;
+            Check(normal.Contains("WINCH") && actions.Contains("[Release]"),"active hook while driving");
+            TargetExitBlocked(null,2);
+            Check(Hint()==actions && winchStatus==normal,"wrong truck refusal");
+            isLocalPlayer=false;
+            TargetExitBlocked(null,1);
+            isLocalPlayer=true;
+            Check(Hint()==actions && winchStatus==normal,"remote driver refusal");
+            TargetExitBlocked(null,1);
+            Check(Hint()==actions && winchStatus.StartsWith("!Exit blocked") &&
+                winchStatus.EndsWith("retry [Use]"),"denial takes status row only");
+            useKey="Numpad Multiply";
+            Time.unscaledTimeAsDouble=12.49;
+            Check(Hint()==actions && winchStatus.EndsWith("retry Numpad Multiply"),"live remap");
+            Time.unscaledTimeAsDouble=12.5;
+            Check(Hint()==actions && winchStatus==normal,"exact expiry restores winch");
+            TargetExitBlocked(null,1);
+            IsAlive=false;
+            Check(!ExitBlockedNotice,"death hides denial");
+            IsAlive=true;
+            DriverTruckChanged(1,2); truckId=2;
+            Check(Hint()==actions && winchStatus==normal,"replacement truck clears denial");
+            TargetExitBlocked(null,2);
+            Check(Hint()==actions && winchStatus.Contains("Exit blocked"),"new driver denial");
+            DriverTruckChanged(2,0); truckId=0;
+            TargetExitBlocked(null,2);
+            Check(Hint()==actions && winchStatus==normal,"late denial after successful exit");
+            useKey="[Use]";
+        }
+        isServer=true;
         truckId = 0;
         truck.SpeedMetresPerSecond = 1.01f;
         Check(!Hint().Contains("[Secure]") && Hint().Contains("[Release]"),"moving truck");

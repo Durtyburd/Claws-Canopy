@@ -96,5 +96,7 @@ The ship shop replaces the daytime yard. The hunt clock starts on landing. A cre
 
 - Space jumps on foot and keeps hand grip. The same binding stands from a chair and brakes in the cab. Tap Use on a body to toggle pulling, hold Use to attach the winch.
 - Raptors and Compys can leap. Raptors freeze when spotted and can break into attack or retreat. Compys mob and scratch, so more attackers deplete health faster. T. rex bites. Pachys defend a territory cautiously. Parasaurolophus herds stampede or flee.
-- An Iguanodon approaching from behind gives a brief chance to turn before a lethal grab.
+- An Iguanodon approaching from behind gives a brief, silent chance to turn before a lethal grab. No on-screen text or dedicated warning sound reveals it.
 - All downs immediately enter spectator mode. This supersedes timed field revives. Return a dead crewmate's body via the cargo launch pad to revive at the pod with 1 HP. Unrecovered crew return to the ship with 1 HP after successful extraction. Players can buy health at the ship shop after the day ends.
+
+- Small animals crouch in cover and Raptors stalk low. Large dinosaurs use trees or terrain when the cover fits. An Iguanodon can stand upright behind a trunk and peek around the edge. Keep genuinely exposed body parts visible.

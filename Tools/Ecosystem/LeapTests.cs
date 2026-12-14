@@ -27,16 +27,17 @@ namespace ClawCanopy.Prototype
 {
     static class NetworkTime { public static double time=>Time.time; }
     static class NetworkServer { public static bool active=>true; }
-    class PrototypeDinosaurVisual { public void PlayAttack() {} }
+    class PrototypeDinosaurVisual { public void PlayAttack(bool finish) {} }
     public partial class PrototypePlayer
     {
         public int impacts;
-        public void ReceiveImpact(float amount,Vector3 impulse)=>impacts++;
+        public float damage;
+        public void ReceiveImpact(float amount,Vector3 impulse) { impacts++; damage+=amount; }
     }
     partial class PrototypeHuntTarget
     {
         public int attacks;
-        void RpcPlayAttack()=>attacks++;
+        void RpcCrewStrike(bool finish)=>attacks++;
         T GetComponent<T>() where T:class => null;
     }
 
@@ -95,6 +96,8 @@ namespace ClawCanopy.Prototype
             Check(stale.Mode=="CrewPursuit" && !stale.Leaping,"stale sight allowed launch");
             var close=Pursuer(species,2);
             close.Tick();
+            Check(close.attacks==1 && person.impacts==0,"close impact skipped wind-up");
+            Advance(close,.3f);
             Check(person.impacts==1 && !close.Leaping,"ordinary close impact lost");
             person.transform.position=close.transform.position+Vector3.forward*3.5f;
             Advance(close,.35f);
@@ -172,7 +175,7 @@ namespace ClawCanopy.Prototype
                 $"{species} {1/Time.deltaTime:F0}Hz travel={delta.z:F4} excess={delta.z-travel:F4} peak={peak:F4}"));
             a.Tick();
             int expected=hidden ? 0 : 1;
-            Check(a.attacks==expected && person.impacts==expected,"landing sight or normal impact gate");
+            Check(a.attacks==expected && person.impacts==0,"landing sight or normal wind-up gate");
             Advance(a,.3f);
             Check(person.impacts==expected,"repeated impact");
         }

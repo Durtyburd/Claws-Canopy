@@ -4,11 +4,8 @@ namespace ClawCanopy.Prototype
 {
     partial class PrototypeHuntTarget
     {
-        // Only roster scenarios enroll a server group. Encounter logic is a
-        // separate fixture, so it never claims the tick in these tests.
+        // Only roster scenarios enroll a server group.
         public bool isServer, isActiveAndEnabled=true;
-        bool UpdateEncounter()=>false;
-        void ObserveEncounter(PrototypePlayer seen,float nearest) {}
         public void Enroll() { isServer=true; OnEnable(); }
         public void Leave()=>OnDisable();
         public static void ClearActors()=>GroupActors.Clear();
@@ -65,7 +62,10 @@ namespace ClawCanopy.Prototype
             Check(lead.Pursuing && left.Pursuing && right.Pursuing && !screened.Pursuing,
                 "host perception did not recruit the visible group");
             Check(lead.attacks==1 && left.attacks==1 && right.attacks==1 && screened.attacks==0 &&
-                person.impacts==3,"each visible Compy must deliver its own normal attack");
+                person.impacts==0,"scratch wind-up skipped or wrong attackers");
+            for(int i=0;i<MathF.Ceiling(.3f/Time.deltaTime);i++)
+                PrototypeHuntTarget.TickTogether(lead,left,right,screened);
+            Check(person.impacts==3 && person.damage==15,"visible Compys must each deliver a scratch");
             PrototypeHuntTarget.TickTogether(lead,left,right,screened);
             Check(person.impacts==3,"shared alert bypassed scratch cooldown");
 

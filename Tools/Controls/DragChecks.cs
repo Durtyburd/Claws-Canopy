@@ -13,7 +13,7 @@ namespace ClawCanopy.Prototype
         int truckId => _truck != null ? 1 : 0;
         bool _gripLatched;
         const uint DragClaimId = 7;
-        const float EyeHeight = 1.65f, _serverPitch = 0, _serverYaw = 0;
+        const float EyeHeight = 1.65f;
         bool _dragHeld, _dragSuppressedUntilRelease;
         float _nextDragAttempt;
         uint _draggedCarcassNetId;
@@ -22,21 +22,32 @@ namespace ClawCanopy.Prototype
         DragHost transform => this;
         Vector3 position => default;
 
-        internal record struct Vector3(float Y, float Z)
+        internal record struct Vector3(float x, float y, float z)
         {
-            public float y { get => Y; set => Y = value; }
-            public float magnitude => Distance(this,default);
-            public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.Y-b.Y, a.Z-b.Z);
+            public Vector3(float height,float distance) : this(0,height,distance) {}
+            public float magnitude => MathF.Sqrt(sqrMagnitude);
+            public float sqrMagnitude => x*x + y*y + z*z;
+            public static Vector3 ProjectOnPlane(Vector3 delta, Vector3 normal) =>
+                normal == up ? new(delta.x,0,delta.z) : throw new Exception("expected horizontal pull");
+            public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
             public static Vector3 up => new(1, 0);
             public static Vector3 forward => new(0, 1);
-            public static Vector3 operator *(Vector3 v, float s) => new(v.Y*s, v.Z*s);
+            public static Vector3 operator *(Vector3 v, float s) => new(v.x*s,v.y*s,v.z*s);
             public static Vector3 operator *(float s, Vector3 v) => v*s;
-            public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.Y+b.Y, a.Z+b.Z);
-            public static float Distance(Vector3 a, Vector3 b) =>
-                MathF.Sqrt((a.Y-b.Y)*(a.Y-b.Y) + (a.Z-b.Z)*(a.Z-b.Z));
+            public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
+            public static float Distance(Vector3 a, Vector3 b) => (a-b).magnitude;
         }
 
-        static class Quaternion { public static float Euler(float x, float y, float z) => 1; }
+        record struct Quaternion(float pitch, float yaw, float roll)
+        {
+            public static Quaternion Euler(float x,float y,float z) => new(x,y,z);
+            public static Vector3 operator *(Quaternion q, Vector3 v)
+            {
+                if (v != Vector3.forward || q.roll != 0) throw new Exception("expected forward look");
+                float p = q.pitch / Mathf.Rad2Deg, a = q.yaw / Mathf.Rad2Deg;
+                return new(MathF.Sin(a)*MathF.Cos(p),-MathF.Sin(p),MathF.Cos(a)*MathF.Cos(p));
+            }
+        }
         internal enum QueryTriggerInteraction { Ignore }
         internal record struct RaycastHit(Collider collider, float distance);
         internal class Collider
@@ -48,7 +59,7 @@ namespace ClawCanopy.Prototype
             public bool IsChildOf(DragHost parent) => parent == owner;
             public bool IsChildOf(PrototypeCarcass parent) => parent == target;
             public T GetComponentInParent<T>() where T : class => target as T;
-            public Vector3 ClosestPoint(Vector3 origin) => new(origin.Y, target.worldCenterOfMass.Z);
+            public Vector3 ClosestPoint(Vector3 origin) => new(origin.y, target.worldCenterOfMass.z);
         }
         readonly Collider aim = new() { target = new() }, other = new() { target = new() };
         bool miss, changed;
@@ -89,6 +100,13 @@ namespace ClawCanopy.Prototype
             public bool isKinematic => false;
             uint owner;
             public int claims;
+            public int pulls;
+            public Vector3 lastHand;
+            public void PullTowards(Vector3 hand,float anchor,float speed,float acceleration,bool reel)
+            {
+                lastHand = hand;
+                pulls++;
+            }
             public bool IsAttached => owner != 0;
             public bool IsClaimedBy(uint id) => owner == id;
             public bool TryClaim(uint id)

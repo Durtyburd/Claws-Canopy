@@ -9,7 +9,7 @@ namespace ClawCanopy.Prototype
 {
     partial class DragHost
     {
-        class PrototypeHuntTarget { public bool IsDead => true; }
+        internal class PrototypeHuntTarget { public bool IsDead => true; }
         bool IsDragging => _draggedCarcass != null;
         PrototypeCarcass DraggedCarcass => _draggedCarcass;
         DragHost _camera => this;

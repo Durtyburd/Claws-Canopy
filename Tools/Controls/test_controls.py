@@ -91,12 +91,35 @@ def drive_code(player):
             block(player, "private void FollowCab(") + "\n}\n")
 
 
+def turn_code(player):
+    """Follow the command through the actual on-foot pose and pull calls."""
+    fixed = block(player, "private void FixedUpdate()")
+    fresh, = re.findall(r"bool fresh = Time\.time - _lastInput [^;]+;", fixed)
+    rotation, = re.findall(r"transform.rotation = Quaternion.Euler\([^;]+;",
+                           fixed[fixed.index("ApplyDragForce(fresh);"):])
+    axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
+    default, = re.findall(r'GetFloat\("FieldMenu.Sensitivity",\s*([.\d]+f)\)', read("FieldMenu.cs"))
+    window, = re.findall(r"private const double TurnSeconds\s*=[^;]+;", read("PrototypeHuntTarget.Encounter.cs"))
+    properties = []
+    for name in ("LookDirection", "ExposedOnFoot", "RearThreat"):
+        prop, = re.findall(rf"internal (?:Vector3|bool) {name}\s*=>[^;]+;", player)
+        properties.append(prop)
+    return ("\npartial class PrototypePlayer { const float DefaultSensitivity = " + default + "; }\n" +
+            "partial class DragHost {\n" + window + "\n" + axes + "\n" + "\n".join(properties) + "\n" +
+            block(player, "internal bool WarnRear(") + "\n" +
+            block(player, "internal void ClearRear(") + "\n" +
+            block(player, "private void CmdInput(") + "\n" +
+            block(player, "private void ReceiveMovement(") + "\n" +
+            "internal void TurnStep() {\n" + fresh + "\nFootStep(fresh);\n" +
+            "ApplyDragForce(fresh);\n" + rotation + "\n}\n}\n")
+
+
 def drag_code():
     """Keep the server's range checks, claim transitions and retry timer intact."""
     drag = read("PrototypePlayer.Drag.cs")
     constants = drag[drag.index("private const float DragAcquireRange"):
-                     drag.index("private const float DragAnchorDistance")]
-    methods = ("ReceiveDragInput", "UpdateDragging", "StopDragging", "CancelDragging")
+                     drag.index("[SyncVar]")]
+    methods = ("ReceiveDragInput", "UpdateDragging", "ApplyDragForce", "StopDragging", "CancelDragging")
     jumping, = re.findall(r"internal bool Jumping\s*=>[^;]+;", read("PrototypePlayer.cs"))
     hits, = re.findall(r"private readonly RaycastHit\[\] _dragPathHits\s*=[^;]+;", drag)
     gesture = drag[drag.index("private const float HookHoldSeconds"):drag.index("internal bool InteractionRay(")]
@@ -218,7 +241,7 @@ def production():
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
-            drive_code(read("PrototypePlayer.cs")) + drag_code() +
+            drive_code(read("PrototypePlayer.cs")) + turn_code(read("PrototypePlayer.cs")) + drag_code() +
             crew_code() + departure_code(read("PrototypePlayer.cs")) + "\n}")
 
 
@@ -243,7 +266,8 @@ class ControlsTests(unittest.TestCase):
                         "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
-                        HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs"],
+                        HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
+                        HERE / "TurnChecks.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -321,6 +345,12 @@ class ControlsTests(unittest.TestCase):
         for case in ("foot", "driver", "driver-off", "seat", "spectator", "field-menu", "debug-menu", "focus"):
             with self.subTest(case=case):
                 self.run_case("light/" + case)
+
+    def test_rear_turn(self):
+        for case in ("fresh", "timing", "pitch", "cursor", "menu", "debug", "grip", "legacy",
+                     "menu-grip", "menu-legacy"):
+            with self.subTest(case=case):
+                self.run_case("turn/" + case)
 
     def test_driver_and_foot_axes(self):
         self.run_case("drive-axes")

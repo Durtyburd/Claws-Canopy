@@ -11,6 +11,18 @@ Updated 2026-12-13. This is the single authoritative taskboard for current owner
 5. **Co-op.** Finish rescue, spectating, voice, disconnect recovery and Steam invites. Run four-player checks, including driving and hauling with a remote driver.
 6. **Persistence and performance.** Verify host checkpoints after extraction and purchases, interrupted saves, frame times and memory. Expand species, events and landmarks after the full run works.
 
+### December 14, 03:02 UTC - species-specific concealment
+
+- Iguanodon rises behind a real trunk and briefly peeks to one side. Ecosystem owns hiding decisions, Animator owns poses, Multiplayer owns real camera verification. HUD identified redwood 078 for staging.
+- Compys crouch and Raptors stalk low. Larger species need cover that fits. Lead integrates pose signals and validates the next Windows preview. Current playable build predates hiding.
+
+### December 14, 02:57 UTC - encounters
+
+- RecoveryPrototype built at 02:52 UTC, packaged environment checks passed at 02:53. Recovery and shop checkpoint d2fdcaf is on working_dinosaurs.
+- Lead integrated silent Iguanodon rear approach and a provisional 1.2 second turn window, Raptor responses, individual Compy scratches and delayed strike contact in source. Paired n9ao74k2 passed both turn and miss, immediate spectator view and a single down. Main build passed environment checks at 03:02 UTC. Seth confirmed no text or audio warning.
+- Multiplayer owns turn and miss testing, Controls covers look input, Ecosystem covers Raptor decisions, HUD verified removal of the alert, Sound archives the unused cue. Animator owns the editor strike audit. Lead owns the next serial preview after editor release.
+- Turning initially allowed an immediate defensive hit. The 6 s cooldown now covers proximity attacks. Four frame rates passed turn, miss, wall and escape. The last-survivor camera remains unverified. Territorial Pachy refinement and T. rex jaw and deck clipping remain open.
+
 ### December 14, 02:42 UTC - movement and recovery
 
 - CrewPreview passed two 0.96 m player jumps, rejection of airborne duplicates, and 26 animation frames across six species including two actual leaps. At 02:41 the real host E grip, jump, release and hand-to-hook transfer passed after filtering self hits. The 02:47 UTC CrewPreview rerun passed jump, grip and 26/26 gait captures. RecoveryPrototype rebuilt at 02:47:49 UTC. Packaged environment checks passed at 02:48:42 UTC.

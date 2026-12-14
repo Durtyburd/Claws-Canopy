@@ -66,7 +66,7 @@ namespace ClawCanopy.Prototype
             Animal = new Wildlife(this,_cargo,_controller);
         }
 
-        public override void OnStopServer() { Animal?.Remove(); }
+        public override void OnStopServer() { EndAmbush(); Animal?.Remove(); }
 
         internal void AnimalAttack() { if (isServer) RpcPlayAttack(); }
         internal void WildBite(float amount)
@@ -81,6 +81,7 @@ namespace ClawCanopy.Prototype
         public void TakeDamage(float damage)
         {
             if (!CanMutate || dead || damage <= 0 || !float.IsFinite(damage)) return;
+            EndAmbush();
             _watching=false;
             WaitingInCover = false;
             _breakCoverUntil = Time.time + 5;
@@ -116,7 +117,7 @@ namespace ClawCanopy.Prototype
                 if (_target != shooter) _memory.Clear();
                 _target = shooter; _memory.SetNoise(shooter.transform.position, Time.time, 0.7f);
             }
-            if (shooter && damage>0) MarkGroupProvoked();
+            if (shooter && damage>0) { MarkGroupProvoked(); MarkRaptorProvoked(); }
             TakeDamage(damage);
         }
 
@@ -141,7 +142,8 @@ namespace ClawCanopy.Prototype
                 // Avoid trapping an animal in an endless stare or stopping flight.
                 bool defensive=_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "Pachycephalosaurus";
                 if (seen) AlertGroup(seen,nearest);
-                if(!HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
+                ObserveEncounter(seen,nearest);
+                if(!AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
                 {
                     if(nearest<=2.5f)
                     {
@@ -171,7 +173,7 @@ namespace ClawCanopy.Prototype
                 WaitingInCover = _shelter != null && (seen || Time.time<_coverUntil) &&
                     (Animal==null || !Animal.NeedsAttention || Time.time<_coverUntil-7 ||
                      (seen && (!defensive || _provoked || nearest<=2.5f)));
-                if (!HerdFleeing && WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
+                if (!AmbushActive && !HerdFleeing && WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
                 {
                     _provoked = true;
                     WaitingInCover = false;
@@ -187,6 +189,7 @@ namespace ClawCanopy.Prototype
                     _memory.SetSight(seen.transform.position, Time.time);
                 }
             }
+            if (UpdateEncounter()) return;
             if (HerdFleeing) { MoveHerdFlight(Time.deltaTime); return; }
             if(Watching && !_provoked)
             {
@@ -235,11 +238,7 @@ namespace ClawCanopy.Prototype
             else if (_attackTimer <= 0 && _seesTarget && HasSight(_target) &&
                 Vector3.Distance(transform.position, _target.transform.position) <= 2.5f)
             {
-                _attackTimer = 1.5f;
-                // Send cosmetic feedback before damage can end the expedition and destroy targets.
-                if (NetworkServer.active) RpcPlayAttack();
-                else GetComponent<PrototypeDinosaurVisual>()?.PlayAttack();
-                _target.ReceiveImpact(18, delta.normalized * 8 + Vector3.up * 3);
+                StrikeCrew(delta);
             }
             if (delta.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(delta),Time.deltaTime*165);
         }

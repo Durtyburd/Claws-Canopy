@@ -107,7 +107,7 @@ namespace ClawCanopy.Prototype
     {
         public bool Open, _confirmLeave;
         public int _page, _row;
-        public float Sensitivity => 1;
+        public float Sensitivity = 1;
         public void Toggle() => Open = !Open;
         public void Capture(FieldAction action) { _showKeys = true; _page = 3; _capture = (int)action; }
         public bool Capturing => _capture >= 0;
@@ -161,6 +161,7 @@ namespace ClawCanopy.Prototype
                       bool reel, bool drag, bool brake, bool interact)
         {
             recovery?.Receive(reel,drag);
+            turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact);
             jumpGrip?.SampleGrip(drag);
             drive?.Receive(move);
             if (podTest) pendingHold = interact;
@@ -217,6 +218,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("turn/"))
+            {
+                CheckTurn(test.Substring(5));
+                return;
+            }
             if (test.StartsWith("crew/"))
             {
                 CrewFixture.PrototypePlayer.CheckCarry(test.Substring(5));

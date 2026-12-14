@@ -49,6 +49,14 @@ namespace ClawCanopy.Prototype
         public Transform transform=new();
         public bool IsAlive=true;
         public float EyeHeight=1.6f, Visibility=1;
+        public Vector3 LookDirection;
+        public Vector3 ViewPosition=>transform.position+Vector3.up*EyeHeight;
+        // Isolate the rear grab and death system. The real nonlethal strike
+        // still executes both the wind-up and contact revalidation.
+        public bool ExposedOnFoot=>false;
+        public bool LethalImpact(float damage)=>false;
+        internal bool WarnRear(PrototypeHuntTarget actor,double until)=>false;
+        internal void ClearRear(PrototypeHuntTarget actor) {}
         public static implicit operator bool(PrototypePlayer p)=>p!=null;
     }
 
@@ -84,6 +92,7 @@ namespace ClawCanopy.Prototype
         public void Provoke()=>_provoked=true;
         void RecordMovementMode(string mode)=>Mode=mode;
         PerceptionMemory _memory;
+        void TakeDamage(float amount) { if (amount>0) _provoked=true; }
         // HOST_DECISIONS
         public void Tick()=>TickTogether(this);
         public static void TickTogether(params PrototypeHuntTarget[] actors)
@@ -239,7 +248,8 @@ namespace ClawCanopy.Prototype
                 person.transform.position=a.transform.position+Vector3.forward*(defensive ? 2.5f : 5f);
                 Advance(a,.3f);
                 // The 5 m cover flush is inside the Raptor's launch range.
-                Check(a.Mode=="CrewPursuit" || (species=="Raptor" && a.Mode=="Leap" && a.Leaping),
+                Check(a.Mode=="CrewPursuit" || (a.Mode=="Strike" && a.attacks==1) ||
+                    (species=="Raptor" && a.Mode=="Leap" && a.Leaping),
                     species+" lost close defense");
             }
             var provoked=InCover("Iguanodon");

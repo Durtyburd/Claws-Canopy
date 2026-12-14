@@ -18,7 +18,7 @@ def source():
         return actor[first:actor.index(end, first)]
 
     # Exercise the full host tick including the normal post-landing impact gate.
-    update = section("private void Update()", "[ClientRpc]")
+    update = section("public void ReceiveShot(", "[ClientRpc]")
     update += section("private bool HasSight(", "\n        }") + "\n        }\n"
     update += section("private float _watchUntil", "private float _coverUntil")
     update += section("private const float StalkSpeed", "public bool WaitingInCover")
@@ -34,7 +34,7 @@ def source():
     stubs = stubs.replace("public void Move(Vector3 v)", "private void GroundMove(Vector3 v)")
     # PrototypeSight uses a dedicated ray buffer. Ground probes retain the
     # existing offline ground implementation and do not see the test wall.
-    stubs = stubs.replace("rays++;", "if (hits.Length == 64) return SightHits(p, hits);\n            rays++;")
+    stubs = stubs.replace("rays++;", "if (hits.Length is 64 or 32) return SightHits(p, hits);\n            rays++;")
     grass = (proto / "PrototypeGrass.cs").read_text(encoding="utf-8-sig")
     start = grass.index("public static bool Fits(")
     fits = grass[start:grass.index("\n        }", start)] + "\n        }"
@@ -44,7 +44,13 @@ def source():
     leap = leap.replace("public sealed partial class", "partial class").replace("[SyncVar]", "")
     herd = (proto / "PrototypeHuntTarget.Herd.cs").read_text(encoding="utf-8-sig")
     herd = herd.replace("public sealed partial class", "partial class")
-    parts = [stubs, tests, leap, herd, (HERE / "LeapTests.cs").read_text(), (HERE / "HerdTests.cs").read_text(),
+    stalker = (proto / "PrototypeHuntTarget.Stalker.cs").read_text(encoding="utf-8-sig")
+    encounter = (proto / "PrototypeHuntTarget.Encounter.cs").read_text(encoding="utf-8-sig")
+    encounter = encounter[:encounter.index("[ClientRpc]")] + "}\n}"
+    parts = [stubs, tests, leap, herd, stalker.replace("public sealed partial class", "partial class"),
+             encounter.replace("public sealed partial class", "partial class"),
+             (HERE / "LeapTests.cs").read_text(), (HERE / "HerdTests.cs").read_text(),
+             (HERE / "StalkerTests.cs").read_text(),
              (SCRIPTS / "Perception/PerceptionMemory.cs").read_text(),
              (SCRIPTS / "Perception/PrototypeSight.cs").read_text(),
              (proto / "ForestHabitat.cs").read_text(), (proto / "Wildlife.cs").read_text()]
@@ -62,7 +68,8 @@ class DefensiveGaze(unittest.TestCase):
         Add-Type -TypeDefinition ([Console]::In.ReadToEnd()) -CompilerOptions '/nowarn:0649,0414'
         [ClawCanopy.Prototype.GazeTests]::Run()
         [ClawCanopy.Prototype.GazeTests]::RunLeaps()
-        [ClawCanopy.Prototype.GazeTests]::RunHerd()"""
+        [ClawCanopy.Prototype.GazeTests]::RunHerd()
+        [ClawCanopy.Prototype.GazeTests]::RunStalker()"""
         result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", command],
                                 input=source(), capture_output=True, encoding="utf-8", timeout=60)
         if result.returncode:
@@ -78,6 +85,9 @@ class DefensiveGaze(unittest.TestCase):
 
     def test_herd(self):
         self.assertRegex(self.output, r"PASS \d+ herd assertions")
+
+    def test_raptor(self):
+        self.assertRegex(self.output, r"PASS \d+ stalker assertions")
 
     def test_need_relief_at_cover_boundary(self):
         reports = re.findall(r"60s cover .*?hunger=([\d.]+)", self.output)

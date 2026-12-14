@@ -32,6 +32,9 @@ namespace ClawCanopy.Prototype.CrewFixture
         }
         Truck _truck;
         void CancelDragging(string message) {}
+        // This isolated carry fixture has no active attacker.
+        object _rearSource => null;
+        void ClearRear(object source) {}
         void LeaveTruck(bool force) {}
 
         public record struct Vector3(float x, float y, float z)

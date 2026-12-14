@@ -60,6 +60,28 @@ namespace ClawCanopy.Prototype
             base.OnStopLocalPlayer();
         }
         [SyncVar] private float viewPitch;
+        // The host uses the newest validated aim, including turns between physics steps.
+        internal Vector3 LookDirection => Quaternion.Euler(_serverPitch,_serverYaw,0)*Vector3.forward;
+        internal bool ExposedOnFoot => IsAlive && !Seated && truckId==0 && !debugFlight;
+        internal bool LethalImpact(float damage) => IsAlive && damage>=health &&
+            !(DevelopmentCheatsEnabled && debugInvulnerable);
+        // Silent opportunity to turn. Never expose a warning sound or HUD prompt.
+        [SyncVar] private double _rearUntil;
+        private PrototypeHuntTarget _rearSource;
+        internal bool RearThreat => ExposedOnFoot && NetworkTime.time<_rearUntil;
+        internal bool WarnRear(PrototypeHuntTarget source,double until)
+        {
+            if (!isServer || !ExposedOnFoot || RearThreat) return false;
+            _rearSource=source;
+            _rearUntil=until;
+            return true;
+        }
+        internal void ClearRear(PrototypeHuntTarget source)
+        {
+            if (_rearSource!=source) return;
+            _rearUntil=0;
+            _rearSource=null;
+        }
         private Vector2 _move;
         private bool _sprint, _reel, _brake;
         // Local send history is independent of the host's recovery state.
@@ -599,7 +621,7 @@ namespace ClawCanopy.Prototype
         {
             if (!isServer || !IsAlive) return;
             if (!DevelopmentCheatsEnabled || !debugInvulnerable) health = Mathf.Max(0, health - damage);
-            if (!IsAlive) { ClearCrewCarry(); CancelDragging("Player died"); }
+            if (!IsAlive) { ClearRear(_rearSource); ClearCrewCarry(); CancelDragging("Player died"); }
             _impact = Vector3.ClampMagnitude(impulse, 15);
             if (_truck != null) _truck.TakeDamage(damage);
         }
@@ -665,6 +687,7 @@ namespace ClawCanopy.Prototype
 
         private void MoveCrew(Vector3 destination)
         {
+            ClearRear(_rearSource);
             ClearCrewCarry();
             _controller.enabled = false;
             SnapCrewPose(destination);

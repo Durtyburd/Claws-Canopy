@@ -9,10 +9,8 @@ using UnityEngine.SceneManagement;
 namespace ClawCanopy.EditorTools
 {
     /// <summary>
-    /// Fits the supplied GLB onto the saved forest's existing network truck and adds two static wrecks.
+    /// Fits the supplied GLB onto the saved forest's existing network truck.
     /// Gameplay truck colliders/anchors stay authoritative; source mesh, importer and prefab are intact.
-    /// Wrecks use simple authored collision with a 1.2 m chassis gap for crouching cover. This is an
-    /// initial visual fit: individual wheels, animated winch hardware and seat animation remain pending.
     /// </summary>
     public static class ImportedTruckVisuals
     {
@@ -37,7 +35,11 @@ namespace ClawCanopy.EditorTools
                 foreach (var root in scene.GetRootGameObjects())
                 {
                     if (root.name == WreckRootName) UnityEngine.Object.DestroyImmediate(root);
-                    else if (root.GetComponent<PrototypeTruck>() != null) truck = root.GetComponent<PrototypeTruck>();
+                    else if (root.TryGetComponent<PrototypeTruck>(out var candidate))
+                    {
+                        if (truck) throw new InvalidOperationException("Multiple crew trucks in forest.");
+                        truck = candidate;
+                    }
                 }
                 if (truck == null) throw new InvalidOperationException("Missing forest recovery truck.");
                 var oldVisual = truck.transform.Find(VisualName);
@@ -47,12 +49,9 @@ namespace ClawCanopy.EditorTools
                     if (renderer.name == "Chassis" || renderer.name == "Cab front" || renderer.name == "Wheel collider proxy")
                         renderer.enabled = false;
 
-                var wrecks = new GameObject(WreckRootName).transform;
-                AddWreck(source, wrecks, new Vector3(-19, 0.1f, 48), 25);
-                AddWreck(source, wrecks, new Vector3(87, 0.1f, 97), -30);
                 AssetDatabase.SaveAssets();
                 EditorSceneManager.SaveScene(scene);
-                Debug.Log("Supplied truck visual fitted; two static truck wrecks placed. Original driving/recovery components retained; crouch-clearance collision is authored separately from the visual mesh.");
+                Debug.Log("Supplied truck visual fitted; one crew truck with original driving and recovery components.");
             }
             finally
             {
@@ -153,27 +152,6 @@ namespace ClawCanopy.EditorTools
             if (!initialized || bounds.size.x < 0.001f || bounds.size.y < 0.001f || bounds.size.z < 0.001f)
                 throw new InvalidOperationException("Supplied truck has no usable renderer bounds.");
             return bounds;
-        }
-
-        private static void AddWreck(GameObject source, Transform parent, Vector3 position, float yaw)
-        {
-            var wreck = new GameObject("Abandoned tow truck - crouch shelter");
-            wreck.transform.SetParent(parent, false); wreck.transform.position = position;
-            // Fit while unrotated: world-axis renderer bounds must not inflate the local envelope.
-            FitVisual(source, wreck.transform, "Wreck visual");
-            var body = wreck.AddComponent<BoxCollider>();
-            body.center = new Vector3(0, 1.5f, 0); body.size = new Vector3(2.6f, 0.6f, 4.7f);
-            var cab = new GameObject("Wreck cab collision"); cab.transform.SetParent(wreck.transform, false);
-            var cabCollider = cab.AddComponent<BoxCollider>();
-            cabCollider.center = new Vector3(0, 2.05f, 1.4f); cabCollider.size = new Vector3(2.6f, 0.8f, 1.6f);
-            foreach (float x in new[] { -1.2f, 1.2f }) foreach (float z in new[] { -1.7f, 1.7f })
-            {
-                var wheel = new GameObject("Wreck wheel collision"); wheel.transform.SetParent(wreck.transform, false);
-                wheel.transform.localPosition = new Vector3(x, 0.5f, z);
-                wheel.AddComponent<SphereCollider>().radius = 0.5f;
-            }
-            wreck.transform.rotation = Quaternion.Euler(0, yaw, 0);
-            foreach (var child in wreck.GetComponentsInChildren<Transform>()) child.gameObject.isStatic = true;
         }
     }
 }

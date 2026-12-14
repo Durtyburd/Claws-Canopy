@@ -9,7 +9,7 @@ from pathlib import Path
 FIELDS = "seed seconds species id alive predation hunger thirst state walkingStuckSeconds".split()
 SPATIAL = "x y z targetId goalX goalY goalZ bank intendedX intendedZ".split()
 MAX_GAP = 1.5  # One-second sampling plus frame scheduling tolerance.
-MODES = {"Cover", "Stalk", "CrewPursuit", "Ecology", "Inactive"}
+MODES = {"Cover", "Stalk", "Watch", "CrewPursuit", "Ecology", "Inactive"}
 
 
 def spatial_sample(row):

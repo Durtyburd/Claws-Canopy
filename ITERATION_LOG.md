@@ -1,5 +1,17 @@
 # Iteration log
 
+## Timber crossings - December 13 evening
+
+- The empty route and loaded recovery passed on both trestles, including exactly one delivery credit. The final art pass added outboard sills and corrected the emission flag without changing deck or rail collision.
+- The first repeat bake invalidated a child renderer during iteration. The builder now collects both crossings before replacing their children. Rebuilding the existing spans passed.
+- A check of the saved forest found one truck model, two trestles and four rail boxes. The rails change the approach for wildlife at the east bridge. Retest from an unobstructed approach, not the old trapped pose.
+
+## Crew truck - December 13 evening
+
+- Removed both decorative tow trucks and their 12 collision shapes. The shared truck is the only one. The import tool no longer generates wrecks.
+- Steering now uses separate throttle and steering axes, yaw damping and stronger low-speed control. Entering aligns the cab view. F toggles the truck lights while driving. A rear mirror appears during reverse.
+- Empty and loaded forest checks passed before removing the decorative trucks. The single-truck 1080p Windows check passed with 0.97 m stopping distance from 5.58 m/s, both turn directions, free look and exit. Remote camera timing remains unverified.
+
 ## Supplied models — December 13
 
 - Worked: soldier locomotion and supplied raptor skin share the existing authoritative roots; pose, host recovery, loaded loop and packaged model/ragdoll checks passed.

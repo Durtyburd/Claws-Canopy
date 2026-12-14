@@ -30,6 +30,7 @@ PROFILES['orbital']=['forest-smoke','loaded-smoke','forest-build','environment-c
 PROFILES['forest-recovery']=PROFILES['environment'][1:]
 PROFILES['environment-package']=['forest-build','environment-check']
 PROFILES['environment-check']=['environment-check']
+PROFILES['bridges']=['refresh','timber-bridges']
 PLAY={'smoke','forest-smoke','loaded-smoke'}
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
 def status(profile,state,step,start,steps,message=''):
@@ -135,6 +136,7 @@ def model_check(profile,start,steps,all_assets=False,environment=False):
  captures=[('supplied-models-living.png','standalone-models'),('supplied-models-ragdoll.png','standalone-ragdoll')]
  if environment:
   captures=[(name+'.png','standalone-'+name) for name in ['environment-night-trail','environment-night-ferns','environment-night-river','environment-neutral-inspection']]
+  captures += [(f'environment-bridge-{x}.png',f'standalone-environment-bridge-{x}') for x in (0,65)]
   captures += [(f'environment-split-{mode}.png',f'standalone-environment-split-{mode}') for mode in ('dark','lit')]
   captures += [(f'environment-west-{view}.png',f'standalone-environment-west-{view}') for view in ('road','gate')]
   captures += [(f'environment-{view}.png',f'standalone-environment-{view}') for view in ('bend','grove','north-loop','bank','trail-hud','ridge-rise','ridge-fall','east-bend','ridge-overview','ambush','beam-off','beam-red','beam-white','ridge-neutral','focus-wide','focus-medium','focus-narrow','shop','pod','pad','console','launch','shore','underwater-off','underwater-lit','dark-off','dark-lit','field-menu')]

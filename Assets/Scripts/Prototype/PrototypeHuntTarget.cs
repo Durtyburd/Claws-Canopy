@@ -162,9 +162,11 @@ namespace ClawCanopy.Prototype
                     _previousPatch=_shelter;
                     _coverUntil=Time.time+12;
                 }
-                // A short ambush can interrupt foraging. No patch holds an animal forever.
+                // After the five-second grace, sight alone must not keep a
+                // defensive animal stalking instead of tending to its needs.
                 WaitingInCover = _shelter != null && (seen || Time.time<_coverUntil) &&
-                    (Animal==null || !Animal.NeedsAttention || seen || Time.time<_coverUntil-7);
+                    (Animal==null || !Animal.NeedsAttention || Time.time<_coverUntil-7 ||
+                     (seen && (!defensive || _provoked || nearest<=2.5f)));
                 if (WaitingInCover && seen != null && nearest <= (defensive ? 2.5f : 5f))
                 {
                     _provoked = true;

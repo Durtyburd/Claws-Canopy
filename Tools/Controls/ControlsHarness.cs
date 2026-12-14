@@ -32,6 +32,11 @@ namespace UnityEngine
     record struct Vector2(float x, float y)
     {
         public static Vector2 zero => default;
+        public static Vector2 ClampMagnitude(Vector2 v, float limit)
+        {
+            float length = MathF.Sqrt(v.x*v.x + v.y*v.y);
+            return length > limit ? v * (limit / length) : v;
+        }
         public Vector2 ReadValue() => this;
         public static Vector2 operator *(Vector2 v, float f) => new(v.x*f, v.y*f);
     }
@@ -141,6 +146,7 @@ namespace ClawCanopy.Prototype
                       bool reel, bool drag, bool brake, bool interact)
         {
             recovery?.Receive(reel,drag);
+            drive?.Receive(move);
             if (podTest) pendingHold = interact;
             if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
                 events.Add("neutral");
@@ -195,6 +201,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test == "drive-axes")
+            {
+                CheckDriveAxes();
+                return;
+            }
             if (test.StartsWith("pod/"))
             {
                 CheckDeparture(test.Substring(4));

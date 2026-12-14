@@ -29,14 +29,23 @@ namespace UnityEngine
 
 namespace ClawCanopy.Prototype
 {
+    // Count switch requests independently of the truck's battery and rendering.
+    class CabSwitch
+    {
+        public int toggles;
+        public void ToggleHeadlights() => toggles++;
+    }
+
     partial class LightHost
     {
+        public CabSwitch _truck;
+        public int truckId;
+        public float charge = 100;
         public bool lightPowered = true, whiteLight;
         public byte beamSetting = 128;
         float _focus;
         // A living host with charge on dry land. The client decides whether to send.
         bool IsAlive => true;
-        bool BeamActive => lightPowered;
         int ViewPosition => 0;
         static class RiverNightView { internal static float Submerged(int position) => 0; }
         public void Toggle(bool lens) => CmdLamp(lens);
@@ -132,8 +141,43 @@ namespace ClawCanopy.Prototype
                 return;
             }
 
-            Check(mode == "driver" || mode == "foot","unknown light scenario");
-            truckId = mode == "driver" ? 1 : 0;
+            if (mode == "driver" || mode == "driver-off")
+            {
+                bool powered = mode == "driver";
+                if (!powered) Frame(power,null,"input","lamp");
+                State(powered,false,.5f,128);
+                var cab = new CabSwitch();
+                lamp._truck = cab;
+                lamp.truckId = truckId = 1;
+                float before = lamp.charge;
+                void CabState(int count, bool white, float focus, byte setting)
+                {
+                    State(powered,white,focus,setting);
+                    Check(cab.toggles == count, $"expected {count} cab toggles, got {cab.toggles}");
+                    lamp.TickBattery();
+                    Check(lamp.charge == before, "hand lamp drained while driving");
+                }
+                CabState(0,false,.5f,128);
+                Frame(power,null,"input","lamp");
+                CabState(1,false,.5f,128);
+                Frame(new Keyboard { allKeys = new[]{new Button(Key.F,true,false)} },null,"input");
+                CabState(1,false,.5f,128);
+                Frame(idle,both,"input","lamp","focus");
+                CabState(1,true,.6f,153);
+                Frame(power,null,"input","lamp");
+                CabState(2,true,.6f,153);
+
+                lamp._truck = null;
+                lamp.truckId = truckId = 0;
+                State(powered,true,.6f,153);
+                lamp.TickBattery();
+                Check(powered ? lamp.charge < before : lamp.charge == before, "battery after exit");
+                Frame(power,null,"input","lamp");
+                State(!powered,true,.6f,153);
+                Check(cab.toggles == 2, "foot input reached cab");
+                return;
+            }
+            Check(mode == "foot","unknown light scenario");
             var red = lamp.Beam(.5f);
             Frame(power,null,"input","lamp");
             State(false,false,.5f,128);

@@ -31,7 +31,7 @@ namespace ClawCanopy.Prototype
             _hiddenCrew=null;
             _previousHidden=null;
             _following=next;
-            if (!next) return;
+            if (!next) { if(_camera && _footFov>0) _camera.fieldOfView=_footFov; return; }
             var rig=next.transform.Find("SuppliedCrewVisual");
             if (!rig) return;
             // Hide the observed head from this client only. Preserve renderer
@@ -81,6 +81,7 @@ namespace ClawCanopy.Prototype
             if (!SpectatingCrew || !ViewRoster.Contains(_following)) CycleCrew(1);
             if (!SpectatingCrew) return false;
             var subject=_following;
+            _camera.fieldOfView=subject.truckId!=0 ? DriverFov : _footFov;
             _camera.transform.SetPositionAndRotation(subject.ViewPosition,
                 Quaternion.Euler(subject.viewPitch,subject.transform.eulerAngles.y,0));
             _light.enabled=false;

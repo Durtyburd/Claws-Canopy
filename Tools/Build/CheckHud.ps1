@@ -5,6 +5,7 @@ Add-Type -AssemblyName System.Drawing
 $root = Join-Path $PSScriptRoot '../../Assets/Scripts/Prototype'
 $menus = Get-Content (Join-Path $root 'SessionMenus.cs') -Raw
 $hud = Get-Content (Join-Path $root 'PrototypePlayer.Hud.cs') -Raw
+$backup = Get-Content (Join-Path $root 'PrototypePlayer.BackupView.cs') -Raw
 $dev = Get-Content (Join-Path $root 'PrototypePlayer.Development.cs') -Raw
 $player = Get-Content (Join-Path $root 'PrototypePlayer.cs') -Raw
 
@@ -16,6 +17,29 @@ if ($menus -notmatch 'manager.mode\s*!=\s*NetworkManagerMode.Offline' -or
     throw 'Recheck disconnect, join text focus and immediate F5 neutral input.'
 }
 
+# Use the actual driver prompt and exercise long, distinct remapped key names.
+$driver = [regex]::Match($hud,'Prompt\(620,\$"([^"]* Exit truck)"\)').Groups[1].Value
+foreach ($action in 'Brake','Light','Use') {
+    if (!$driver.Contains("{KeyName(FieldAction.$action)}")) { throw "Missing driver binding for $action" }
+}
+$driver = $driver.Replace('{KeyName(FieldAction.Brake)}','Numpad Multiply')
+$driver = $driver.Replace('{KeyName(FieldAction.Light)}','Numpad Divide')
+$driver = $driver.Replace('{KeyName(FieldAction.Use)}','Numpad Subtract')
+$driverSize = if ($driver.Length -le 66) {15} elseif ($driver.Length -le 77) {13} else {12}
+
+# A reversing driver may also be outside the pod during the departure countdown.
+$mirror = [regex]::Match($backup,'Block\(new Rect\((\d+),(\d+),(\d+),(\d+)\),Panel\)')
+$boarding = [regex]::Match($hud,'Prompt\(_backup && _backup.enabled \? (\d+) : 96,\$"BOARD NOW')
+if (!$mirror.Success -or !$boarding.Success) { throw "Cannot verify mirror and boarding bounds" }
+if ($mirror.Success -and $boarding.Success) {
+    $cameraBox = [System.Drawing.Rectangle]::new([int]$mirror.Groups[1].Value,[int]$mirror.Groups[2].Value,
+        [int]$mirror.Groups[3].Value,[int]$mirror.Groups[4].Value)
+    $promptBox = [System.Drawing.Rectangle]::new(338,[int]$boarding.Groups[1].Value,604,33)
+    if ($cameraBox.IntersectsWith($promptBox)) {
+        throw 'Reverse camera and BOARD NOW share the center prompt area. Check simultaneous visibility.'
+    }
+}
+
 $bitmap = [System.Drawing.Bitmap]::new(1,1)
 $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 try {
@@ -25,7 +49,7 @@ try {
         $dx = ($w-1280*$scale)/2
         $dy = ($h-720*$scale)/2
         # Include constant rectangles from both views and sample the last spawn row.
-        $source = ($hud + $menus) -replace 'new Rect\((\d+),y,(\d+),36\)','new Rect($1,481,$2,36)'
+        $source = ($hud + $menus + $backup) -replace 'new Rect\((\d+),y,(\d+),36\)','new Rect($1,481,$2,36)'
         $rectangles = [regex]::Matches($source,'new Rect\((\d+),(\d+),(\d+),(\d+)\)')
         if ($rectangles.Count -lt 30) { throw 'Review rectangle extraction' }
         foreach ($r in $rectangles) {
@@ -37,6 +61,10 @@ try {
         foreach ($sample in @(
             @('Impact',92,'CLAW & CANOPY',720),
             @('Bahnschrift',18,'RESET VITALS TO 100',227),
+            @('Consolas',14,'HEADLIGHTS  ON',185),
+            @('Consolas',14,'HEADLIGHTS  OFF',185),
+            @('Consolas',13,'REVERSE',75),
+            @('Consolas',$driverSize,$driver,580),
             @('Consolas',15,'V  Drag   /   Body is secured, claimed, blocked, or out of reach',580),
             @('Consolas',14,'Double Space toggles flight   /   Space up   /   Ctrl down   /   Shift fast',690),
             @('Consolas',19,'HUNT   20:00',158),
@@ -50,6 +78,6 @@ try {
                 }
             } finally { $font.Dispose() }
         }
-        Write-Output "$size passed $($rectangles.Count) bounds and six text widths"
+        Write-Output "$size passed $($rectangles.Count) bounds and ten text widths"
     }
 } finally { $graphics.Dispose(); $bitmap.Dispose() }

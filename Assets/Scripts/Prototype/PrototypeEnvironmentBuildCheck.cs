@@ -302,6 +302,20 @@ namespace ClawCanopy.Prototype
             foreach (var camera in FindObjectsByType<Camera>(FindObjectsSortMode.None))
                 if (camera.enabled) camera.backgroundColor = new Color(0.35f, 0.45f, 0.55f);
             player.SetDevelopmentFlashlight(false,false);
+            foreach (int x in new[] { 0,65 })
+            {
+                var road = GameObject.Find("Dirt route - " + (x == 0 ? "West" : "East") + " bridge");
+                var span = road.transform.Find("Timber trestle");
+                Require(span && span.GetComponents<BoxCollider>().Length == 2 &&
+                    span.GetComponent<MeshFilter>().sharedMesh.vertexCount > 1000,"Timber crossing missing");
+                var at = x == 0 ? new Vector3(-2, .3f, 55) : new Vector3(50,3.2f,64);
+                Require(player.StageDevelopmentView(at,new Vector3(x,.45f,69)), "Cannot frame bridge");
+                yield return new WaitForSeconds(.55f);
+                string image = Path.Combine(_output, "environment-bridge-" + x + ".png");
+                ScreenCapture.CaptureScreenshot(image);
+                yield return new WaitForSeconds(.45f);
+                Require(File.Exists(image),"Missing bridge image");
+            }
             Require(player.StageDevelopmentView(positions[0], aims[0]), "Could not stage neutral inspection");
             yield return new WaitForSeconds(0.8f);
             ScreenCapture.CaptureScreenshot(Path.Combine(_output, "environment-neutral-inspection.png"));

@@ -58,6 +58,8 @@ namespace ClawCanopy.EditorTools
                 surface.AddComponent<MeshFilter>().sharedMesh = existing;
                 surface.AddComponent<MeshRenderer>().sharedMaterial = material;
                 surface.AddComponent<MeshCollider>().sharedMesh = existing;
+                if (road.name == "West bridge" || road.name == "East bridge")
+                    LoggingBridgeArt.Dress(surface.GetComponent<MeshRenderer>());
             }
             EditorUtility.SetDirty(ground);
         }

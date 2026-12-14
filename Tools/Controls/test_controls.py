@@ -68,6 +68,29 @@ def seat_gates(development):
             'return true; } throw new System.Exception("Unexpected development action"); }\n}')
 
 
+def drive_code(player):
+    """Keep both the server's choice of axis mode and the truck's argument order."""
+    movement = block(player, "private void ReceiveMovement(")
+    fixed = block(player, "private void FixedUpdate()")
+    axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
+    assignment, = re.findall(r"_move\s*=\s*[^;]+;", movement)
+    dispatch, = re.findall(r"_truck\.SetDriverInput\([^;]+;", fixed)
+    return ("\npartial class DriveHost {\n" + axes +
+            "\npublic void Receive(Vector2 movement) { " + assignment +
+            " }\npublic void Tick(bool fresh) { " + dispatch + " }\n}\n")
+
+
+def drag_code():
+    """Keep the server's range checks, claim transitions and retry timer intact."""
+    drag = read("PrototypePlayer.Drag.cs")
+    constants = drag[drag.index("private const float DragAcquireRange"):
+                     drag.index("private const float DragAnchorDistance")]
+    methods = ("ReceiveDragInput", "UpdateDragging", "StopDragging", "CancelDragging")
+    return ("\npartial class DragHost {\n" + constants +
+            "\n".join(block(drag, "private void " + method + "(") for method in methods) +
+            "\n" + block(drag, "private bool TryBeginDragging(") + "\n}\n")
+
+
 def recovery_code(player):
     """Exercise routing and cargo order. Leave rigidbodies and eligibility to Unity."""
     drag = read("PrototypePlayer.Drag.cs")
@@ -100,13 +123,17 @@ def recovery_code(player):
 
 
 def light_code(player):
-    """Use the actual focus request, smoothing call, beam math and command bodies."""
+    """Use the actual lamp commands, beam gate, battery drain and focus math."""
     late = block(player, "private void LateUpdate()")
+    fixed = block(player, "private void FixedUpdate()")
+    beam, = re.findall(r"public bool BeamActive\s*=>[^;]+;", player)
+    drain, = re.findall(r"if\s*\([^;\n]*\)\s*charge\s*=[^;]+;", fixed)
     smoothing = late[late.index("float target = isLocalPlayer"):late.index("if (_remoteLight != null)")]
     return ("\npartial class PrototypePlayer {\n" +
             block(player, "private void RequestFocus(") +
             "\nvoid SampleFocus() {\n" + smoothing + "\n}\n}\n" +
-            "partial class LightHost {\n" +
+            "partial class LightHost {\n" + beam +
+            "\npublic void TickBattery() { " + drain + " }\n" +
             block(player, "private void CmdLamp(") + "\n" +
             block(player, "private void CmdFocus(") + "\n" +
             block(player, "private void ApplyBeam(") + "\n}")
@@ -155,6 +182,7 @@ def production():
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
+            drive_code(read("PrototypePlayer.cs")) + drag_code() +
             departure_code(read("PrototypePlayer.cs")) + "\n}")
 
 
@@ -178,7 +206,7 @@ class ControlsTests(unittest.TestCase):
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
                         "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
-                        HERE / "DepartureChecks.cs"],
+                        HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -225,9 +253,15 @@ class ControlsTests(unittest.TestCase):
         self.run_case("long-labels")
 
     def test_light_controls(self):
-        for case in ("foot", "driver", "seat", "spectator", "field-menu", "debug-menu", "focus"):
+        for case in ("foot", "driver", "driver-off", "seat", "spectator", "field-menu", "debug-menu", "focus"):
             with self.subTest(case=case):
                 self.run_case("light/" + case)
+
+    def test_driver_and_foot_axes(self):
+        self.run_case("drive-axes")
+
+    def test_drag_range_release_reclaim(self):
+        self.run_case("recovery/drag-range")
 
     def test_recovery_routing(self):
         for case in ("remap", "hook", "unload", "no-winch", "secure-release",

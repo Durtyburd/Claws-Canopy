@@ -19,6 +19,33 @@ namespace ClawCanopy.Prototype
         // One shared palette across reconnects. Emission keeps the hazard markings legible
         // without putting a real-time light at every corner of the deck.
         private static Material _metal, _panel, _amber, _red, _exhaust;
+        private static Material _warningText;
+        private static Font _warningFont;
+
+        // Only the cargo plate uses depth-tested text. Keep the built-in font
+        // material intact for the other consoles, including after atlas rebuilds.
+        private static void RefreshWarningAtlas(Font font)
+        {
+            if (_warningText && font && font == _warningFont)
+                _warningText.mainTexture = font.material.mainTexture;
+        }
+
+        private static Material WarningMaterial(Font font)
+        {
+            if (!_warningText)
+            {
+                _warningText = new Material(Resources.Load<Shader>("CargoWarning"))
+                {
+                    name = "Cargo warning text", hideFlags = HideFlags.HideAndDontSave
+                };
+            }
+            _warningFont = font;
+            Font.textureRebuilt -= RefreshWarningAtlas;
+            Font.textureRebuilt += RefreshWarningAtlas;
+            RefreshWarningAtlas(font);
+            return _warningText;
+        }
+
         private static Material Paint(Color color, float glow = 0)
         {
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"))
@@ -109,7 +136,7 @@ namespace ClawCanopy.Prototype
             Block(sign, Vector3.zero, new Vector3(1.45f, 0.52f, 0.05f), _metal);
             var text = Pivot(sign, "Keep clear", Vector3.back * 0.03f).gameObject.AddComponent<TextMesh>();
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            text.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
+            text.GetComponent<MeshRenderer>().sharedMaterial = WarningMaterial(text.font);
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;
             text.fontSize = 48;

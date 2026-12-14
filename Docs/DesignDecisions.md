@@ -87,3 +87,7 @@ The ship shop replaces the daytime yard. The hunt clock starts on landing. A cre
 - Players joining during an expedition, including the departure warning, spectate until the next deployment. Their connection does not count toward boarding or crew survival.
 - Spectators follow a living teammate's first-person view. Left and right mouse buttons cycle through surviving teammates.
 - Seth put the radial wheel on hold pending a review of current bindings. See controlsHandoff.md. No new wheel behavior is approved.
+
+## December 13 - Shared truck
+
+- The crew shares one recovery truck. The forest must have no additional trucks, including static wrecks, and no leftover collision shapes from them.

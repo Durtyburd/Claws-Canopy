@@ -14,6 +14,7 @@ namespace ClawCanopy.Prototype
     {
         private string _folder, _prefix, _result;
         private int _width, _height, _count;
+        private int Expected => !_menus && Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-drive-check")>=0 ? 6 : 4;
         private float _deadline;
         private bool _finished, _menus;
         private string _files = "";
@@ -57,7 +58,7 @@ namespace ClawCanopy.Prototype
                 catch (Exception error) { Finish(false, error.ToString()); yield break; }
                 yield return next;
             }
-            Finish(_count == 4, "Capture only. Review the pixels and physical inputs separately.");
+            Finish(_count == Expected, "Capture only. Review the pixels and physical inputs separately.");
         }
 
         private static int Dimension(string[] args, string flag, int fallback)
@@ -83,6 +84,7 @@ namespace ClawCanopy.Prototype
                 var pages = StageLobby(manager);
                 while (pages.MoveNext()) yield return pages.Current;
             }
+            NetworkServer.listen=false;
             manager.StartHost();
             float timeout = Time.realtimeSinceStartup + 15;
             while (!NetworkClient.ready || !NetworkClient.localPlayer)
@@ -176,7 +178,7 @@ namespace ClawCanopy.Prototype
         {
             if (_finished) return;
             _finished = true;
-            string summary = $"{(passed ? "PASS" : "FAIL")} {_width}x{_height} {_count}/4 {_prefix} {detail}";
+            string summary = $"{(passed ? "PASS" : "FAIL")} {_width}x{_height} {_count}/{Expected} {_prefix} {detail}";
             try
             {
                 File.WriteAllText(_result, summary + _files);
@@ -255,7 +257,16 @@ namespace ClawCanopy.Prototype
             HudCaptureCheck.Require(MayUseDevelopmentTools && _menu != null, "Host controls unavailable");
             var exit = CheckHatch();
             while(exit.MoveNext()) yield return exit.Current;
-            var truck = FindAnyObjectByType<PrototypeTruck>();
+            var trucks = FindObjectsByType<PrototypeTruck>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            HudCaptureCheck.Require(trucks.Length == 1, "Expected one shared crew truck");
+            var truck = trucks[0];
+            int models = 0;
+            foreach (var part in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                HudCaptureCheck.Require(part.name != "Abandoned tow truck - crouch shelter" && part.name != "Wreck visual", "Decorative truck found");
+                if (part.name == "Supplied tow truck visual" && part.IsChildOf(truck.transform)) ++models;
+            }
+            HudCaptureCheck.Require(models == 1, "Expected one supplied crew truck model");
             HudCaptureCheck.Require(truck && !truck.IsDriven, "Unoccupied truck missing");
             MoveCrew(truck.ExitPoint.position);
             yield return new WaitForSecondsRealtime(.6f);
@@ -273,8 +284,8 @@ namespace ClawCanopy.Prototype
             CmdInput(Vector2.zero, _yaw, _pitch, false, false, false, false, true, false);
             CmdAction(0);
             yield return new WaitForSecondsRealtime(.5f);
-            _yaw = truck.transform.eulerAngles.y;
-            _pitch = 0;
+            HudCaptureCheck.Require(Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,_yaw))<1,
+                "Driver failed to face forward on entry");
             yield return new WaitForSecondsRealtime(.3f);
             yield return end;
             // Check the actual rendered eye, including truck movement since the
@@ -283,6 +294,12 @@ namespace ClawCanopy.Prototype
                 "Driver camera not attached to truck view");
             CaptureHudFrame(check, "truck", truck.IsDriven && _truck == truck && truckId == truck.netId && truckId != 0);
 
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-drive-check")>=0)
+            {
+                var drive=CheckDriving(truck,check);
+                while(drive.MoveNext()) yield return drive.Current;
+                yield break;
+            }
             LeaveTruck(true);
             var seat = GameObject.Find("OrbitalSeat1");
             HudCaptureCheck.Require(seat && UseStation(seat.GetComponent<Collider>()) && Seated, "Boarding failed");
@@ -307,6 +324,82 @@ namespace ClawCanopy.Prototype
             CaptureHudFrame(check, "f5", Seated && _boarding == 0 && Session.Run.DepartureTime <= 0 &&
                 Cursor.lockState == CursorLockMode.None && Cursor.visible);
             SetDebugMenu(false);
+        }
+
+        // Same input receiver, Rigidbody and seated camera as normal play.
+        // Exercise backing up at camp, then move to a clear pad for steering.
+        private IEnumerator CheckDriving(PrototypeTruck truck,HudCaptureCheck check)
+        {
+            var tick=new WaitForFixedUpdate();
+            var end=new WaitForEndOfFrame();
+            _sendTimer=45f;
+            void Drive(float gas,float turn,bool brake=false)
+            {
+                ReceiveMovement(new Vector2(turn,gas),_yaw,_pitch,false,false,false,false,brake);
+            }
+            float handCharge=charge;
+            bool handPower=lightPowered;
+            HudCaptureCheck.Require(truck.HeadlightsOn && !_light.enabled,"Initial cab lights");
+            CmdLamp(false);
+            yield return new WaitForSeconds(.2f);
+            HudCaptureCheck.Require(!truck.HeadlightsOn && lightPowered==handPower,"Cab lights off");
+            CmdLamp(false);
+            yield return new WaitForSeconds(.2f);
+            HudCaptureCheck.Require(truck.HeadlightsOn && handCharge==charge,"Cab lights on and hand charge retained");
+            float ForwardSpeed()=>Vector3.Dot(truck.Body.linearVelocity,truck.transform.forward);
+            float ViewError()=>Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,_camera.transform.eulerAngles.y));
+            for(int i=0;i<55;i++){Drive(1,0); yield return tick;}
+            float speed=ForwardSpeed();
+            var start=truck.Body.position;
+            for(int i=0;i<32;i++){Drive(1,0,true);yield return tick;}
+            float distance=Vector3.Distance(start,truck.Body.position);
+            Debug.Log($"DriveCheck forward={speed:F2} stop={distance:F2} residual={ForwardSpeed():F2}");
+            HudCaptureCheck.Require(speed>3 && distance<2.6f && Mathf.Abs(ForwardSpeed())<.35f,"Brake or acceleration");
+            for(int i=0;i<43;i++){Drive(-1,0);yield return tick;}
+            yield return end;
+            HudCaptureCheck.Require(ForwardSpeed() < -2 && ViewError()<1,"Backing at camp");
+            CaptureHudFrame(check,"reverse",truck.IsDriven && _backup && _backup.enabled && _mirror.IsCreated());
+            foreach(int x in new[]{0,65})
+            {
+                truck.Body.position=new Vector3(x,.42f,x==0?53:87);
+                truck.Body.rotation=Quaternion.Euler(0,x==0?0:180,0);
+                truck.Body.linearVelocity=truck.Body.angularVelocity=Vector3.zero;
+                for(int i=0;i<40;i++){Drive(0,0,true);yield return tick;}
+                yield return end;
+                CaptureHudFrame(check,x==0?"west-bridge":"east-bridge",
+                    truck.HeadlightsOn && ViewError()<1 && truck.Body.position.y>-.1f);
+            }
+            var pad=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pad.transform.position=new Vector3(0,149.5f,0);
+            pad.transform.localScale=new Vector3(90,1,90);
+            pad.GetComponent<Renderer>().sharedMaterial=new Material(Shader.Find("Universal Render Pipeline/Lit"))
+                {color=new Color(.22f,.25f,.26f)};
+            foreach(int sign in new[]{1,-1})
+            {
+                truck.Body.position=new Vector3(0,150.4f,0);
+                truck.Body.rotation=Quaternion.Euler(0,350,0);
+                truck.Body.linearVelocity=truck.Body.angularVelocity=Vector3.zero;
+                for(int i=0;i<32;i++){Drive(0,0,true);yield return tick;}
+                float heading=truck.transform.eulerAngles.y;
+                for(int i=0;i<58;i++){Drive(sign,1);yield return tick;}
+                yield return end;
+                float angle=Mathf.DeltaAngle(heading,truck.transform.eulerAngles.y);
+                Debug.Log($"DriveCheck direction={sign} turn={angle:F2} cameraError={ViewError():F2} speed={ForwardSpeed():F2}");
+                HudCaptureCheck.Require(sign*angle>32 && ViewError()<1 && sign*ForwardSpeed()>2,"Turn and view");
+                if(sign>0) CaptureHudFrame(check,"turn",truck.IsDriven && !_backup.enabled);
+                for(int i=0;i<24;i++){Drive(0,0,true);yield return tick;}
+                HudCaptureCheck.Require(Mathf.Abs(truck.Body.angularVelocity.y)<.15f,"Steering did not settle");
+            }
+            _yaw+=27f;
+            for(int i=0;i<35;i++){Drive(1,-1);yield return tick;}
+            yield return end;
+            HudCaptureCheck.Require(Mathf.Abs(ViewError()-27f)<1,"Lost relative free look");
+            float expected=_footFov;
+            LeaveTruck(true);
+            yield return null;
+            yield return end;
+            HudCaptureCheck.Require(Mathf.Abs(_camera.fieldOfView-expected)<.01f,"Exit FOV");
+            Debug.Log("DriveCheck free look and exit passed");
         }
 
         private void CaptureHudFrame(HudCaptureCheck check, string context, bool staged)

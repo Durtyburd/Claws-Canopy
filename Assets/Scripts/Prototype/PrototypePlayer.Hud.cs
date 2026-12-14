@@ -52,21 +52,23 @@ namespace ClawCanopy.Prototype
                     Label(new Rect(1084,22,158,40),run.IsNightActive ? $"HUNT   {seconds/60:00}:{seconds%60:00}" : "ABOARD SHIP",
                         run.IsNightActive && seconds<=60 ? Coral : Amber,19,true);
                     if (!observing && run.DepartureTime>0)
-                        Prompt(96,$"BOARD NOW   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost",true);
+                        Prompt(_backup && _backup.enabled ? 162 : 96,$"BOARD NOW   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost",true);
                     else if (!observing && run.RunFailed) Prompt(96,$"Quota failed   /   {KeyName(FieldAction.Deploy)}  Restart from ship",true);
                 }
                 // Both fallen crew and late arrivals can follow a living teammate.
                 if (following) { Prompt(610,"SPECTATING   /   Left click  Next    Right click  Previous"); return; }
                 if (IsSpectator) { Prompt(610,"SPECTATOR   /   Waiting for the next deployment"); return; }
                 if (!IsAlive) { Prompt(610,"Crew member lost   /   Reset on next expedition",true); return; }
-                Block(new Rect(638,358,4,4),Paper);
+                if (truckId==0) Block(new Rect(638,358,4,4),Paper);
+                else DrawBackupView();
                 Block(new Rect(24,606,208,92),Panel);
                 Meter(38,613,"HEALTH",health);
                 // Store upgrades add up to 50 HP above the standard 100.
                 if (health>100) Block(new Rect(38,640,180*Mathf.Clamp01((health-100)/50),2),Paper);
                 Meter(38,654,"STAMINA",stamina);
                 Block(new Rect(1048,606,208,92),Panel);
-                Meter(1062,613,!BeamActive ? "LIGHT OFF" : whiteLight ? "WHITE" : "RED",charge,true);
+                if(ViewedTruck is PrototypeTruck cab) Label(new Rect(1062,613,185,24),cab.HeadlightsOn ? "HEADLIGHTS  ON" : "HEADLIGHTS  OFF",Paper);
+                else Meter(1062,613,!BeamActive ? "LIGHT OFF" : whiteLight ? "WHITE" : "RED",charge,true);
                 Meter(1062,654,"VISIBILITY",100*Mathf.Clamp01(Visibility/1.5f),true,true);
                 if (truckId!=0 && NetworkClient.spawned.TryGetValue(truckId,out var vehicle) &&
                     vehicle.TryGetComponent<PrototypeTruck>(out var truck))
@@ -140,7 +142,7 @@ namespace ClawCanopy.Prototype
             bool dragging=!InShip && truckId==0 && (IsDragging || _dragHeld ||
                 Keyboard.current?[FieldKeys.For(FieldAction.Drag)].isPressed==true);
             string recovery=RecoveryHint(winch,dragging);
-            if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Use)} Exit truck");
+            if (truckId!=0) Prompt(620,$"{KeyName(FieldAction.Brake)} Brake   {KeyName(FieldAction.Light)} Lights   {KeyName(FieldAction.Use)} Exit truck");
             else if (dragging)
                 Prompt(620,$"{KeyName(FieldAction.Drag)} Drag  /  {DragStatus}");
             else if (InShip)

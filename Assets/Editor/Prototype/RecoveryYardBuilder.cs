@@ -53,6 +53,7 @@ namespace ClawCanopy.EditorTools
                 else if (command == "forest-audit") ForestSceneAudit.Inspect();
                 else if (command == "forest-overview") ForestOverviewCapture.Capture();
                 else if (command == "forest-hunts") ForestHuntPlacement.Apply();
+                else if (command == "timber-bridges") LoggingBridgeArt.Fit();
                 else if (command == "truck-visuals") ImportedTruckVisuals.Apply();
                 else if (command == "terrain-reference") OriginalTerrainInspection.Inspect();
                 else if (command == "dinosaur-visuals") ExistingDinosaurVisualBuilder.Build();

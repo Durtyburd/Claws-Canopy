@@ -26,7 +26,7 @@ namespace ClawCanopy.Prototype
         [SerializeField] private LayerMask groundLayers = ~0;
 
         [Header("Power and damage")]
-        [Tooltip("Battery units consumed per second while driving. Headlights/work lights are not independently metered yet.")]
+        [Tooltip("Battery units consumed per second at full throttle. Headlights also draw power at idle.")]
         [SerializeField] private float driveDrain = 0.3f;
         [SerializeField] private float batteryCapacity = 100f;
         [SerializeField] private float maxHealth = 200f;
@@ -34,9 +34,53 @@ namespace ClawCanopy.Prototype
         [SyncVar] private float _health = 200f;
         [SyncVar] private bool _isDriven;
 
+        [SyncVar] private bool _headlights;
+        [SyncVar] private bool _reverse;
+        private Light _roadBeam, _vergeBeam, _backupBeam;
+        public bool HeadlightsOn => _isDriven && CanDrive && _headlights;
+        public bool Reversing => _isDriven && _reverse;
+
+        internal void ToggleHeadlights()
+        {
+            if (CanSimulate && _isDriven && CanDrive) _headlights=!_headlights;
+        }
+
+        // Two cones give the driver long-range road light and near shoulder
+        // coverage. Only the central lamp casts shadows to bound GPU cost.
+        private Light CabLamp(string label,Vector3 position,float pitch,float range,float cone,float intensity)
+        {
+            var anchor=new GameObject(label).transform;
+            anchor.SetParent(transform,false);
+            anchor.localPosition=position;
+            anchor.localRotation=Quaternion.Euler(pitch,position.z<0 ? 180f : 0f,0);
+            var lamp=anchor.gameObject.AddComponent<Light>();
+            lamp.enabled=false;
+            lamp.type=LightType.Spot;
+            lamp.color=new Color(1f,.94f,.81f);
+            lamp.range=range;
+            lamp.spotAngle=cone;
+            lamp.innerSpotAngle=cone*.57f;
+            lamp.intensity=intensity;
+            return lamp;
+        }
+
+        private void LateUpdate()
+        {
+            if (!_roadBeam && HeadlightsOn)
+            {
+                _roadBeam=CabLamp("Road lights",new Vector3(0,1.12f,3.15f),3.5f,54,47,765);
+                _roadBeam.shadows=LightShadows.Hard;
+                _vergeBeam=CabLamp("Shoulder lights",new Vector3(0,1.08f,3.12f),13,22,102,78);
+                _backupBeam=CabLamp("Reversing lights",new Vector3(0,1.26f,-3.12f),15,18,92,110);
+            }
+            if (!_roadBeam) return;
+            _roadBeam.enabled=_vergeBeam.enabled=HeadlightsOn;
+            _backupBeam.enabled=HeadlightsOn && Reversing;
+        }
+
         private Rigidbody _body;
         private float _throttle;
-        private float _steer;
+        private float _steer, _wheel;
         private bool _brake;
         private float _lastInputTime;
         private PhysicsMaterial _slidingContactMaterial;
@@ -109,8 +153,10 @@ namespace ClawCanopy.Prototype
         public void SetDriven(bool driven)
         {
             if (!CanSimulate) return;
+            if (driven!=_isDriven) _headlights=driven;
+            if (!driven) _reverse=false;
             _isDriven = driven;
-            if (!driven) { _throttle = 0f; _steer = 0f; _brake = true; }
+            if (!driven) { _throttle = 0f; _wheel = _steer = 0f; _brake = true; }
         }
 
         /// <summary>Accept validated driver input, normalized to [-1, 1]. Expires if the driver stops sending.</summary>
@@ -131,6 +177,9 @@ namespace ClawCanopy.Prototype
             float throttle = freshInput && CanDrive ? _throttle : 0f;
             float steer = freshInput && CanDrive ? _steer : 0f;
             bool brake = !freshInput || !CanDrive || _brake;
+            if (HeadlightsOn) _charge=Mathf.Max(0f,_charge-.045f*Time.fixedDeltaTime);
+            float signedSpeed=Vector3.Dot(_body.linearVelocity,transform.forward);
+            _reverse=_isDriven && (signedSpeed<-.25f || (signedSpeed<.15f && throttle<-.01f && !brake));
             _grounded = IsGrounded();
             if (!_grounded) return;
 
@@ -147,20 +196,36 @@ namespace ClawCanopy.Prototype
                 var horizontal = Vector3.ProjectOnPlane(velocity,Vector3.up);
                 _body.AddForce(-horizontal * (1.65f * BrushResistance),ForceMode.Acceleration);
             }
-            if (Mathf.Abs(speed) < limit || Mathf.Sign(throttle) != Mathf.Sign(speed))
-                _body.AddForce(forward * (throttle * acceleration), ForceMode.Acceleration);
-
-            // Lateral grip is deliberately simple; suspension/wheel simulation is a later tuning step.
-            _body.AddForce(-right * (Vector3.Dot(velocity, right) * 5f), ForceMode.Acceleration);
-            float turnScale = Mathf.Clamp01(Mathf.Abs(speed) / 2f) * Mathf.Sign(speed);
-            _body.AddTorque(Vector3.up * (steer * turnScale * steeringAcceleration), ForceMode.Acceleration);
-            if (brake)
+            // Opposite pedal first slows the truck, then engages the other
+            // direction. Brake always wins over throttle, even on a slope.
+            bool changingDirection=speed*throttle<0 && Mathf.Abs(speed)>.35f;
+            if (brake || changingDirection)
             {
-                Vector3 flat = Vector3.ProjectOnPlane(velocity, Vector3.up);
-                _body.AddForce(-flat.normalized * Mathf.Min(brakingAcceleration, flat.magnitude / Time.fixedDeltaTime), ForceMode.Acceleration);
+                Vector3 flat=Vector3.ProjectOnPlane(velocity,Vector3.up);
+                float decel=brake ? brakingAcceleration*1.35f : brakingAcceleration;
+                _body.AddForce(-Vector3.ClampMagnitude(flat/Time.fixedDeltaTime,decel),ForceMode.Acceleration);
             }
-            if (Mathf.Abs(throttle) > 0.01f)
-                _charge = Mathf.Max(0f, _charge - driveDrain * Time.fixedDeltaTime * Mathf.Abs(throttle));
+            else if (Mathf.Abs(throttle)>.01f)
+            {
+                float drive=Mathf.Min(acceleration*Mathf.Abs(throttle),
+                    Mathf.Max(0,limit-Mathf.Abs(speed))/Time.fixedDeltaTime);
+                _body.AddForce(forward*(drive*Mathf.Sign(throttle)),ForceMode.Acceleration);
+                _charge=Mathf.Max(0f,_charge-driveDrain*Time.fixedDeltaTime*Mathf.Abs(throttle));
+            }
+
+            // Limited lateral traction prevents sideways skating. Smooth the
+            // wheel, then regulate yaw rate so steering recentres promptly.
+            float lateral=Vector3.Dot(velocity,right);
+            _body.AddForce(-right*Mathf.Clamp(lateral*9f,-14f,14f),ForceMode.Acceleration);
+            float dt=Time.fixedDeltaTime;
+            _wheel=Mathf.MoveTowards(_wheel,steer,dt*(Mathf.Abs(steer)<.01f ? 9f : 6f));
+            float pace=Mathf.Abs(speed);
+            float rateLimit=Mathf.Lerp(1.28f,.78f,Mathf.InverseLerp(4f,13f,pace));
+            float yawRate=Mathf.Min(pace*.46f,rateLimit)*Mathf.Sign(speed)*_wheel;
+            float yawError=yawRate-_body.angularVelocity.y;
+            float torque=Mathf.Clamp(yawError*9f+yawRate*_body.angularDamping,
+                -steeringAcceleration*2.6f,steeringAcceleration*2.6f);
+            _body.AddTorque(Vector3.up*torque,ForceMode.Acceleration);
         }
 
         private bool IsGrounded()

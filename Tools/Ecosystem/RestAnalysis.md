@@ -6,7 +6,7 @@ The `stationary_rest` list groups consecutive living Rest samples at identical r
 
 ## Test instrumentation plan
 
-1. Append either or both optional columns to the positional CSV. Capture `movementMode` from the host branch that handled movement for the sampled actor. Supported values are Cover, Stalk, CrewPursuit, Ecology and Inactive. Keep the same span across mode changes and compare the mode counts.
+1. Append either or both optional columns to the positional CSV. Capture `movementMode` from the host branch that handled movement for the sampled actor. Supported values are Cover, Stalk, Watch, CrewPursuit, Ecology and Inactive. Keep the same span across mode changes and compare the mode counts.
 2. Record `interrupts` as a per-actor cumulative nonnegative integer for the night. Keep the final count on dead samples. The analyzer subtracts the first observed value from the last within each span. A decrease flags incomplete counter data and starts a fresh span.
 3. Compare prolonged Rest against mode counts and interrupt deltas. Review individual rows for changes in movement control. The data cannot establish the cause of any particular interrupt.
 

@@ -55,6 +55,7 @@ namespace ClawCanopy.Prototype
         public override void OnStopLocalPlayer()
         {
             SetFollowing(null);
+            ReleaseBackupView();
             _weather?.Restore();
             base.OnStopLocalPlayer();
         }
@@ -69,21 +70,61 @@ namespace ClawCanopy.Prototype
         private PrototypeTruck _truck;
         // Separate client cache. Only the host owns _truck and may issue vehicle input.
         private PrototypeTruck _viewTruck;
-        internal Vector3 ViewPosition
+        private PrototypeTruck ViewedTruck
         {
             get
             {
-                if (truckId!=0)
-                {
-                    if (_truck && _truck.netId==truckId) return _truck.DriverViewPosition;
-                    if ((!_viewTruck || _viewTruck.netId!=truckId) &&
-                        NetworkClient.spawned.TryGetValue(truckId,out var identity) && identity)
-                        _viewTruck=identity.GetComponent<PrototypeTruck>();
-                    if (_viewTruck && _viewTruck.netId==truckId) return _viewTruck.DriverViewPosition;
-                }
-                return transform.position + Vector3.up * EyeHeight;
+                if (truckId==0) return null;
+                if (_truck && _truck.netId==truckId) return _truck;
+                if ((!_viewTruck || _viewTruck.netId!=truckId) &&
+                    NetworkClient.spawned.TryGetValue(truckId,out var identity) && identity)
+                    _viewTruck=identity.GetComponent<PrototypeTruck>();
+                return _viewTruck && _viewTruck.netId==truckId ? _viewTruck : null;
             }
         }
+
+        internal Vector3 ViewPosition => ViewedTruck is PrototypeTruck truck
+            ? truck.DriverViewPosition : transform.position+Vector3.up*EyeHeight;
+
+        private uint _driverViewId;
+        private float _lastCabYaw, _cabGrade, _footFov;
+        private const float DriverFov=70f;
+
+        // Follow the displayed chassis on both host and client. Retain the
+        // driver's free look relative to it. Ignore roll and filter pitch so
+        // hitting a rut does not throw the horizon around.
+        private void FollowCab()
+        {
+            var truck=ViewedTruck;
+            if (!truck || !IsAlive)
+            {
+                if (_driverViewId!=0) _camera.fieldOfView=_footFov;
+                _driverViewId=0;
+                return;
+            }
+            var forward=truck.transform.forward;
+            float yaw=Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
+            float grade=Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(forward.y,-1,1))*Mathf.Rad2Deg,-12,12);
+            if (_driverViewId!=truckId)
+            {
+                if (_driverViewId==0) _footFov=_camera.fieldOfView;
+                _driverViewId=truckId;
+                _camera.fieldOfView=DriverFov;
+                _yaw=yaw;
+                _pitch=6f+grade;
+                _cabGrade=grade;
+                _sendTimer=0;
+            }
+            else
+            {
+                _yaw+=Mathf.DeltaAngle(_lastCabYaw,yaw);
+                float next=Mathf.Lerp(_cabGrade,grade,1-Mathf.Exp(-7*Time.deltaTime));
+                _pitch=Mathf.Clamp(_pitch+next-_cabGrade,-80f,80f);
+                _cabGrade=next;
+            }
+            _lastCabYaw=yaw;
+        }
+
         private PrototypeWinch _winch;
         private PrototypeSessionManager _session;
         private bool _cursorLocked = true;
@@ -123,7 +164,7 @@ namespace ClawCanopy.Prototype
         }
         public bool IsAtBase => InShip || Mathf.Abs(transform.position.x) <= 18 && transform.position.z >= -18 && transform.position.z <= 12;
         public float EyeHeight => Seated ? 1.15f : low ? 0.65f : 1.65f;
-        public float Visibility => (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (!BeamActive ? 0.52f : whiteLight ? 1.5f : 0.82f);
+        public float Visibility => ViewedTruck is PrototypeTruck driving ? (driving.HeadlightsOn ? 1.5f : .52f) : (low ? 0.5f : 1) * (grassZones > 0 ? (low ? 0.15f : 0.6f) : 1) * (!BeamActive ? 0.52f : whiteLight ? 1.5f : 0.82f);
         public void EnterGrass() { if (isServer) grassZones++; }
         public void ExitGrass() { if (isServer) grassZones = Mathf.Max(0, grassZones - 1); }
         private PrototypeSessionManager Session => _session != null ? _session : (_session = FindAnyObjectByType<PrototypeSessionManager>());
@@ -150,6 +191,7 @@ namespace ClawCanopy.Prototype
             view.tag = "MainCamera";
             _camera = view.AddComponent<Camera>(); _camera.nearClipPlane = 0.08f; _camera.farClipPlane = 250;
             // The default procedural sky is daylight even in a dark scene. The test yard is a night expedition.
+            _footFov=_camera.fieldOfView;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = RenderSettings.fog ? RenderSettings.fogColor : new Color(0.009f, 0.014f, 0.024f);
             view.AddComponent<AudioListener>();
@@ -280,6 +322,7 @@ namespace ClawCanopy.Prototype
 
         private void LateUpdate()
         {
+            if (isLocalPlayer) UpdateBackupView();
             if (IsSpectator)
             {
                 if (_remoteLight) _remoteLight.enabled=false;
@@ -303,11 +346,12 @@ namespace ClawCanopy.Prototype
             _focus = Mathf.SmoothDamp(_focus,target,ref _focusVelocity,0.13f);
             if (_remoteLight != null)
             {
-                ApplyBeam(_remoteLight,!isLocalPlayer);
+                ApplyBeam(_remoteLight,!isLocalPlayer && truckId==0);
                 _remoteLight.transform.position = ViewPosition;
                 _remoteLight.transform.rotation = Quaternion.Euler(viewPitch, transform.eulerAngles.y, 0);
             }
             if (!isLocalPlayer || _camera == null) return;
+            FollowCab();
             if (FollowCrewView()) return;
             _camera.transform.position = ViewPosition;
             _camera.transform.rotation = Quaternion.Euler(_pitch, _yaw, 0);
@@ -315,7 +359,7 @@ namespace ClawCanopy.Prototype
             _torch.Show(IsAlive && !InShip && !Seated && truckId==0 &&
                 (!PrototypeEnvironmentBuildCheck.HideInspectionHud || PrototypeEnvironmentBuildCheck.ShowEquipment),
                 BeamActive,whiteLight,_focus);
-            ApplyBeam(_light,true);
+            ApplyBeam(_light,truckId==0);
         }
 
         [Command]
@@ -329,12 +373,18 @@ namespace ClawCanopy.Prototype
             ReceiveMovement(movement, yaw, pitch, sprint, crouch, reel, drag, brake);
         }
 
+        // Pedestrians have a single speed budget. The truck's accelerator
+        // and steering wheel are independent, including when reversing.
+        private static Vector2 DriveAxes(Vector2 movement,bool driving) =>
+            driving ? new Vector2(Mathf.Clamp(movement.x,-1f,1f),Mathf.Clamp(movement.y,-1f,1f)) :
+                Vector2.ClampMagnitude(movement,1f);
+
         // Called on the server after Mirror dispatch or by the editor physics fixture.
         private void ReceiveMovement(Vector2 movement, float yaw, float pitch, bool sprint, bool crouch, bool reel, bool drag, bool brake)
         {
             if (IsSpectator) return;
             if (!float.IsFinite(movement.x) || !float.IsFinite(movement.y) || !float.IsFinite(yaw) || !float.IsFinite(pitch)) return;
-            _move = Vector2.ClampMagnitude(movement, 1); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
+            _move = DriveAxes(movement,_truck!=null); _serverYaw = yaw % 360; _serverPitch = Mathf.Clamp(pitch, -80, 80);
             viewPitch = _serverPitch;
             ReceiveDragInput(drag);
             if (reel && !_reel)
@@ -354,7 +404,7 @@ namespace ClawCanopy.Prototype
             if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
             if (_launchNotice != null && NetworkTime.time > _noticeUntil) _launchNotice = null;
             if (Seated) { TickChair(fresh); return; }
-            if (BeamActive) charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
+            if (_truck==null && BeamActive) charge = Mathf.Max(0, charge - Time.fixedDeltaTime * (whiteLight ? 0.12f : 0.05f));
             if (_truck != null)
             {
                 CancelDragging("Entered vehicle");
@@ -414,6 +464,7 @@ namespace ClawCanopy.Prototype
         private void CmdLamp(bool changeLens)
         {
             if (!IsAlive) return;
+            if (_truck != null && !changeLens) { _truck.ToggleHeadlights(); return; }
             if (changeLens) whiteLight = !whiteLight;
             else lightPowered = !lightPowered;
         }
@@ -482,6 +533,11 @@ namespace ClawCanopy.Prototype
             var vehicle = hit.collider.GetComponentInParent<PrototypeTruck>();
             if (vehicle != null && !vehicle.IsDriven)
             {
+                // Discard the approach walk before granting control.
+                _move=Vector2.zero;
+                _brake=true;
+                _serverYaw=vehicle.transform.eulerAngles.y;
+                viewPitch=_serverPitch=6;
                 _truck = vehicle; truckId = vehicle.netId; vehicle.SetDriven(true); return;
             }
             var carcass = hit.collider.GetComponentInParent<PrototypeCarcass>();

@@ -129,6 +129,11 @@ namespace ClawCanopy.Prototype
 
         void CheckRecovery(string mode)
         {
+            if (mode == "drag-range")
+            {
+                new DragHost().CheckRange();
+                return;
+            }
             recovery = new RecoveryHost();
             if (mode.StartsWith("fast-"))
             {

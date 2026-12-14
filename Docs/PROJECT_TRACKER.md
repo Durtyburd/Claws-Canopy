@@ -2,6 +2,26 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## Current roadmap - December 13 evening, Eastern
+
+1. **One shared truck.** Improve steering, braking, forward lighting and reversing. Remove both abandoned copies and their colliders.
+2. **Recovery and animal movement.** Inspect all six bodies after falls, hand pulling, winching and transport. Compare host and remote poses. Test defensive head turns, feeding and drinking, then address animals stalling on slopes, logs and bridge edges.
+3. **One complete 20-minute hunt.** Test the full trip from ship to forest to ship, including contracts, concealment, cargo launch, pod departure and loss of unpaid cargo.
+4. **Three-night progression.** Validate shared spending, optional flyer contracts, upgrades, quota resets and the separate ship shop across all three nights.
+5. **Co-op.** Finish rescue, spectating, voice, disconnect recovery and Steam invites. Run four-player checks, including driving and hauling with a remote driver.
+6. **Persistence and performance.** Verify host checkpoints after extraction and purchases, interrupted saves, frame times and memory. Expand species, events and landmarks after the full run works.
+
+### Truck and bridge checkpoint
+
+The one-truck forest passed empty and loaded driving across the two timber crossings. Deck and rail collision stayed unchanged during the final marker and sill pass. Check remote driver view and towing in co-op next to the local animal recovery checks. Re-stage the Pachy approach from inside the East bridge, since a new railing now intersects the archived approach.
+
+## December 14, 01:45 UTC - recovery follow-up
+
+- Lead verified 621299f is pushed. The environment retry passed at 01:41 UTC and all four 1080p HUD captures completed. Unity relay confirms SampleScene clean, editor idle, and latest build successful after reopen. No new package queued during the specialist review.
+- Animator owns the isolated editor skin deformation audit. Multiplayer owns the remote and late-join visual parity test design. HUD owns recovery hint regression checks and final capture review. Controls owns drag-loss and reacquisition harness coverage. Ecosystem owns defensive gaze regression coverage.
+- Controls delivered DragChecks.cs. Lead reran all 22 tests successfully. A 5.51 m range loss suppresses retries until a release and fresh press. Physics and replication remain outside this offline check.
+- Lead retains runtime files, editor runs, packaging and integration. Next verify the actual skinned corpse against joint and ground measurements. The previous paired meal result covers actor and cargo state only.
+
 ## December 14, 01:39 UTC - wildlife and hauling
 
 - RecoveryPrototype built at 01:36:39 UTC. Use the same build on both peers because corpse pose serialization changed. Small-load forest test passed the west gap, exclusivity, hook, secure and deposit. Loaded route crossed both bridges and credited once. Paired development check passed staged death and feeding. Observer hauling and a large tow over rough ground still need visual checks.
@@ -235,7 +255,7 @@ The first Windows review showed an abrupt clearing around logs and the river cam
 ## Forest checkpoint · December 13, west spur
 
 - The host test drove the revised truck across both bridges and along the west spur to the log barrier. A separate scripted walk dragged an articulated raptor through the gap, then tested release and expired input. The winch test restages the cargo at the truck. Loaded turning, remote co-op and a continuous recovery still need playtesting.
-- Use the 1.8 m player as the scale reference. The playable truck keeps the original proportions at 6.2 m long, 2.61 m wide and 3.34 m to the top of the boom. Wheel contacts follow the imported tire positions. Driver eye height is about 2.36 m above the truck origin. Inspect the cab view, wrecks, seat animation, physical envelope and other props in play.
+- Use the 1.8 m player as the scale reference. The playable truck keeps the original proportions at 6.2 m long, 2.61 m wide and 3.34 m to the top of the boom. Wheel contacts follow the imported tire positions. Driver eye height is about 2.36 m above the truck origin. Inspect the cab view, seat animation, physical envelope and other props in play.
 - Giant redwoods use 76.2–91.44 m nominal height. LOD0 triangle sections at 1.4 m indicate about 5.8–8.1 m across on upright trees. The split landmark uses two leaning stems. Preserve the existing [forest reference](ArtReferences/RedwoodForestConcept.jpg).
 - The current bake has 50 tall patches and 43,301 clumps across 210 grass cells. Animals already in fitting cover can wait for a close approach. Iguanodon may wait in undersized patches. Protruding anatomy stays visible. Active cover selection and pose changes remain open.
 - The standalone host check verified all seven wet road sections with solid bed below water and dry shoulder above it. The tall grass check exercises centred and edge cases, a large animal, and the Iguanodon exception.

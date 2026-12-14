@@ -28,6 +28,13 @@ def rest_trace(rows, extras="movementMode,interrupts", threshold=0):
 
 
 class NightTests(unittest.TestCase):
+    def test_watch_rows_do_not_disappear_from_rest(self):
+        rows = [(i, 1, mode, 1, 1, "Rest") for i, mode in enumerate(("Watch", "Watch", "Ecology"))]
+        data = rest_trace(rows)
+        self.assertEqual(data["issues"], {})
+        span, = data["stationary_rest"]
+        self.assertEqual(span["modes"], {"Watch": 2, "Ecology": 1})
+
     def test_rest_modes_counter_and_duplicate(self):
         rows = [(i, 1, mode, 3+i, 1, "Rest") for i, mode in
                 enumerate(("Cover", "Stalk", "CrewPursuit", "Ecology", "Inactive"))]

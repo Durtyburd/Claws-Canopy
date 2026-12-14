@@ -127,8 +127,8 @@ namespace ClawCanopy.EditorTools
             SessionState.SetBool(Key + ".animated", animatedTargets > 0);
             if (SessionState.GetBool(Key + ".forest", false))
             {
-                // Check a real crouching pocket and a naturally sheltered northern
-                // raptor. Only the observer is repositioned for these two probes.
+                // Random night rosters need not start a Raptor in cover. Stage the
+                // initial positions only and let normal perception and stalking run.
                 var control = player.GetComponent<CharacterController>();
                 var home = player.transform.position;
                 void Observer(Vector3 at, bool crouch)
@@ -145,11 +145,29 @@ namespace ClawCanopy.EditorTools
                 Observer(pocket.transform.position + Vector3.up*0.18f,true);
                 yield return new WaitForSeconds(0.48f);
                 if (player.Visibility>0.15f) { Finish("Crouching pocket did not conceal host: "+player.Visibility); yield break; }
-                var hidden = System.Array.Find(UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None),
-                    t => !t.IsDead && t.GetComponent<PrototypeCarcass>().SpeciesKey=="Raptor" && t.WaitingInCover);
-                if (!hidden) { Finish("No raptor in ambush bed"); yield break; }
+                var patches = UnityEngine.Object.FindObjectsByType<PrototypeGrass>(FindObjectsSortMode.None);
+                var existing = new System.Collections.Generic.HashSet<uint>(NetworkServer.spawned.Keys);
+                PrototypeHuntTarget hidden = null;
+                foreach (string name in new[] { "Tall grass 83", "Tall grass 48" })
+                {
+                    var bed = Array.Find(patches, p => p.name == name);
+                    if (!bed) continue;
+                    var at = bed.transform.position;
+                    if (!Physics.Raycast(at + Vector3.forward * 8 + Vector3.up * 5, Vector3.down,
+                        out var ground, 10, ~0, QueryTriggerInteraction.Ignore) || ground.normal.y < .9f ||
+                        !ground.collider.name.Contains("shaped forest terrain")) continue;
+                    Observer(ground.point + Vector3.up * .1f, false);
+                    Physics.SyncTransforms();
+                    yield return new WaitForFixedUpdate();
+                    if (!manager.DebugSpawnTarget(player, false, false, at)) continue;
+                    hidden = Array.Find(UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None),
+                        t => !existing.Contains(t.netId) && !t.IsDead &&
+                        t.GetComponent<PrototypeCarcass>().SpeciesKey == "Raptor" &&
+                        PrototypeGrass.FindAmbushPatch(t.GetComponent<PrototypeCarcass>()) == bed);
+                    break;
+                }
+                if (!hidden) { Finish("Could not stage a living Raptor in a clear ambush bed"); yield break; }
                 var origin = hidden.transform.position;
-                Observer(origin + Vector3.forward*8+Vector3.up*0.3f,false);
                 yield return new WaitForSeconds(1.1f);
                 float stalk=hidden.transform.position.z-origin.z;
                 if (!hidden.WaitingInCover || stalk<0.1f || stalk>1f)
@@ -234,18 +252,36 @@ namespace ClawCanopy.EditorTools
                 playerController.enabled = false;
                 player.transform.position = new Vector3(-56.3f, 0.2f, 38);
                 playerController.enabled = true;
-                ragdoll.Relocate(cargo.Body.position + start - cargo.Body.worldCenterOfMass, cargo.Body.rotation);
+                // The 2.3 m opening tests lengthwise recovery. Preserve the fallen pose
+                // and roll, rotating the whole assembly about its COM only at setup.
+                var parts = cargo.GetComponentsInChildren<Rigidbody>();
+                var head = Array.Find(parts, part => part.name == "Head_M");
+                var tail = Array.Find(parts, part => part.name == "Tail5_M");
+                if (!head || !tail) { Finish("Missing Raptor drag landmarks"); yield break; }
+                var axis = Vector3.ProjectOnPlane(head.position - tail.position, Vector3.up);
+                if (axis.sqrMagnitude < .01f) { Finish("Invalid Raptor drag axis"); yield break; }
+                var yaw = Quaternion.AngleAxis(Vector3.SignedAngle(axis, Vector3.right, Vector3.up), Vector3.up);
+                ragdoll.Relocate(start + yaw * (cargo.Body.position - cargo.Body.worldCenterOfMass),
+                    yaw * cargo.Body.rotation);
                 yield return new WaitForSeconds(0.45f);
                 if (!player.ServerTryBeginDrag(cargo))
                 { Finish("Cannot start west pocket drag: " + player.DragStatus); yield break; }
                 if (cargo.TryClaim(99999))
                 { Finish("Concurrent claim succeeded during manual drag"); yield break; }
                 float deadlineDrag = Time.time + 7;
+                int dragTicks = 0, blockedTicks = 0;
+                var extent = new Bounds(cargo.Body.worldCenterOfMass, Vector3.zero);
+                foreach (var shape in cargo.GetComponentsInChildren<Collider>())
+                    if (shape.enabled && !shape.isTrigger) extent.Encapsulate(shape.bounds);
+                Debug.Log($"West drag setup z={extent.min.z:F3}..{extent.max.z:F3}, COM={cargo.Body.worldCenterOfMass}, yaw correction={yaw.eulerAngles.y:F1}");
                 while (player.IsDragging && cargo.Body.worldCenterOfMass.x < -53 && Time.time < deadlineDrag)
                 {
                     player.StageDragWalk(true, 1);
                     yield return new WaitForFixedUpdate();
+                    dragTicks++;
+                    if (player.DragStatus.StartsWith("Blocked", StringComparison.Ordinal)) blockedTicks++;
                 }
+                Debug.Log($"West drag ticks={dragTicks}, blocked={blockedTicks}, COM={cargo.Body.worldCenterOfMass}, player={player.transform.position}, status={player.DragStatus}");
                 if (cargo.Body.worldCenterOfMass.x < -53)
                 { Finish("Raptor stopped in west gap at " + cargo.Body.worldCenterOfMass + " player " + player.transform.position + " " + player.DragStatus); yield break; }
                 player.StageDragWalk(false, 0);

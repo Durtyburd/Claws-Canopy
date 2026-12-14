@@ -1,5 +1,12 @@
 # Iteration log
 
+## River outcrop and west recovery route - December 14
+
+- Lowered one rock_4a instance at X 38.236893, Z 78.6842 by 18 cm. The saved scene and DressRiverBend use the same placement. All other outcrops keep their transforms and random sequence.
+- Six staged thirsty Raptors drank after the change. None did at the original height in 29 seconds. The two full-night comparisons improved local escape but still showed pacing and different outcomes elsewhere. See Tools/Ecosystem/RockNightResults.md.
+- The forest smoke test now stages a live Raptor in existing grass after the random roster left the test without an ambush subject. The 10:42 UTC run measured 0.737 m of stalking. Both bridge crossings passed.
+- Two west gap tests lost the grip with the fallen Raptor in uncontrolled orientations. The lengthwise setup preserves the articulated pose and rotates the assembly once before pulling. The load crossed X -53 in 247 physics ticks with zero reported blocked ticks, followed by successful release, reacquisition, timeout and delivery. The same distance and timing limits apply. Check limb contacts and an open-lane control before changing grip physics.
+
 ## Timber crossings - December 13 evening
 
 - The empty route and loaded recovery passed on both trestles, including exactly one delivery credit. The final art pass added outboard sills and corrected the emission flag without changing deck or rail collision.

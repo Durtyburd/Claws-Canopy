@@ -372,6 +372,8 @@ namespace ClawCanopy.EditorTools
                         // The inner north stone trapped both controller sizes. Preserve
                         // the RNG sequence and the tested exit toward the middle stone.
                         var offset=side==1 && i==0 && j==2 ? new Vector3(.04f,0,.14f) : Vector3.zero;
+                        // Lower only the north-bank lip where Raptors stalled on their way to water.
+                        if (side==1 && i==7 && j==0) offset.y=-.18f;
                         ForestAccessBuilder.Place(group, "River outcrop", "RocksPreFabs/rock_" +
                             rng.Next(1,6) + "a.prefab", new Vector3(x + Range(rng,-1,1), -0.88f, z)+offset,
                             new Vector3(size * 1.7f, size, size * 1.45f), Range(rng,0,180), stone);

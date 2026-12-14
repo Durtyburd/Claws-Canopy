@@ -2,6 +2,18 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 5:46 AM Eastern
+
+RecoveryPrototype 15260920 passed forest smoke, audit, Windows build, environment host and highlight checks. Both bridge views and the night trail HUD reviewed. Real Raptor stalk advanced 0.737 m. Two uncontrolled west-gap pulls lost their grip beyond 5.5 m. A single setup rotation aligned the fallen Raptor lengthwise with the 2.30 m opening. The original distance and time gates passed in 247 ticks with no blocked status. No grip physics changes. Next recovery check needs matched crosswise and open-lane controls with limb contacts. HUD feedback for lost latched grips remains open.
+
+Online and Sound independently confirmed both waiting movement probes were rejected, one guest listener at 11 connected checkpoints and 2.72 m of motion on both peers after redeployment. No continuous audio evidence during the switches.
+
+## December 14, 5:36 AM Eastern
+
+Online verified two same-host rejoins in preview 5d677d2e. Guest IDs 4, 20 and 21 shared host 3. Waiting, one camera and listener, and movement on redeployment passed with isolated empty slots. Controls passed 55 groups. Retaining recent shop movement through deployment remains a policy question. Audio identified a possible one-frame listener range issue only in offline tests. Animation verified 238 staged Compy frames in 101902-046. Tail deformation improved with a peak 76 mm silhouette change. Keep the rig unchanged pending death and collision review.
+
+Lead lowered only outcrop 60 by 18 cm in the saved forest and builder. Ecosystem pinned historical test heights, passed 55 Raptor and five night checks. Preview 101853-981 restored the adopted position after both seam views. HUD review found no exposed void. Initial forest audit passed. The legacy smoke test assumed a random Raptor in grass. Retesting with a fresh animal in a verified existing bed.
+
 ## December 14, 5:09 AM Eastern
 
 CrewPreview 9DD20A23 rescue-pair-ct9_zx3f passed after synchronizing fixture-only truck transform and Rigidbody before measuring host range. Loopback endpoints and closed empty temporary slots verified. The host rejected guest pre-revival movement, accepted a fresh Reel press and stopped refreshing it after neutral. This exercised reliable guest commands with captured generation numbers, a stationary empty truck and no physical keyboard input. No natural packet delay or loaded towing claim. All 54 offline Controls groups and 11 rescue verifier tests passed. RecoveryPrototype 5F029C1B includes the return HUD and revival input generation. Both peers must update.

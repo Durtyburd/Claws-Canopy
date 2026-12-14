@@ -37,6 +37,7 @@ namespace ClawCanopy.Prototype
         private Light _light;
         private Light _remoteLight;
         private RiverNightView _weather;
+        [SerializeField] private GameObject fieldModel;
         private FieldTorch _torch;
         internal CrewRagdoll Fall { get; private set; }
         private FieldMenu _menu;
@@ -68,6 +69,17 @@ namespace ClawCanopy.Prototype
         // Silent opportunity to turn. Never expose a warning sound or HUD prompt.
         [SyncVar] private double _rearUntil;
         private PrototypeHuntTarget _rearSource;
+        internal float FootstepReach
+        {
+            get
+            {
+                if (!ExposedOnFoot || low || !_controller.enabled || !_controller.isGrounded) return 0;
+                var v=_controller.velocity;
+                float speedSquared=v.x*v.x+v.z*v.z;
+                return speedSquared>22 ? 12f : speedSquared>1 ? 6f : 0f;
+            }
+        }
+
         internal bool RearThreat => ExposedOnFoot && NetworkTime.time<_rearUntil;
         internal bool WarnRear(PrototypeHuntTarget source,double until)
         {
@@ -220,13 +232,14 @@ namespace ClawCanopy.Prototype
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = RenderSettings.fog ? RenderSettings.fogColor : new Color(0.009f, 0.014f, 0.024f);
             view.AddComponent<AudioListener>();
+            ForestAudio.Attach(_camera);
             _light = view.AddComponent<Light>(); _light.type = LightType.Spot;
             _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
             foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
             ForestFogView.Attach(_camera);
             _weather = new RiverNightView(_camera);
-            _torch = new FieldTorch(view.transform);
+            _torch = new FieldTorch(view.transform,fieldModel);
             _menu = new FieldMenu();
             Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
             if (Debug.isDebugBuild)
@@ -787,26 +800,6 @@ namespace ClawCanopy.Prototype
             }
             _boarding = Mathf.Clamp01(_boarding+Time.fixedDeltaTime/2);
             if (_boarding >= 1) Session.RequestDeparture(this);
-        }
-
-        private void DrawOrbital(PrototypeRun run)
-        {
-            if (!run) return;
-            float x = Screen.width/2f-170, y = Screen.height*0.71f;
-            if (run.DepartureTime>0)
-                GUI.Box(new Rect(x,y-34,340,30),$"BOARD NOW   /   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost");
-            if (Seated)
-            {
-                GUI.Box(new Rect(x,y,340,42),"Look up and hold E to launch   /   Space to stand");
-                GUI.color = Color.cyan;
-                GUI.DrawTexture(new Rect(x+8,y+28,324*_boarding,6),Texture2D.whiteTexture);
-                GUI.color = Color.white;
-            }
-            else if (!string.IsNullOrEmpty(_launchNotice))
-                GUI.Box(new Rect(x,y,340,30),_launchNotice);
-            else if (run.IsNightActive && IsAtBase)
-                GUI.Box(new Rect(x,y,340,30),transform.position.x>3 ?
-                    "G unload   /   Clear pad   /   E red switch" : "Aim at a pod chair and press E to board");
         }
 
 #if UNITY_EDITOR

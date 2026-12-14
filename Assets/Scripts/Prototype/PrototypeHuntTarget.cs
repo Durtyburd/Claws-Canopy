@@ -121,6 +121,30 @@ namespace ClawCanopy.Prototype
             TakeDamage(damage);
         }
 
+        // A footstep can turn an animal, but cannot supply sight or an attack target.
+        private float _listenUntil, _listenAgain;
+        private Vector3 _stepPoint;
+        private void ListenForCrew()
+        {
+            if (Time.time<_listenAgain || _provoked || _strikeVictim || AmbushActive ||
+                HerdFleeing || TreeGoal.HasValue || _raptorAction!=RaptorAction.None ||
+                Animal?.State is Wildlife.Activity.Flee or Wildlife.Activity.Hunt) return;
+            float nearest=float.PositiveInfinity;
+            foreach(var person in PrototypePlayer.Active)
+            {
+                float reach=person.FootstepReach;
+                if (reach<=0) continue;
+                var foot=person.transform.position;
+                float distance=Vector3.Distance(foot,transform.position);
+                if(distance>=nearest || distance>reach) continue;
+                nearest=distance;
+                _stepPoint=foot;
+            }
+            if(float.IsPositiveInfinity(nearest)) return;
+            _listenUntil=Time.time+1.15f;
+            _listenAgain=Time.time+4;
+        }
+
         // Publish state transitions only. Tree cover has its own shared peek clock.
         [SyncVar] private bool _lowCover;
         internal bool Concealing => !dead && (TreeHiding || FogHiding || _lowCover);
@@ -152,7 +176,12 @@ namespace ClawCanopy.Prototype
                 // A grazer or Pachy may freeze before defending its space.
                 // Avoid trapping an animal in an endless stare or stopping flight.
                 bool defensive=_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "Pachycephalosaurus";
-                if (seen) AlertGroup(seen,nearest);
+                if (seen)
+                {
+                    _listenUntil=0;
+                    AlertGroup(seen,nearest);
+                }
+                else ListenForCrew();
                 ObserveEncounter(seen,nearest);
                 ObserveTreeCover(seen,nearest);
                 if(!TreeGoal.HasValue && !AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
@@ -194,7 +223,16 @@ namespace ClawCanopy.Prototype
                 // Store a sight sample, never the hidden player's live location. A missed
                 // perception tick clears the sample and immediately stops the stalk.
                 _stalkPoint = WaitingInCover && seen != null ? seen.transform.position : (Vector3?)null;
-                if (!WaitingInCover && _provoked && seen != null)
+                // A Rex can pursue a sighting without permanent provocation.
+                bool huntCrew = _cargo.SpeciesKey=="TRex" && seen && seen.ExposedOnFoot &&
+                    (!WaitingInCover && (nearest<=10 || !TreeGoal.HasValue));
+                if (huntCrew && nearest<=10)
+                {
+                    if (TreeGoal.HasValue) LeaveTree();
+                    WaitingInCover=false;
+                    _breakCoverUntil=Time.time+5;
+                }
+                if (!WaitingInCover && (_provoked || huntCrew) && seen != null)
                 {
                     if (_target != seen) _memory.Clear();
                     _target = seen; _seesTarget = true;
@@ -204,6 +242,16 @@ namespace ClawCanopy.Prototype
             if (UpdateEncounter()) return;
             if (TickTreeCover(Time.deltaTime)) return;
             if (HerdFleeing) { MoveHerdFlight(Time.deltaTime); return; }
+            if(Time.time<_listenUntil && !_provoked && !_strikeVictim && !WaitingInCover &&
+                _meal==Wildlife.Activity.Rest && (_target==null || !_memory.HasRecentEvidence(Time.time, searchSeconds)))
+            {
+                var sound=_stepPoint-transform.position;
+                sound.y=0;
+                if(sound.sqrMagnitude>.01f)
+                    transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(sound),160*Time.deltaTime);
+                RecordMovementMode("Listen");
+                return;
+            }
             if(Watching && !_provoked)
             {
                 RecordMovementMode("Watch");
@@ -233,7 +281,7 @@ namespace ClawCanopy.Prototype
                 }
                 return;
             }
-            if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
+            if ((!_provoked && _cargo.SpeciesKey!="TRex") || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
             {
                 RecordMovementMode("Ecology");
                 Animal?.Move(Time.deltaTime);

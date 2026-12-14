@@ -186,12 +186,11 @@ namespace ClawCanopy.Prototype
                 else if (Mathf.Abs(transform.position.x-PrototypeDeliveryBay.Pod.x)<3.3f &&
                     Mathf.Abs(transform.position.z-PrototypeDeliveryBay.Pod.z)<3.1f)
                     Prompt(620,$"{KeyName(FieldAction.Forward)}  Walk out through the open hatch");
-                else if (IsAtBase && run && run.IsNightActive)
-                    Prompt(620,transform.position.x>3 ? $"Place loose cargo on pad   Clear pad   {KeyName(FieldAction.Use)} Red switch" :
-                        $"{KeyName(FieldAction.Use)} Board pod chair   {KeyName(FieldAction.Service)} Service");
+                else if (IsAtBase && charge<=20 && run && run.IsNightActive)
+                    Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge");
             }
             if (recovery!=null) Prompt(659,recovery);
-            else if (!InShip && truckId==0 && charge<=20) Prompt(659,$"Low flashlight power   /   {KeyName(FieldAction.Service)}  Recharge at base",true);
+            else if (!IsAtBase && truckId==0 && charge<=20) Prompt(659,$"Low flashlight power   /   {KeyName(FieldAction.Service)}  Recharge at base",true);
             else if (truckId==0 && !InShip && (Mouse.current!=null && Mouse.current.scroll.ReadValue().y!=0 ||
                 Keyboard.current?[FieldKeys.For(FieldAction.Light)].wasPressedThisFrame==true || Mouse.current?.middleButton.wasPressedThisFrame==true))
                 _lightHintUntil=Time.unscaledTime+3;

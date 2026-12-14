@@ -31,6 +31,7 @@ namespace ClawCanopy.Prototype
                 _backup.aspect=384f/144f;
                 _backup.allowHDR=false;
                 _backup.allowMSAA=false;
+                ForestFogView.Attach(_backup);
             }
             _backup.transform.SetPositionAndRotation(truck.transform.TransformPoint(0,2.6f,-2.95f),
                 truck.transform.rotation*Quaternion.Euler(19,180,0));

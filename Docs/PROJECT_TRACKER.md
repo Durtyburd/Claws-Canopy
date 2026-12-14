@@ -2,6 +2,16 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 10:43 PM Eastern
+
+Fixed the frozen replacement skins. The Animator could not see its sibling renderer. Before the change five advancing walk clips produced zero baked motion. The sixth animal stayed in idle. The production driver now evaluates living rigs. The test no longer overrides culling. Walk, run, attack and idle moved on six visible meshes, both leap checks passed, and a separate autonomous forest test measured clip, travel and skin movement for all six species.
+
+Nightly starts now sample grounded locations and preserve social groups. Nearby footsteps cause a bounded turn and exposed players can attract the Rex without provoking it first. The chair hint requires aiming at a seat. The first-person field view uses the supplied artwork and the local forest listener plays an original loop and three randomized calls. The preview logged advancing loop samples at full master volume. Mix quality and longer co-op performance still need playtesting.
+
+## December 13, 10:25 PM Eastern
+
+RecoveryPrototype built at 10:23 PM and passed environment checks. Source milestone 55991e6. Lead retains the build queue. No specialist launches during play. Animator measures Rex hull and skin drift on bridges. Online prepares a live fog shelter check, Ecosystem checks staging geometry, and HUD reviews camera depth. Controls tests guest purchase persistence and Audio models ambient timing offline.
+
 ## December 13 evening checkpoint
 
 Three fog banks occupy the northwest, southwest and southeast clearings. All six species can seek a reachable screen against a last-seen player. Tree cover takes priority. Fog limits sight along individual rays, including wildlife sight, independently of the HUD exposure meter. The development fog check measured stronger distant contrast loss in both views at the northwest bank. Its elevated camera avoids the ferns. All six shelter approaches passed on simulated ground. A natural hunt through the three clearings remains to be observed.

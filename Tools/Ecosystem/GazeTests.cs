@@ -69,6 +69,7 @@ namespace ClawCanopy.Prototype
         // Isolate the rear grab and death system. The real nonlethal strike
         // still executes both the wind-up and contact revalidation.
         public bool ExposedOnFoot=>false;
+        public float FootstepReach;
         public bool LethalImpact(float damage)=>false;
         internal bool WarnRear(PrototypeHuntTarget actor,double until)=>false;
         internal void ClearRear(PrototypeHuntTarget actor) {}
@@ -308,6 +309,25 @@ namespace ClawCanopy.Prototype
             foreach(int fps in new[]{15,30,60,120})
             {
                 Time.deltaTime=1f/fps;
+                var rex=Spawn("TRex");
+                rex.Tick();
+                Check(rex.Mode=="CrewPursuit","unprovoked visible crew ignored");
+                rex=Spawn("TRex");
+                Physics.Wall=true;
+                rex.Tick();
+                Check(rex.Mode!="CrewPursuit","unseen crew acquired");
+                var listener=Spawn("Pachycephalosaurus");
+                person.transform.position=listener.transform.position-Vector3.forward*4;
+                person.FootstepReach=6;
+                listener.Tick();
+                Check(listener.Mode=="Listen" && !listener.Watching,"footsteps gave sight or were ignored");
+                person.FootstepReach=0;
+                Advance(listener,1.7f);
+                Check(listener.Mode!="Listen","footstep turn did not expire");
+                listener=Spawn("Pachycephalosaurus");
+                person.transform.position=listener.transform.position-Vector3.forward*4;
+                listener.Tick();
+                Check(listener.Mode!="Listen","silent player heard");
                 IndependentSight();
                 Sight();
                 foreach(string species in new[]{"Iguanodon","Parasaurolophus","Pachycephalosaurus"})

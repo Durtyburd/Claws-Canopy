@@ -41,5 +41,7 @@ Shader "ClawCanopy/HeldTorch"
             }
             ENDHLSL
         }
+        UsePass "Universal Render Pipeline/Unlit/DEPTHNORMALSONLY"
+        UsePass "Universal Render Pipeline/Unlit/DEPTHONLY"
     }
 }

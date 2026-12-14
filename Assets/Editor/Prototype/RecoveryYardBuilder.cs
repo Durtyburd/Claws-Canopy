@@ -158,7 +158,12 @@ namespace ClawCanopy.EditorTools
 
                 var player = new GameObject("PrototypePlayer");
                 var cc = player.AddComponent<CharacterController>(); cc.height = 1.8f; cc.center = Vector3.up * 0.9f; cc.radius = 0.3f;
-                player.AddComponent<NetworkIdentity>(); player.AddComponent<PrototypePlayer>(); NetworkPose(player);
+                player.AddComponent<NetworkIdentity>();
+                var crew = new SerializedObject(player.AddComponent<PrototypePlayer>());
+                crew.FindProperty("fieldModel").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    "Assets/Free-Low Poly Stylized Weapons-Hand Painted/Prefabs/Weapon_2.prefab");
+                crew.ApplyModifiedPropertiesWithoutUndo();
+                NetworkPose(player);
                 var torso = Cube("Player visual", new Vector3(0, 0.9f, 0), new Vector3(0.45f, 1.6f, 0.4f), steel);
                 torso.transform.SetParent(player.transform, false); UnityEngine.Object.DestroyImmediate(torso.GetComponent<Collider>());
                 var playerPrefab = SavePrefab(player, "Player");

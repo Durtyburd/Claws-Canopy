@@ -114,6 +114,9 @@ namespace ClawCanopy.Prototype
             CacheReferences();
             if (_animator)
             {
+                // The visible replacement skin is a sibling of the imported rig.
+                // Unity only sees disabled source renderers below this Animator.
+                _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 foreach(var bone in _animator.GetComponentsInChildren<Transform>(true))
                 {
                     int index=System.Array.IndexOf(LeapNames,bone.name);

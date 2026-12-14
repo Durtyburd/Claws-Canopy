@@ -15,9 +15,10 @@ namespace ClawCanopy.Prototype
 
         // A single reusable mesh and palette survive local camera replacement on reconnect.
         private static Mesh _barrel;
+        private static readonly System.Collections.Generic.Dictionary<Material,Material> Finishes = new();
         private static Material _rubber, _alloy, _brass, _dark, _red, _white;
 
-        internal FieldTorch(Transform camera)
+        internal FieldTorch(Transform camera, GameObject fieldModel)
         {
             if (!_barrel) _barrel = MakeBarrel();
             if (!_rubber)
@@ -31,11 +32,13 @@ namespace ClawCanopy.Prototype
             }
 
             _root = new GameObject("Field lamp");
-            var grip = _root.transform;
-            grip.SetParent(camera,false);
+            _root.transform.SetParent(camera,false);
+            if (fieldModel) AddSurveyProp(_root.transform,fieldModel);
+            var grip = new GameObject("Lamp").transform;
+            grip.SetParent(_root.transform,false);
             // Metres in camera space. Even the nearest grip edge clears the 8 cm near plane.
-            grip.localPosition = new Vector3(.134f,-.124f,.176f);
-            grip.localRotation = Quaternion.Euler(-5,-7,0);
+            grip.localPosition = new Vector3(-.134f,-.124f,.176f);
+            grip.localRotation = Quaternion.Euler(-5,7,0);
             Part(grip, "Grip", 0,.101f,.021f,_rubber);
             Part(grip, "Switch housing", .084f,.023f,.023f,_alloy);
             var mount = Part(grip, "Switch guard", .076f,.008f,.012f,_dark).transform;
@@ -54,6 +57,34 @@ namespace ClawCanopy.Prototype
             Part(_head, "Guard", .034f,.019f,.035f,_dark);
             _rim = Part(_head, "Filter ring", .041f,.003f,.036f,_dark);
             Show(false,false,true,.5f);
+        }
+
+        // Decorative first-person silhouette only. Shares the field visibility and
+        // camera lifetime of the lamp, with no colliders or gameplay state.
+        private static void AddSurveyProp(Transform parent, GameObject source)
+        {
+            var model=Object.Instantiate(source,parent,false).transform;
+            model.localPosition=new Vector3(.133f,-.174f,.173f);
+            model.localRotation=Quaternion.Euler(-4,-7,-3);
+            model.localScale=Vector3.one*.56f;
+            foreach(var part in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                part.shadowCastingMode=ShadowCastingMode.Off;
+                var original=part.sharedMaterial;
+                if (!original || !original.HasProperty("_BaseMap")) continue;
+                if (Finishes.TryGetValue(original,out var cached) && cached)
+                {
+                    part.sharedMaterial=cached;
+                    continue;
+                }
+                var texture=original.GetTexture("_BaseMap");
+                if (!texture) continue;
+                var material=new Material(original);
+                part.sharedMaterial=Finishes[original]=material;
+                material.EnableKeyword("_EMISSION");
+                material.SetTexture("_EmissionMap",texture);
+                material.SetColor("_EmissionColor",Color.white*.32f);
+            }
         }
 
         /// <summary>Follow the actual eased beam focus, from zero (wide) to one (narrow).</summary>

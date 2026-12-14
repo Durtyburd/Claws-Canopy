@@ -96,6 +96,53 @@ namespace ClawCanopy.Prototype
                 Require(Time.realtimeSinceStartup < deadline, "Deployment timeout");
                 yield return null;
             }
+            foreach(var animal in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None))
+                File.AppendAllText(_trace,$"spawn {animal.GetComponent<PrototypeCarcass>().SpeciesKey} {animal.transform.position:F3}\n");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-cs-field-motion")>=0)
+            {
+                var roster=FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
+                var seen=new HashSet<string>();
+                var previous=new Dictionary<PrototypeHuntTarget,(Vector3 feet,Vector3[] points)>();
+                var mesh=new Mesh();
+                for(int tick=0;tick<60 && seen.Count<6;tick++)
+                {
+                    yield return new WaitForSeconds(.35f);
+                    yield return _rendered;
+                    foreach(var animal in roster)
+                    {
+                        if(!animal || animal.IsDead) continue;
+                        string species=animal.GetComponent<PrototypeCarcass>().SpeciesKey;
+                        if(seen.Contains(species)) continue;
+                        var skin=Array.Find(animal.GetComponentsInChildren<SkinnedMeshRenderer>(),s=>s.enabled);
+                        skin.BakeMesh(mesh);
+                        var points=mesh.vertices;
+                        var feet=animal.transform.position;
+                        if(previous.TryGetValue(animal,out var last))
+                        {
+                            var delta=feet-last.feet;
+                            delta.y=0;
+                            if(delta.magnitude>.12f)
+                            {
+                                var clips=animal.GetComponentInChildren<Animator>().GetCurrentAnimatorClipInfo(0);
+                                string clip=clips.Length>0 ? clips[0].clip.name : "";
+                                float peak=0;
+                                for(int n=0;n<points.Length;n++)
+                                    peak=Mathf.Max(peak,skin.transform.TransformVector(points[n]-last.points[n]).magnitude);
+                                if ((clip.Contains("Walk")||clip.Contains("Run")) && peak>.005f)
+                                {
+                                    File.AppendAllText(_trace,$"field {species} mode={animal.SampleMovementMode} travel={delta.magnitude:F3} clip={clip} peak={peak:F4}\n");
+                                    seen.Add(species);
+                                }
+                            }
+                        }
+                        previous[animal]=(feet,points);
+                    }
+                }
+                Destroy(mesh);
+                _passed=seen.Count;
+                Finish(_passed==6,"Autonomous travel and skin motion, no staged poses or screenshots");
+                yield break;
+            }
             foreach (var actor in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None))
             {
                 actor.enabled = false;
@@ -183,7 +230,11 @@ namespace ClawCanopy.Prototype
             var body = actor.GetComponent<PrototypeCarcass>();
             Require(visual && visual.isActiveAndEnabled && animator && animator.enabled &&
                 body.Body.isKinematic && !animator.applyRootMotion, "Expected active in-place visual");
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            // Keep production culling. Measure deformation independently of actor translation.
+            var skin = Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
+            Require(skin && skin.enabled, "Missing rendered skin");
+            var baked = new Mesh();
+            File.AppendAllText(_trace, $"{species} culling={animator.cullingMode} skin={skin.name}\n");
             var root = actor.transform;
             root.SetPositionAndRotation(new Vector3(0, 150, 0), Quaternion.identity);
             var size = body.FittedDimensionsMetres;
@@ -206,6 +257,8 @@ namespace ClawCanopy.Prototype
                 string sample = "", previousSample = "";
                 bool passed = false;
                 int lastHash = 0;
+                Vector3[] baseline = null;
+                float maxMotion = 0, firstTime = 0;
                 while (elapsed < 5)
                 {
                     // Apply input before LateUpdate, then read the rendered Animator, never its next state.
@@ -229,11 +282,30 @@ namespace ClawCanopy.Prototype
                     }
                     previousSample = sample;
                     if (transition || info.fullPathHash != expected || clip == "<none>") { first = -1; continue; }
-                    if (first < 0) first = info.normalizedTime;
+                    if (first < 0)
+                    {
+                        first = info.normalizedTime;
+                        firstTime = elapsed;
+                        skin.BakeMesh(baked);
+                        baseline = baked.vertices;
+                    }
+                    if (elapsed-firstTime < .22f) continue;
                     if (info.normalizedTime <= first || (phase == "Attack" ? info.normalizedTime < .35f :
                         elapsed < (phase == "Run" ? .85f : .45f))) continue;
                     Require((travel - Vector3.forward * (speed * elapsed)).magnitude < .002f,
                         "Unexpected root movement " + sample);
+                    skin.BakeMesh(baked);
+                    var current = baked.vertices;
+                    double squareSum = 0;
+                    for (int i=0; i<current.Length; i++)
+                    {
+                        float amount = skin.transform.TransformVector(current[i]-baseline[i]).magnitude;
+                        maxMotion = Mathf.Max(maxMotion,amount);
+                        squareSum += amount*amount;
+                    }
+                    double rms = Math.Sqrt(squareSum/current.Length);
+                    File.AppendAllText(_trace,$"{species} {phase} visible={skin.isVisible} rms={rms:F6} peak={maxMotion:F6}\n");
+                    Require(rms > .0001 && skin.isVisible, "Frozen or hidden " + sample);
                     Capture(species + "-" + phase);
                     File.AppendAllText(_trace, $"PASS firstNormalized={first:F4} {sample}\n");
                     passed = true;
@@ -241,6 +313,7 @@ namespace ClawCanopy.Prototype
                 }
                 Require(passed, "No advancing settled state " + sample);
             }
+            Destroy(baked);
         }
 
         private void SetupCamera()

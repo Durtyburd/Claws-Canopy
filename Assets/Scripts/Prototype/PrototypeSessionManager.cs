@@ -217,12 +217,12 @@ namespace ClawCanopy.Prototype
                 largeHuntLocations != null && largeHuntLocations.Length > 0)
             {
                 foreach (var point in smallHuntLocations)
-                    if (point != null) SpawnTarget(smallTargetPrefab, point.position);
+                    if (point != null) SpawnForest(smallTargetPrefab, point.position);
                 foreach (var point in largeHuntLocations)
-                    if (point != null) SpawnTarget(largeTargetPrefab, point.position);
+                    if (point != null) SpawnForest(largeTargetPrefab, point.position);
                 SpawnAdditionalHunts();
-                SeedGroup(_compy,5,new Vector3(-39,0,39));
-                SeedGroup(_pachy,2,new Vector3(34,0,108));
+                SpawnForest(_compy,new Vector3(-39,0,39),5);
+                SpawnForest(_pachy,new Vector3(34,0,108),2);
                 return;
             }
             SpawnTarget(smallTargetPrefab, new Vector3(-12f, 1.1f, 35f));
@@ -231,26 +231,58 @@ namespace ClawCanopy.Prototype
             SpawnTarget(largeTargetPrefab, new Vector3(0f, 1.8f, 55f));
         }
 
-        // Vary the group centre and spacing while preserving the driving lanes and
-        // rejecting obstructed feet. Ground is sampled instead of assuming a flat map.
-        private void SeedGroup(GameObject prefab,int count,Vector3 centre)
+        // Pick a new home for each animal or group on the host. The authored
+        // clearings remain fallback points for maps without shaped terrain.
+        private void SpawnForest(GameObject prefab, Vector3 fallback, int count=1)
         {
             if (!prefab) return;
             var motor=prefab.GetComponent<CharacterController>();
-            centre.x+=_nightRandom.Next(-8,9);
-            centre.z+=_nightRandom.Next(-6,7);
-            for (int i=0; i<80 && count>0; i++)
+            var size=prefab.GetComponent<PrototypeCarcass>().FittedDimensionsMetres;
+            float radius=Mathf.Max(.55f,motor.radius,size.x*.5f);
+            Vector3 home=fallback;
+            for(int member=0; member<count; member++)
             {
-                float x=centre.x+_nightRandom.Next(-11,12);
-                float z=centre.z+_nightRandom.Next(-10,11);
-                if (!Physics.Raycast(new Vector3(x,50,z),Vector3.down,out var hit,55,~0,QueryTriggerInteraction.Ignore)
-                    || hit.normal.y<.84f || !hit.collider.name.Contains("shaped forest terrain")) continue;
-                Vector3 at=hit.point+Vector3.up*.08f;
-                float radius=Mathf.Max(.55f,motor.radius);
-                if (Physics.CheckCapsule(at+Vector3.up*radius,at+Vector3.up*(radius+motor.height),
-                    radius,~0,QueryTriggerInteraction.Ignore)) continue;
-                SpawnTarget(prefab,at);
-                count--;
+                bool placed=false;
+                for(int attempt=0;attempt<120;attempt++)
+                {
+                    float x,z;
+                    if(member==0)
+                    {
+                        x=_nightRandom.Next(-118,119);
+                        z=_nightRandom.Next(2)==0 ? _nightRandom.Next(3,56) : _nightRandom.Next(85,135);
+                    }
+                    else
+                    {
+                        x=home.x+_nightRandom.Next(-10,11);
+                        z=home.z+_nightRandom.Next(-10,11);
+                    }
+                    if(Mathf.Abs(x)>128 || z>140 || Mathf.Abs(z-70)<12 ||
+                       x*x+z*z<35*35 || !Physics.Raycast(new Vector3(x,50,z),Vector3.down,out var hit,
+                           55,~0,QueryTriggerInteraction.Ignore) || hit.normal.y<.90f ||
+                       !hit.collider.name.Contains("shaped forest terrain")) continue;
+                    var at=hit.point+Vector3.up*.08f;
+                    bool crowded=false;
+                    foreach(var other in _spawnedTargets)
+                    {
+                        if(!other) continue;
+                        var gap=at-other.transform.position;
+                        gap.y=0;
+                        float separation=member==0 ? 24f : Mathf.Max(2f,
+                            .51f*(size.z+other.GetComponent<PrototypeCarcass>().FittedDimensionsMetres.z));
+                        if(gap.sqrMagnitude<separation*separation) { crowded=true; break; }
+                    }
+                    if(crowded || Physics.CheckCapsule(at+Vector3.up*radius,at+Vector3.up*(radius+motor.height),
+                        radius,~0,QueryTriggerInteraction.Ignore)) continue;
+                    var rotation=Quaternion.Euler(0,_nightRandom.Next(360),0);
+                    var forward=rotation*Vector3.forward;
+                    if(!ForestHabitat.CanStep(at,at+forward*Mathf.Max(1f,size.z*.5f),motor) ||
+                       !ForestHabitat.CanStep(at,at-forward*Mathf.Max(.5f,size.z*.45f),motor)) continue;
+                    if(member==0) home=at;
+                    SpawnTarget(prefab,at,rotation);
+                    placed=true;
+                    break;
+                }
+                if(!placed && member==0) SpawnTarget(prefab,fallback);
             }
         }
 
@@ -262,15 +294,13 @@ namespace ClawCanopy.Prototype
                 {
                     var prefab=additionalLargeTargetPrefabs[i];
                     var point=additionalLargeHuntLocations[i].position;
-                    SpawnTarget(prefab,point);
-                    if (prefab.GetComponent<PrototypeCarcass>()?.SpeciesKey=="Parasaurolophus")
-                        SeedGroup(prefab,2,point);
+                    SpawnForest(prefab,point,prefab.GetComponent<PrototypeCarcass>()?.SpeciesKey=="Parasaurolophus" ? 3 : 1);
                 }
         }
 
-        private void SpawnTarget(GameObject prefab, Vector3 position)
+        private void SpawnTarget(GameObject prefab, Vector3 position, Quaternion? facing=null)
         {
-            GameObject instance = Instantiate(prefab, position, Quaternion.identity);
+            GameObject instance = Instantiate(prefab, position, facing ?? Quaternion.identity);
             NetworkServer.Spawn(instance);
             _spawnedTargets.Add(instance);
         }

@@ -80,6 +80,13 @@ namespace ClawCanopy.Prototype
         private Material _material;
         private Mesh _mesh;
         private MeshRenderer _surface;
+        private Camera _owner;
+        private void OnEnable() => RenderPipelineManager.beginCameraRendering += SelectCamera;
+        private void OnDisable() => RenderPipelineManager.beginCameraRendering -= SelectCamera;
+        private void SelectCamera(ScriptableRenderContext context, Camera current)
+        {
+            if (_surface) _surface.forceRenderingOff = current != _owner;
+        }
         internal static void Attach(Camera camera)
         {
             var shader=Resources.Load<Shader>("ForestFog");
@@ -89,6 +96,7 @@ namespace ClawCanopy.Prototype
             go.transform.SetParent(camera.transform,false);
             go.transform.localPosition=Vector3.forward;
             var effect=go.AddComponent<ForestFogView>();
+            effect._owner=camera;
             effect._mesh=new Mesh { name="Mist screen triangle",
                 vertices=new[]{new Vector3(-1,-1),new Vector3(-1,3),new Vector3(3,-1)},
                 triangles=new[]{0,1,2} };

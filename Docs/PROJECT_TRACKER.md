@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:45 AM Eastern
+
+Lead reverified all eight guest images and 52 negative controls, plus the offline driver step and mapped drive tests. Visual evidence covers the two reviewed 960×540 layouts. Online owns a separate opt-in three-process contention trial with two guests on normal local networking. Require same frame and server timestamp for a simultaneous claim, otherwise record timing as inconclusive. The full Rex rest diagnostic is ready. Hold the next build until the new player route partial is present.
+
+## December 14, 8:44 AM Eastern
+
+Published 40da8ce. Existing CrewPreview 134330-076 confirmed version 2 Raptor receipt “Launched 1 specimen”, $90 cash and 90 quota once. Direct server control remains separate from mapped play. Ecosystem owns ReturnHaulCheck and the new player-operated pickup, secure, cab, short drive and exit trial. Animator owns RexReturnPair and offline full-rest coverage. The archived five-point death record cannot establish all 4,322 positions, so a fresh opt-in capture is planned. Controls and Sound check input and step transitions independently. HUD owns offline delivery image checks. Online reviews simultaneous pad presses. Lead holds serial builds until both dev fixtures are ready. No new policy decisions.
+
 ## December 14, 8:33 AM Eastern
 
 Main RecoveryPrototype F08A42F6 passed environment-package. CrewPreview guest switch 05cbae7f contract and aeec3f50 base paid $112 and $90 once respectively. Both success images read “Launched 1 specimen”. The mixed rescue message uses the same singular form. Controls 64/64, nine paired verifier groups and five haul text checks passed.

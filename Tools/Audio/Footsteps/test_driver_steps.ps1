@@ -58,6 +58,9 @@ namespace ClawCanopy.Prototype {
     int DriveAxes(int input,bool driving)=>input;
     void CancelDragging(string reason){}
     void UpdateBackupView(){}
+    // LeaveTruck now sends the denial notice. No transport or HUD in this replay.
+    readonly object connectionToClient=new object();
+    void TargetExitBlocked(object owner,uint id)=>Check(owner==connectionToClient && id==truckId,"denial owner");
     static class Physics { public const int DefaultRaycastLayers=0; }
     enum QueryTriggerInteraction { Ignore }
     static class Time { public const float deltaTime=.05f; }
@@ -75,8 +78,74 @@ namespace ClawCanopy.Prototype {
         transform.position=seat; Frame(); return _truck;
     }
     void At(Vector3 pos){transform.position=pos;Frame();}
+    void Advance(string surface,float dz,int samples=1){
+        road.name=surface;
+        for(int i=0;i<samples;i++)At(transform.position+new Vector3{z=dz});
+    }
+    static void ReturnSurfaces(){
+        const string dirt="Dirt route - Return road", leaves="South shaped forest terrain";
+        const string yard="Dirt route - Camp yard", pad="Processing platform";
+        // Relative positions only. The winning support is supplied on each sample.
+        var walk=new Driver();
+        walk.Frame();
+        walk.Advance(dirt,.2f,9);
+        walk.Advance(dirt,0,12);
+        Check(walk._steps.Played==0,"idle at 1.8 m");
+        walk.Advance(leaves,.2f);
+        Check(walk._steps.Played==1 && walk._steps.LastStep.StartsWith("leaves_walk_"),
+              "mapped crossing lost phase or selected old surface");
+        walk.Advance(leaves,.2f,9);
+        Check(walk._steps.Played==1,"early return crossing");
+        walk.Advance(yard,.1f);
+        Check(walk._steps.Played==2 && walk._steps.LastStep.StartsWith("dirt_walk_"),
+              "mapped return lost fractional remainder");
+
+        // Guest motor stays disabled. Put an unknown hit immediately after
+        // dismount, then cross a second unmapped patch just short of a contact.
+        var ride=new Driver();
+        ride.Frame();
+        ride.Advance(dirt,.2f,9);
+        ride.Enter();
+        ride.Advance(dirt,.25f,24);
+        ride.truckId=0;
+        ride.road.name=pad;
+        ride.At(landing);
+        ride.Advance(pad,.2f,12);
+        ride.Advance(leaves,.2f,10); // first sample anchors, then 1.8 m
+        Check(!ride._controller.enabled && ride._steps.Played==0,"cab or platform phase leaked");
+        ride.Advance(pad,.2f);
+        ride.Advance(yard,.2f,10);
+        Check(ride._steps.Played==0,"unmapped hit failed to clear partial step");
+        ride.Advance(yard,.2f);
+        Check(ride._steps.Played==1 && ride._steps.LastStep.StartsWith("dirt_walk_"),
+              "no new contact after supported yard travel");
+
+        // At 50 ms, 8*dt+.08 = .48 m. Straddle the correction cutoff without
+        // relying on exact float equality. Neither input is a measured network trace.
+        foreach(float correction in new[]{.47f,.49f}){
+            var guest=new Driver();
+            guest.Frame();
+            guest.Advance(dirt,.2f,9);
+            guest.Enter();
+            guest.truckId=0;
+            guest.road.name=leaves;
+            guest.At(landing);
+            guest.Advance(leaves,correction);
+            guest.Advance(leaves,0,4);
+            guest.Advance(leaves,.2f,7);
+            Check(guest._steps.Played==0,"premature dismount contact");
+            guest.Advance(yard,.1f); // 1.97 m including accepted correction, otherwise 1.50 m
+            int expected=correction<.48f?1:0;
+            Check(guest._steps.Played==expected,"dismount correction gate "+correction);
+            guest.Advance(yard,.15f,3);
+            Check(guest._steps.Played==1 && guest._steps.LastStep.StartsWith("dirt_walk_"),
+                  "wrong material or duplicate after dismount "+correction);
+        }
+        Console.WriteLine("PASS dirt/leaves continuity, cab and unmapped resets, 0.47/0.49 m dismount corrections.");
+    }
     public static void Run(string[] names){
         foreach(string n in names)clips.Add(n,new AudioClip());
+        ReturnSurfaces();
         var p=new Driver();
         for(int i=0;i<=10;i++)p.At(new Vector3{z=i*.2f});
         Check(p._steps.Played==1 && p._steps.Playing,"approach");

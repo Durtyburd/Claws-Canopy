@@ -23,6 +23,11 @@ namespace ClawCanopy.Prototype
         private string folder,result,trial,phase,fault;
         private float oldDelta,deadline;
         private bool owns,finished,sampling;
+        private bool attack,clearStart;
+        private const float GoalX=-53f;
+        private StreamWriter clearance;
+        private int contaminants;
+        private int Expected => attack ? 10 : 6;
         private PrototypeSessionManager manager;
         private PrototypePlayer player;
         private PrototypeCarcass cargo;
@@ -59,9 +64,14 @@ namespace ClawCanopy.Prototype
             string[] args=Environment.GetCommandLineArgs();
             if (!Debug.isDebugBuild || Application.isBatchMode ||
                 args.Count(x=>x=="-csdev")!=1 || args.Count(x=>x=="-cs-west-drag-check")!=1 ||
+                args.Count(x=>x=="-cs-west-drag-attack")>1 ||
+                args.Count(x=>x=="-cs-west-drag-clear")>1 ||
                 args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) &&
-                    x!="-csdev" && x!="-cs-west-drag-check")) return;
+                    x!="-csdev" && x!="-cs-west-drag-check" && x!="-cs-west-drag-attack" &&
+                    x!="-cs-west-drag-clear")) return;
             var check=new GameObject("West drag capture").AddComponent<WestDragCheck>();
+            check.attack=args.Contains("-cs-west-drag-attack");
+            check.clearStart=args.Contains("-cs-west-drag-clear");
             check.StartCoroutine(check.Guard());
         }
 
@@ -91,7 +101,7 @@ namespace ClawCanopy.Prototype
                     if (road) Require(road.enabled && lower.enabled==!restoring && upper.enabled==!restoring,"Lane state changed");
                     if (owns) Require(player && player.IsAlive && player.isLocalPlayer && player.isServer &&
                         !player.GripLatched && NetworkServer.connections.Count==1 && manager.Run.IsNightActive,"Lost solo host");
-                    if (!work.MoveNext()) { Finish(completed==6?null:"Incomplete matrix"); yield break; }
+                    if (!work.MoveNext()) { Finish(completed==Expected?null:"Incomplete matrix"); yield break; }
                 }
                 catch (Exception e) { Finish(e.ToString()); yield break; }
                 yield return work.Current;
@@ -124,7 +134,7 @@ namespace ClawCanopy.Prototype
             foreach (var writer in logs)
                 try { writer.Dispose(); } catch (Exception e) { error+=" Flush "+e; }
             if (pad) Destroy(pad);
-            string line=$"{(error==null?"PASS":"FAIL")} {completed}/6 {folder} capture only. See outcomes.csv. {error}";
+            string line=$"{(error==null?"PASS":"FAIL")} {completed}/{Expected} {folder} capture only. See outcomes.csv. {error}";
             if (result!=null) File.WriteAllText(result,line);
             if (error==null) Debug.Log(line); else Debug.LogError(line);
             Application.runInBackground=true;
@@ -195,6 +205,12 @@ namespace ClawCanopy.Prototype
             Directory.CreateDirectory(folder);
             result=Path.Combine(parent,"result.txt");
             File.WriteAllText(result,"RUNNING "+folder);
+            if (clearStart)
+            {
+                clearance=Log("clearance.csv","trial,phase,tick,subject,kind,object");
+                File.AppendAllText(Path.Combine(folder,"setup.txt"),
+                    "clear_start travel_m=3.90 goal_x=-53 offset_m=1.70\n");
+            }
             parts=Log("parts.csv","trial,phase,tick,body,x,y,z,qx,qy,qz,qw,vx,vy,vz,wx,wy,wz,sleep,com_x,com_y,com_z,position_error_m,angle_error_deg");
             ticks=Log("ticks.csv","trial,phase,tick,fixed_time,com_x,com_y,com_z,player_x,player_y,player_z,dcx,dcy,dcz,dpx,dpy,dpz,separation,dragging,status,path_hit,lower_z,upper_z,applied_x,applied_y,applied_z,collision_x,collision_y,collision_z,sum_magnitudes,callbacks");
             hits=Log("contacts.csv","trial,phase,tick,event,kind,limb,other,callback_ix,callback_iy,callback_iz,point,own_shape,other_shape,x,y,z,nx,ny,nz,separation,ix,iy,iz");
@@ -220,7 +236,7 @@ namespace ClawCanopy.Prototype
                 other.enabled=false;
             prefab=manager.spawnPrefabs.Single(p=>p && p.TryGetComponent<PrototypeCarcass>(out var item) &&
                 item.SpeciesKey=="Raptor");
-            pad=new GameObject("West drag idle reference pad");
+            pad=new GameObject(attack?"West drag attack reference pad":"West drag idle reference pad");
             var floor=pad.AddComponent<BoxCollider>();
             floor.size=new Vector3(16,1,16);
             floor.center=new Vector3(60,149.5f,15);
@@ -243,16 +259,21 @@ namespace ClawCanopy.Prototype
             Snapshot("sleep",refCom,Quaternion.identity);
             NetworkServer.Destroy(cargo.gameObject);
             yield return null;
-            foreach (int yaw in new[]{0,90,-90})
-            foreach (bool gate in new[]{false,true})
+            foreach (int yaw in attack?new[]{0,90,-90,45,-45}:new[]{0,90,-90})
             {
-                trial=(gate?"west":"open")+"_"+yaw;
-                var run=Lane(gate,yaw);
-                while (run.MoveNext()) yield return run.Current;
-                foreach (var writer in logs) writer.Flush();
-                NetworkServer.Destroy(cargo.gameObject);
-                completed++;
-                yield return null;
+                contaminants=0;
+                foreach (bool gate in new[]{false,true})
+                {
+                    trial=(gate?"west":"open")+"_"+yaw;
+                    var run=Lane(gate,yaw);
+                    while (run.MoveNext()) yield return run.Current;
+                    foreach (var writer in logs) writer.Flush();
+                    NetworkServer.Destroy(cargo.gameObject);
+                    completed++;
+                    yield return null;
+                }
+                if (clearStart) File.AppendAllText(Path.Combine(folder,"setup.txt"),
+                    $"pair {yaw} {(contaminants==0?"CLEAR":"CONTAMINATED")} events={contaminants}\n");
             }
         }
 
@@ -269,9 +290,34 @@ namespace ClawCanopy.Prototype
             int idle=Animator.StringToHash("Base Layer.Velociraptor_Idle");
             Require(anim.isInitialized && anim.HasState(0,idle) && !animal.IsDead && cargo.netId!=0,"Idle source");
             anim.Play(idle,0,0);
-            for (int i=0;i<26;i++) yield return end;
+            // Match LeftHandoffCheck's real staged strike, including its idle
+            // warmup and normal visual driver. Never seek or freeze the strike.
+            for (int i=0;i<25;i++) yield return end;
+            if (attack)
+            {
+                int strike=Animator.StringToHash("Base Layer.Velociraptor_Attack");
+                Require(anim.HasState(0,strike),"Missing Raptor attack state");
+                root.GetComponent<PrototypeDinosaurVisual>().PlayAttack();
+                bool found=false;
+                for (int i=0;i<100;i++)
+                {
+                    yield return end;
+                    var sample=anim.GetCurrentAnimatorStateInfo(0);
+                    if (anim.IsInTransition(0) || sample.fullPathHash!=strike || sample.normalizedTime<.1152f-.00481f)
+                        continue;
+                    Require(sample.shortNameHash==Animator.StringToHash("Velociraptor_Attack") &&
+                        Mathf.Abs(sample.normalizedTime-.1152f)<.0001f &&
+                        anim.GetCurrentAnimatorClipInfo(0).Single().clip.name=="Velociraptor_New_Attack",
+                        "Unmatched attack death phase "+sample.normalizedTime);
+                    found=true;
+                    break;
+                }
+                Require(found,"No stable Raptor attack at .1152");
+                Physics.SyncTransforms();
+            }
+            else yield return end;
             var state=anim.GetCurrentAnimatorStateInfo(0);
-            Require(!anim.IsInTransition(0) && state.fullPathHash==idle && Mathf.Abs(state.normalizedTime-.06f)<.001f &&
+            if (!attack) Require(!anim.IsInTransition(0) && state.fullPathHash==idle && Mathf.Abs(state.normalizedTime-.06f)<.001f &&
                 anim.GetCurrentAnimatorClipInfo(0).Single().clip.name=="Velociraptor_New_Idle","Wrong death phase "+state.normalizedTime);
             animal.TakeDamage(10000);
             bodies=root.GetComponentsInChildren<Rigidbody>();
@@ -285,7 +331,7 @@ namespace ClawCanopy.Prototype
                 step++;
             } while (settle && step<600 && bodies.Any(b=>!b.IsSleeping()));
             Require(!settle || bodies.All(b=>b.IsSleeping()),"Reference did not sleep");
-            File.AppendAllText(Path.Combine(folder,"setup.txt"),F($"{trial} idle={state.normalizedTime:R} fall_ticks={step} sleeping={bodies.Count(b=>b.IsSleeping())}\n"));
+            File.AppendAllText(Path.Combine(folder,"setup.txt"),F($"{trial} {(attack?"attack":"idle")}={state.normalizedTime:R} fall_ticks={step} sleeping={bodies.Count(b=>b.IsSleeping())}\n"));
         }
 
         private void Snapshot(string stage,Vector3 center,Quaternion yaw)
@@ -334,16 +380,93 @@ namespace ClawCanopy.Prototype
             previousPlayer=player.transform.position;
         }
 
+        private void Contamination(string stage,int index,string subject,string kind,Collider other)
+        {
+            contaminants++;
+            clearance.WriteLine($"{trial},{stage},{index},{subject},{kind},{(other?PathOf(other.transform):"unknown")}");
+        }
+
+        private bool CargoShape(Collider shape) => shape &&
+            (shape.transform.IsChildOf(cargo.transform) || Array.IndexOf(bodies,shape.attachedRigidbody)>=0);
+
+        // Query the actual sphere/capsule volumes before the first solve. AABB
+        // intersection alone would flag empty space near the angled timber.
+        private void Probe(Collider shape,string subject,bool crew,int index)
+        {
+            Transform t=shape.transform;
+            Vector3 s=t.lossyScale;
+            float scale=Mathf.Abs(s.x);
+            Require(scale>0 && Mathf.Abs(Mathf.Abs(s.y)-scale)<.001f &&
+                Mathf.Abs(Mathf.Abs(s.z)-scale)<.001f,"Nonuniform probe "+subject);
+            Collider[] overlaps;
+            if (shape is SphereCollider sphere)
+                overlaps=Physics.OverlapSphere(t.TransformPoint(sphere.center),sphere.radius*scale,
+                    ~0,QueryTriggerInteraction.Ignore);
+            else
+            {
+                Vector3 center,axis;
+                float radius,height;
+                if (shape is CharacterController controller)
+                {
+                    center=controller.center;
+                    axis=Vector3.up;
+                    radius=controller.radius;
+                    height=controller.height;
+                }
+                else if (shape is CapsuleCollider capsule)
+                {
+                    center=capsule.center;
+                    axis=Vector3.zero;
+                    axis[capsule.direction]=1;
+                    radius=capsule.radius;
+                    height=capsule.height;
+                }
+                else throw new InvalidOperationException("Unexpected shape "+subject);
+                Vector3 half=t.TransformVector(axis*Mathf.Max(0,height*.5f-radius));
+                center=t.TransformPoint(center);
+                overlaps=Physics.OverlapCapsule(center-half,center+half,radius*scale,
+                    ~0,QueryTriggerInteraction.Ignore);
+            }
+            string stage=index==0?"placed":"settle";
+            clearance.WriteLine($"{trial},{stage},{index},{subject},probe,");
+            foreach (var other in overlaps)
+            {
+                if (other==road || (crew?other.transform.IsChildOf(player.transform):CargoShape(other))) continue;
+                Contamination(stage,index,subject,"overlap",other);
+            }
+        }
+
+        private void CheckStart(int index)
+        {
+            if (index==0)
+            {
+                var shapes=cargo.GetComponentsInChildren<Collider>()
+                    .Where(c=>c.enabled && !c.isTrigger).ToArray();
+                Require(shapes.Length==bodies.Length,"Unexpected cargo collider count");
+                foreach (var b in bodies)
+                    Probe(shapes.Single(c=>c.attachedRigidbody==b),b.name,false,0);
+            }
+            var crew=player.GetComponent<CharacterController>();
+            Require(crew && crew.enabled,"Missing player capsule");
+            Probe(crew,"player",true,index);
+        }
+
         private IEnumerator Trial(int degrees)
         {
             var spawn=Death(false);
             while (spawn.MoveNext()) yield return spawn.Current;
-            Vector3 start=new Vector3(-58,.72f,38);
-            Vector3 actor=new Vector3(-56.3f,.2f,38);
+            Vector3 start=new Vector3(clearStart?-56.9f:-58f,.72f,38);
+            Vector3 actor=new Vector3(clearStart?-55.2f:-56.3f,.2f,38);
             player.RescuePlace(actor);
             player.StageDragWalk(false,0);
             var yaw=Quaternion.AngleAxis(Vector3.SignedAngle(axis,Vector3.right,Vector3.up)+degrees,Vector3.up);
             Place(start,yaw);
+            if (clearStart)
+            {
+                Require(Vector3.Distance(player.transform.position,actor)<.001f,"Player placement");
+                File.AppendAllText(Path.Combine(folder,"setup.txt"),$"{trial} player_start={V(player.transform.position)}\n");
+                CheckStart(0);
+            }
             // First 20 ms boundary at or after the smoke's .45 s drop.
             peakLag=0;
             blocked=0;
@@ -352,6 +475,7 @@ namespace ClawCanopy.Prototype
                 Begin("settle",i);
                 yield return tick;
                 End();
+                if (clearStart) CheckStart(i);
             }
             Snapshot("ready",start,yaw);
             bool acquired=player.ServerTryBeginDrag(cargo);
@@ -362,7 +486,7 @@ namespace ClawCanopy.Prototype
             }
             int count=0;
             peakLag=Vector3.Distance(cargo.Body.worldCenterOfMass,player.transform.position);
-            while (player.IsDragging && cargo.Body.worldCenterOfMass.x<start.x+5 && count<350)
+            while (player.IsDragging && cargo.Body.worldCenterOfMass.x<GoalX && count<350)
             {
                 Require(player.DraggedCarcass==cargo,"Unexpected drag target");
                 player.StageDragWalk(true,1);
@@ -372,7 +496,7 @@ namespace ClawCanopy.Prototype
                 if (player.DragStatus.StartsWith("Blocked",StringComparison.Ordinal)) blocked++;
             }
             Vector3 final=cargo.Body.worldCenterOfMass;
-            bool goal=acquired && final.x>=start.x+5;
+            bool goal=acquired && final.x>=GoalX;
             string status=Text(player.DragStatus);
             Snapshot("stop",start,yaw);
             player.StageDragWalk(false,0);
@@ -458,6 +582,9 @@ namespace ClawCanopy.Prototype
                 impulse+=total;
                 impulseSum+=total.magnitude;
                 string label=PathOf(collision.collider ? collision.collider.transform : null);
+                if (clearStart && phase=="settle" && collision.collider!=road && !CargoShape(collision.collider) &&
+                    !(kind=="exit" && collision.collider && collision.collider.gameObject==pad))
+                    Contamination(phase,step,limb.name,kind,collision.collider);
                 int n=collision.contactCount;
                 string common=$"{trial},{phase},{step},{hitCount},{kind},{limb.name},{label}";
                 if (n==0) hits.WriteLine($"{common},{V(total)},-1,,,,,,,,,,,,");

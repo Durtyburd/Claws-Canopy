@@ -46,7 +46,7 @@ namespace ClawCanopy.Prototype
         private string _folder;
         private bool _done, _ownedInput, _host;
         private float _oldStep, _deadline, _lastTime;
-        private bool _background, _bedFit;
+        private bool _bedFit;
         private int _stable;
         private Vector3 _pad;
 
@@ -181,7 +181,7 @@ namespace ClawCanopy.Prototype
         private IEnumerator Guard()
         {
             _oldStep=Time.captureDeltaTime;
-            _background=Application.runInBackground;
+            // Keep the standalone check ticking until Unity processes Quit even when hidden.
             Application.runInBackground=true;
             Time.captureDeltaTime=Step;
             _deadline=Time.realtimeSinceStartup+180;
@@ -238,7 +238,6 @@ namespace ClawCanopy.Prototype
             finally
             {
                 Time.captureDeltaTime=_oldStep;
-                Application.runInBackground=_background;
             }
             try
             {
@@ -668,6 +667,7 @@ namespace ClawCanopy.Prototype
             // Sparse static surface samples. Truck counts use actual solid boxes,
             // including intentional bed contact. Neither metric certifies visual fit.
             int stride=Mathf.Max(1,vertices.Length/1024);
+            int strideWorst=-1;
             for (int i=0;i<vertices.Length;i+=stride)
             {
                 var v=_skin.transform.TransformPoint(vertices[i]);
@@ -679,12 +679,15 @@ namespace ClawCanopy.Prototype
                     if (v.y<y)
                     {
                         photo.belowFloor++;
+                        if (Rex && y-v.y>photo.maxDepth) strideWorst=i;
                         photo.maxDepth=Mathf.Max(photo.maxDepth,y-v.y);
                     }
                 }
                 foreach (var box in _boxes)
                     if ((box.ClosestPoint(v)-v).sqrMagnitude<1e-8f) { photo.insideTruck++; break; }
             }
+            if (Rex && (label=="pickup" || label=="pad"))
+                RexReturnPair.Write(_folder,label,_report.ticks,_cargo,_joints,_hulls,_skin,vertices,strideWorst);
             var focus=_cargo.Body.worldCenterOfMass;
             _camera.transform.position=Rex
                 ? focus+Vector3.up*10+_truck.transform.right*12-_truck.transform.forward*4

@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:22 AM Eastern
+
+Lead verified RexReturnChecks 131841-863 and 132059-900, including all four RP01 comparisons. Each direct server route paid $240 once. In the first check the hidden player stayed open after writing results and was stopped manually. Keeping background execution on through Quit in the standalone fixture let the second process exit 0. Both runs already had visible road clipping before attachment. The lowest rendered pickup point was 1.97 and 1.94 m below the road, including 1.52 and 1.47 m in the reconstructed source pose. The pad minima were 1.12 and 1.11 m below the platform. Review fallen bind weights and collision coverage before tuning render follow. No production edits.
+
 ## December 14, 8:17 AM Eastern
 
 354399b published. Independent reviews agree on both payouts, 40 switch hits and eight readable guest captures. All 28 peer checkpoints had one listener and playing canopy, with no continuous audio measurement. Controls traced a candidate 32 m walk after exit. The Rex center remained within the pad in 300/300 loose samples while the root qualified in 200/300. Earlier braking remains a hypothesis because the root rotates during stopping. Animator owns the next preview-only Rex pickup and pad comparison in ReturnHaulCheck and Tools/Art/RexReturn. Lead retains serial builds.

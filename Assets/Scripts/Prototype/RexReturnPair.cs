@@ -1,0 +1,176 @@
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+namespace ClawCanopy.Prototype
+{
+    // Snapshot only. Never feed diagnostic validity back into haul outcomes.
+    internal static class RexReturnPair
+    {
+        static string F(FormattableString value) => FormattableString.Invariant(value);
+        static string V(Vector3 p) => F($"({p.x:R},{p.y:R},{p.z:R})");
+        static string Name(string s) => s.Replace('\n',' ').Replace('\r',' ').Replace(' ','_');
+
+        static void Check(bool ok,string reason)
+        {
+            if (!ok) throw new InvalidDataException(reason);
+        }
+
+        internal static void Write(string folder,string label,int tick,PrototypeCarcass cargo,
+            ConfigurableJoint[] joints,Collider[] hulls,SkinnedMeshRenderer skin,Vector3[] vertices,int strideWorst)
+        {
+            try
+            {
+                string text;
+                try
+                {
+                    text=Measure(cargo,joints,hulls,skin,vertices,strideWorst);
+                    Check(Encoding.UTF8.GetByteCount(text)<64000,"Summary too large");
+                }
+                catch (Exception e)
+                {
+                    string reason=Name(e.Message);
+                    text="INVALID "+reason.Substring(0,Math.Min(256,reason.Length));
+                }
+                File.WriteAllText(Path.Combine(folder,label+".pair.txt"),
+                    F($"RP01 label={label} tick={tick} net={cargo.netId}\n")+text);
+            }
+            catch (Exception e) { Debug.LogWarning("Rex pair unavailable "+e.GetType().Name); }
+        }
+
+        static Vector3 Apply(Matrix4x4[] m,Vector3 v,BoneWeight w) =>
+            m[w.boneIndex0].MultiplyPoint3x4(v)*w.weight0+
+            m[w.boneIndex1].MultiplyPoint3x4(v)*w.weight1+
+            m[w.boneIndex2].MultiplyPoint3x4(v)*w.weight2+
+            m[w.boneIndex3].MultiplyPoint3x4(v)*w.weight3;
+
+        // Same static surface rule and vertical range as ReturnHaulCheck.Floor.
+        static string Support(Vector3 p)
+        {
+            RaycastHit best=default;
+            foreach (var hit in Physics.RaycastAll(new Vector3(p.x,5,p.z),Vector3.down,10,~0,
+                QueryTriggerInteraction.Ignore))
+                if (!hit.rigidbody && hit.normal.y>.5f && !hit.collider.GetComponentInParent<PrototypePlayer>()
+                    && (!best.collider || hit.point.y>best.point.y)) best=hit;
+            if (!best.collider) return "support=none";
+            return F($"support={Name(best.collider.name)} id={best.collider.GetInstanceID()} point={V(best.point)} normal={V(best.normal)} clearance={p.y-best.point.y:R}");
+        }
+
+        sealed class Shape
+        {
+            internal readonly Collider Hull;
+            internal readonly Vector3 A,B;
+            internal readonly float Radius;
+
+            internal Shape(Collider h)
+            {
+                Hull=h;
+                var t=h.transform;
+                var scale=t.lossyScale;
+                for (int i=0;i<3;i++) scale[i]=Mathf.Abs(scale[i]);
+                Vector3 center,half=Vector3.zero;
+                if (h is CapsuleCollider c)
+                {
+                    center=t.TransformPoint(c.center);
+                    int axis=c.direction;
+                    Radius=c.radius*Mathf.Max(scale[(axis+1)%3],scale[(axis+2)%3]);
+                    half[axis]=Mathf.Max(0,c.height*scale[axis]*.5f-Radius);
+                    half=t.TransformDirection(half);
+                }
+                else if (h is SphereCollider s)
+                {
+                    center=t.TransformPoint(s.center);
+                    Radius=s.radius*Mathf.Max(scale.x,Mathf.Max(scale.y,scale.z));
+                }
+                else throw new InvalidDataException("Unexpected hull "+h.GetType().Name);
+                A=center-half;
+                B=center+half;
+            }
+
+            internal float Signed(Vector3 p)
+            {
+                var d=B-A;
+                float t=d.sqrMagnitude>0 ? Mathf.Clamp01(Vector3.Dot(p-A,d)/d.sqrMagnitude) : 0;
+                return (p-A-d*t).magnitude-Radius;
+            }
+        }
+
+        static string Measure(PrototypeCarcass cargo,ConfigurableJoint[] joints,Collider[] hulls,
+            SkinnedMeshRenderer skin,Vector3[] vertices,int strideWorst)
+        {
+            var output=new StringBuilder();
+            var mesh=skin.sharedMesh;
+            var render=skin.bones;
+            var rest=mesh.vertices;
+            var weights=mesh.boneWeights;
+            var bind=mesh.bindposes;
+            int n=render.Length;
+            Check(n==15 && joints.Length==14 && render[0]==cargo.transform && bind.Length==n &&
+                vertices.Length==rest.Length && weights.Length==rest.Length && rest.Length>0,"Binding mismatch");
+            var physical=new Matrix4x4[n];
+            var visible=new Matrix4x4[n];
+            var bodies=new Rigidbody[n];
+            for (int i=0;i<n;i++)
+            {
+                var r=render[i];
+                var s=i==0 ? cargo.transform : joints.Single(j=>r.name=="Skin "+j.name).transform;
+                var b=bodies[i]=s.GetComponent<Rigidbody>();
+                Check(b && hulls.Any(h=>h.attachedRigidbody==b),"Missing body or shape");
+                physical[i]=s.localToWorldMatrix*bind[i];
+                visible[i]=r.localToWorldMatrix*bind[i];
+                output.AppendLine(F($"bone={i} name={Name(s.name)} rb={V(b.position)} source={V(s.position)} copy={V(r.position)} bodyGap={Vector3.Distance(b.position,s.position):R} bodyDeg={Quaternion.Angle(b.rotation,s.rotation):R} copyGap={Vector3.Distance(s.position,r.position):R} copyDeg={Quaternion.Angle(s.rotation,r.rotation):R}"));
+            }
+            var active=cargo.GetComponentsInChildren<Collider>().Where(h=>h.enabled && !h.isTrigger &&
+                h.attachedRigidbody && !(h is CharacterController)).ToArray();
+            Check(bodies.Distinct().Count()==n && active.Length==hulls.Length &&
+                active.All(h=>hulls.Contains(h) && bodies.Contains(h.attachedRigidbody)),"Hull roster changed");
+            var shapes=active.Select(h=>new Shape(h)).ToArray();
+            for (int i=0;i<shapes.Length;i++)
+            {
+                var h=shapes[i];
+                var low=(h.A.y<=h.B.y ? h.A : h.B)-Vector3.up*h.Radius;
+                output.AppendLine(F($"hull={i} name={Name(h.Hull.name)} bone={Array.IndexOf(bodies,h.Hull.attachedRigidbody)} A={V(h.A)} B={V(h.B)} radius={h.Radius:R} boundsMinY={h.Hull.bounds.min.y:R} bottom={V(low)} {Support(low)}"));
+            }
+            int src=0,baked=0;
+            float error=0;
+            var world=skin.transform.localToWorldMatrix;
+            var source=new Vector3[rest.Length];
+            var points=new Vector3[rest.Length];
+            for (int i=0;i<rest.Length;i++)
+            {
+                points[i]=world.MultiplyPoint3x4(vertices[i]);
+                source[i]=Apply(physical,rest[i],weights[i]);
+                float gap=Vector3.Distance(points[i],Apply(visible,rest[i],weights[i]));
+                Check(gap>=0 && source[i].sqrMagnitude<float.PositiveInfinity,"Nonfinite point");
+                error=Mathf.Max(error,gap);
+                if (source[i].y<source[src].y) src=i;
+                if (points[i].y<points[baked].y) baked=i;
+            }
+            output.AppendLine(F($"vertices={rest.Length} maxBakeError={error:R} sourceMin={src} bakedMin={baked} strideWorst={strideWorst}"));
+            foreach (int i in new[]{src,baked,strideWorst}.Where(i=>i>=0).Distinct())
+            {
+                var w=weights[i];
+                output.AppendLine(F($"vertex={i} weights={w.boneIndex0}:{w.weight0:R},{w.boneIndex1}:{w.weight1:R},{w.boneIndex2}:{w.weight2:R},{w.boneIndex3}:{w.weight3:R} bakedMinusSource={V(points[i]-source[i])}"));
+                void Describe(string kind,Vector3 p)
+                {
+                    var nearest=shapes.OrderBy(h=>h.Signed(p)).First();
+                    float distance=float.PositiveInfinity;
+                    int id=-1;
+                    for (int k=0;k<shapes.Length;k++)
+                    {
+                        float d=Vector3.Distance(p,shapes[k].Hull.ClosestPoint(p));
+                        if (d<distance) { distance=d; id=k; }
+                    }
+                    output.AppendLine(F($"{kind}={V(p)} signedHull={Array.IndexOf(shapes,nearest)} signed={nearest.Signed(p):R} liveHull={id} outside={distance:R} {Support(p)}"));
+                }
+                Describe("source",source[i]);
+                Describe("baked",points[i]);
+            }
+            return (error<=.0001f ? "VALID\n" : "INVALID bake reconstruction\n")+output;
+        }
+    }
+}
+#endif

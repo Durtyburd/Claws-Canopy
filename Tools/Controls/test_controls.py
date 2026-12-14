@@ -229,16 +229,29 @@ def settlement_code():
     run = read("../Economy/PrototypeRun.cs")
     rescue = read("PrototypePlayer.Rescue.cs")
     hp, = re.findall(r"private const float RecoveryHealth\s*=[^;]+;", rescue)
-    reset = block(read("PrototypePlayer.cs"), "public void PrepareForNight(")
-    health, = re.findall(r"if \(!deploy\) (health = returning [^;]+;)", reset)
+    player = read("PrototypePlayer.cs")
+    reset = block(player, "public void PrepareForNight(")
+    action = block(player, "private void CmdAction(")
+    join = block(manager, "public override void OnServerAddPlayer(")
+    # Keep purchase guards and the real local-connection checks on both sides
+    # of the spawn. Replace scene instantiation and Mirror registration only.
+    purchase = (action[:action.index("if (action == 9)")] +
+                action[action.index("if (action == 8 ||"):action.index("if (action == 4)")] +
+                action[action.index("if (action == 7"):action.index("if (action == 0 && TryCrewUse()")] + "}")
+    spawn = ("internal void Join(Connection connection) {\n" +
+             join[join.index("if (_slotLock"):join.index("Vector3 spawn")] +
+             "var player = Register(connection);\n" +
+             join[join.index("if (waiting) player.WaitForDeployment();"):join.index("NetworkServer.AddPlayerForConnection")] +
+             join[join.index("if (!waiting) player.PrepareForNight();"):])
     callbacks = ("public override void OnStopServer(", "private void SubscribeToRun(",
                  "private void UnsubscribeFromRun(", "private void OnNightExpired(",
                  "private IEnumerator ResetCrewAfterSettlement(")
     return ("\nnamespace ClawCanopy.Prototype.SlotFixture {\nusing System.Collections;\n" +
             "partial class PrototypePlayer { " + hp +
-            " public void ResetShopHealth(bool returning) { " + health + " } }\n" +
-            "partial class PrototypeSessionManager {\n" +
+            "\n" + reset[:reset.index("charge = 100;")] + "}\n" + purchase + "\n}\n" +
+            "partial class PrototypeSessionManager {\n" + spawn + "\n" +
             "\n".join(block(manager, m) for m in callbacks) + "\n}\npartial class Shop {\n" +
+            block(run, "public bool TrySpend(") + "\n" +
             run[run.index("public event Action NightExpired;"):run.index("private void Start()")] +
             run[run.index("public void EndNightEarly()"):run.index("private void Publish()")] +
             block(run, "private void Publish()") + "\n}\n}\n")
@@ -289,7 +302,7 @@ class ControlsTests(unittest.TestCase):
                 "System.Linq", "System.Collections", "System.IO.FileSystem", "netstandard")
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
-                        "Production.cs", "Slots.cs", HERE / "SlotChecks.cs",
+                        "Production.cs", "Slots.cs", HERE / "SlotChecks.cs", HERE / "GuestChecks.cs",
                         HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
@@ -314,6 +327,11 @@ class ControlsTests(unittest.TestCase):
                      "extract-failure", "switch", "retry"):
             with self.subTest(case=case):
                 self.run_case("slots/settle-" + case)
+
+    def test_guest_purchase(self):
+        for case in ("rejoin", "settlement", "late", "host-away", "host-dead", "transition"):
+            with self.subTest(case=case):
+                self.run_case("slots/guest-" + case)
 
     def test_overlapping_slot_writers(self):
         directory = Path(tempfile.mkdtemp(dir=self.cwd, prefix="overlap"))

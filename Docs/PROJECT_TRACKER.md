@@ -2,6 +2,20 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 10:50 PM Eastern
+
+Host purchases and guest purchases now check shop readiness before spending. The guest regression rejects a purchase during reset, while the host is dead or while the host is outside a saved shop. Regular co-op purchases preserve shared cash and host health. All 35 controls groups and 19 isolated pod prompt checks passed. The guest tests simulate network timing.
+
+Animation review confirmed visible movement and found stretched feet on Raptor, Compy, Iguanodon and Parasaurolophus. Follow up on weight transfer at those poses. The earlier Rex bridge tests also need a fresh run after animation changes.
+
+## December 13, 10:46 PM Eastern
+
+Checkpoint 04f8297 passed the environment check. RecoveryPrototype measured all six species moving autonomously with deforming skins and confirmed loop playback. The 10:43 PM build is available for play. Lead owns the next isolated fog shelter and Rex bridge runs. Specialists are working offline while the play build stays available.
+
+- Animation reviews live gait frames. Ecosystem checks spawn coverage and fallback safety.
+- Online checks paired test assumptions. Controls checks guest purchase eligibility across transitions.
+- HUD checks prompt regressions and recent frames. Audio prepares an original forest footstep audition.
+
 ## December 13, 10:43 PM Eastern
 
 Fixed the frozen replacement skins. The Animator could not see its sibling renderer. Before the change five advancing walk clips produced zero baked motion. The sixth animal stayed in idle. The production driver now evaluates living rigs. The test no longer overrides culling. Walk, run, attack and idle moved on six visible meshes, both leap checks passed, and a separate autonomous forest test measured clip, travel and skin movement for all six species.

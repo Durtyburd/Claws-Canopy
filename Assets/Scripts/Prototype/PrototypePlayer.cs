@@ -570,7 +570,7 @@ namespace ClawCanopy.Prototype
                     if (Vector3.Distance(truck.transform.position, transform.position) < 12) { truck.Recharge(100); truck.Repair(200); }
                 return;
             }
-            if (action == 7 && InShip && !Session.Run.IsNightActive && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
+            if (action == 7 && InShip && Session.CanBuy() && health < 150 && Session.Run.TrySpend(System.Guid.NewGuid().ToString("N"), 40))
             { health = Mathf.Min(150, health + 25); Session.SaveShop(); return; }
             if (action == 0 && TryCrewUse()) return;
             if (action == 0 && _truck != null) { LeaveTruck(); return; }

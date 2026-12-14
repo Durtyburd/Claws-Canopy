@@ -96,6 +96,18 @@ namespace ClawCanopy.Prototype
             _loaded=null;
         }
 
+        // The ledger can already be settled while the previous crew is still
+        // falling. A new arrival must not spend cash before the shop is ready.
+        internal bool CanBuy()
+        {
+            if (_transitioning || !NetworkServer.active || !Run || Run.IsNightActive) return false;
+            if (_slotLock==null) return true;
+            var identity=NetworkServer.localConnection?.identity;
+            if (!identity) return false;
+            var host=identity.GetComponent<PrototypePlayer>();
+            return host && host.IsAlive && host.InShip;
+        }
+
         // Call only after both the ledger and the purchased effect have committed.
         internal void SaveShop() => WriteShop(false, false);
 

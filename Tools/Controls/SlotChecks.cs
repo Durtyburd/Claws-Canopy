@@ -36,11 +36,11 @@ namespace ClawCanopy.Prototype.SlotFixture
     public sealed partial class PrototypePlayer
     {
         bool isServer => NetworkServer.active;
-        Connection connectionToClient => NetworkServer.localConnection;
+        internal Connection connectionToClient;
         public float health = 100;
-        public bool IsAlive => health > 0;
+        public bool IsAlive => !IsSpectator && health > 0;
         public bool InShip = true;
-        public static IEnumerable<PrototypePlayer> Active => new[]{NetworkServer.localConnection.identity};
+        internal static readonly List<PrototypePlayer> Active = new();
         public void LostOnExpedition() => health = 0;
         public T GetComponent<T>() where T : class => this as T;
         public static implicit operator bool(PrototypePlayer player) => player != null;
@@ -70,7 +70,7 @@ namespace ClawCanopy.Prototype.SlotFixture
     public sealed partial class PrototypeSessionManager : ManagerBase
     {
         NetworkManagerMode mode => NetworkManagerMode.Offline;
-        readonly Shop Run = new();
+        internal readonly Shop Run = new();
         Shop _subscribedRun;
         readonly List<int> _spawnedTargets = new();
         bool _transitioning;
@@ -81,8 +81,11 @@ namespace ClawCanopy.Prototype.SlotFixture
         void ResetActorsAtBase(bool returning)
         {
             resets++;
-            Player.ResetShopHealth(returning);
-            Player.InShip = true;
+            foreach (var p in PrototypePlayer.Active)
+            {
+                p.PrepareForNight(false,returning);
+                p.InShip = true;
+            }
         }
         void StartCoroutine(IEnumerator routine)
         {
@@ -96,15 +99,12 @@ namespace ClawCanopy.Prototype.SlotFixture
         {
             starts++;
             NetworkServer.active = true;
-            NetworkServer.localConnection.identity = new PrototypePlayer();
             SubscribeToRun();
-            Run.LoadShop(_loaded?.economy);
-            if (_loaded != null) Player.LoadHostHealth(_loaded.hostHealth);
-            else SaveShop();
-            _loaded = null;
+            Join(NetworkServer.localConnection);
         }
         void StopHost()
         {
+            PrototypePlayer.Active.Clear();
             NetworkServer.localConnection.identity = null;
             OnStopServer();
             NetworkServer.active = false;
@@ -227,6 +227,11 @@ namespace ClawCanopy.Prototype.SlotFixture
 
         void Exercise(string scenario)
         {
+            if (scenario.StartsWith("guest-"))
+            {
+                GuestPurchase(scenario.Substring(6));
+                return;
+            }
             if (scenario.StartsWith("settle-"))
             {
                 Settlement(scenario.Substring(7));

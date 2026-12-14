@@ -13,6 +13,8 @@ namespace ClawCanopy.Prototype
         bool IsDragging => _draggedCarcass != null;
         PrototypeCarcass DraggedCarcass => _draggedCarcass;
         DragHost _camera => this;
+        // Crew overlap runs in CrewPriorityChecks with the real preview and roster.
+        DragHost AimedCrewBody() => null;
         public static implicit operator bool(DragHost host) => host != null;
         float _yaw, _pitch;
         uint winchId;

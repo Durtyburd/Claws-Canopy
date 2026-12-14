@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 1:33 AM Eastern
+
+CrewPreview only. If the prompt offers crew recovery and a dinosaur is behind the crewmate, E now gives the server the crew pickup request. Existing grip drops retain priority. The 44 Controls groups include 18 scripted priority cases. Live grip and two-player rescue passed separately. Shop HUD reference checks matched all five frames and rejected 11 altered controls.
+
+Delayed audio pair bavcvuvf passed at 60 ms simulated latency each way. The same Rex went from travel to staged rest and back. Active voices stopped at clip ages 104 ms host and 91 ms guest. No stale packet actually arrived after mute, and this was a staged rest rather than a natural ambush. Left forelimb trial 063026 removed extreme edge stretching but left bunched claws and folded shoulders. Keep it isolated.
+
+Serial Compy night baseline and trial started in CrewPreview after the 06:32:49 UTC rebuild. Check WildlifeChecks/MaroonNight-180158199 and the per-arm result files before the next build. Lead owns the build slot.
+
+## December 14, 1:28 AM Eastern
+
+All six specialists have separate assignments. Online owns the paired audio transition fixture with 60 ms delay each way. Lead added the development-only counter and playback observation hooks. Sound is checking voice capacity offline. Ecosystem owns a full-night Compy comparison using seed 180158199, with a development-only manager override scoped to the observation. Animator owns the isolated left forelimb overlay. HUD is checking the five captured shop prompts. Controls is investigating whether a nearby dinosaur can intercept a crew rescue tap. Lead owns any resulting input change.
+
+The last CrewPreview passed before these new fixture edits. Hold the next serial build until the fixtures and observer method are ready. RecoveryPrototype remains 73CA3627.
+
 ## December 14, 1:18 AM Eastern
 
 CrewPreview 06:16 UTC only. Five 1280×720 shop views verified visually, including Buy 1 health ($40) at 149 and full health taking priority at $39. Both kiosks are legible from the staged camera. Pooled dinosaur steps passed two host and guest trials. In 68e5f1jd the last step was active on both peers before despawn and gone at the next check (host 2.4 ms, guest 13.1 ms elapsed). Both played two ordinary T. rex contacts, with no Iguanodon events through approach and hiding. Solo capture 061539 matched three footsteps 1.79–4.33 dB above canopy. Seventy-seven simulated transition checks passed. A live ordinary-to-stealth switch under network delay remains unverified, so keep this opt-in. No change to the main player.

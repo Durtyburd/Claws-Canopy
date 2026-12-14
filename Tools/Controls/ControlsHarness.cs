@@ -146,12 +146,16 @@ namespace ClawCanopy.Prototype
 
         readonly List<string> events = new();
         // Existing scenarios aim away from bodies. Body targeting gets its own fixture.
-        uint _pendingBody { set { if (bodyUse != null) bodyUse.Pending = value; } }
+        uint _pendingBody { set {
+            if (bodyUse != null) bodyUse.Pending = value;
+            if (priorityActor != null) priorityActor.Pending = value;
+        } }
         bool HandleBodyUse(bool pressed, bool held) =>
-            bodyUse?.Use(pressed,held,_yaw,_pitch) ?? false;
+            priorityActor?.Gesture(pressed,held) ?? bodyUse?.Use(pressed,held,_yaw,_pitch) ?? false;
         void CmdAction(int n)
         {
             events.Add("action" + n);
+            priorityActor?.Deliver(n);
             jumpGrip?.Deliver("action" + n);
             recovery?.Deliver(n);
         }
@@ -222,6 +226,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("priority/"))
+            {
+                CheckPriority(test.Substring("priority/".Length));
+                return;
+            }
             if (test.StartsWith("field-focus/"))
             {
                 CheckFieldFocus(test.Substring("field-focus/".Length));

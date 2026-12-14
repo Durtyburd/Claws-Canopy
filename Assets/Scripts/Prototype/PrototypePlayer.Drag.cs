@@ -60,6 +60,9 @@ namespace ClawCanopy.Prototype
             {
                 _pendingBody=0;
                 _dropOnTap=IsDragging;
+                // A downed crewmate can be visible without an active collider.
+                // Match the HUD and let the server recheck crew pickup first.
+                if (!_dropOnTap && AimedCrewBody()) return false;
                 if (_dropOnTap && DraggedCarcass) _pendingBody=DraggedCarcass.netId;
                 else if (_camera && InteractionRay(_camera.transform.position,
                     Quaternion.Euler(_pitch,_yaw,0)*Vector3.forward, out var hit,

@@ -228,6 +228,32 @@ def departure_code(player):
             f" public const float fixedDeltaTime = {step}f; " + "}")
 
 
+def crew_priority(player, drag):
+    """Preserve the order of crew, dinosaur and station checks on the same rays."""
+    action = block(player, "private void CmdAction(")
+    hud = read("PrototypePlayer.Hud.cs")
+    prompts = block(hud, "private void DrawFieldPrompts(")
+    def section(source, start, end):
+        i = source.index(start)
+        return source[i:source.index(end, i)]
+    return "\n".join([
+        section(drag, "private const float DragAcquireRange", "private const float DragAcquireInterval"),
+        section(drag, "private const float HookHoldSeconds", "internal bool InteractionRay("),
+        block(drag, "private bool HandleBodyUse("), block(drag, "private void CmdBodyUse("),
+        section(action, "private void CmdAction(", "if (action == 9)"),
+        section(action, "if (action == 8 ||", "if (action == 4)"),
+        section(action, "if (action == 0 && TryCrewUse()", "if (action == 0 && _truck"),
+        section(action, "Vector3 origin =", "if (action == 6)"),
+        section(action, "if (action != 0)", "var vehicle ="), "}",
+        block(player, "private bool UseStation("),
+        "void Preview() { bool inField=true; Collider aimed=null,dragHit=null;",
+        section(prompts, "if (truckId==0 && !InShip && _camera", "if (inField)"),
+        section(prompts, "if (inField && truckId==0)", "var winch="),
+        "Prompt(620,AimedPrompt(aimed,dragHit,nearby)); }",
+        block(hud, "private string AimedPrompt("),
+    ])
+
+
 def crew_code():
     """Run the complete crew partial in an isolated namespace with scripted scene hits."""
     player = read("PrototypePlayer.cs")
@@ -242,7 +268,7 @@ def crew_code():
         props.append(prop)
     return ("\nnamespace CrewFixture {\n" + carry[carry.index("public sealed partial class"):].rstrip() +
             "\nnamespace CrewFixture { partial class PrototypePlayer {\n" +
-            "\n".join([stop, hits, *props, block(drag, "internal bool InteractionRay("),
+            "\n".join([stop, hits, *props, crew_priority(player, drag), block(drag, "internal bool InteractionRay("),
                         block(player, "public void ReceiveImpact(")]) + "\n} }\n")
 
 
@@ -344,7 +370,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
-                        HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs",
+                        HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs", HERE / "CrewPriorityChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -456,6 +482,13 @@ class ControlsTests(unittest.TestCase):
                      "jump", "mapped-jump", "drop", "mapped-drop", "transfer", "reject", "lost"):
             with self.subTest(case=case):
                 self.run_case("body/" + case)
+
+    def test_crew_use_priority(self):
+        for case in ("tap", "hold", "proxy", "direct", "behind", "wall", "blocked-side",
+                     "seat", "button", "seat-front", "button-front", "drop-tap", "drop-hold",
+                     "drop-button", "drop-seat", "seated", "dead", "revived"):
+            with self.subTest(case=case):
+                self.run_case("priority/" + case)
 
     def test_crew_carry(self):
         for case in ("collider", "fallback", "aim", "blocked", "eligibility", "claim",

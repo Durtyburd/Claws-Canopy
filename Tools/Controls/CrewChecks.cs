@@ -21,7 +21,7 @@ namespace ClawCanopy.Prototype.CrewFixture
         uint netId;
         bool isServer = true, isLocalPlayer = true, _waitingForDeployment, Seated, debugFlight, IsDragging;
         float health = 100;
-        bool low => false;
+        bool low=false;
         bool DevelopmentCheatsEnabled => false;
         bool debugInvulnerable => false;
         int truckId => 0;
@@ -63,8 +63,9 @@ namespace ClawCanopy.Prototype.CrewFixture
         PrototypePlayer _camera;
         internal class Collider
         {
-            readonly PrototypePlayer owner;
-            public Collider(PrototypePlayer p) => owner = p;
+            readonly object owner;
+            public string name;
+            public Collider(object p,string label="") { owner=p; name=label; }
             public static implicit operator bool(Collider c) => c != null;
             public Collider transform => this;
             public bool IsChildOf(PrototypePlayer p) => owner == p;

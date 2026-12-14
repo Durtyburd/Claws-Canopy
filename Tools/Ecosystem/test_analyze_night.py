@@ -16,7 +16,57 @@ def report(*rows, duration=3):
     return analyze(io.StringIO(HEADER + "".join(rows)), duration)
 
 
+def rest_trace(rows, extras="movementMode,interrupts", threshold=0):
+    header = HEADER.strip() + ",x,y,z,targetId,goalX,goalY,goalZ,bank,intendedX,intendedZ"
+    lines = [header + ("," + extras if extras else "")]
+    for t, key, mode, count, x, state in rows:
+        line = sample(t, key, state == "Dead").strip().replace("Roam", state)
+        values = {"movementMode": mode, "interrupts": str(count)}
+        lines.append(line + f",{x},0,30,,,,,South,," +
+                     "".join("," + values[k] for k in extras.split(",") if k))
+    return analyze(io.StringIO("\n".join(lines)), max(1, rows[-1][0]), threshold)
+
+
 class NightTests(unittest.TestCase):
+    def test_rest_modes_counter_and_duplicate(self):
+        rows = [(i, 1, mode, 3+i, 1, "Rest") for i, mode in
+                enumerate(("Cover", "Stalk", "CrewPursuit", "Ecology", "Inactive"))]
+        data = rest_trace(rows + rows[-1:])
+        span, = data["stationary_rest"]
+        self.assertEqual((span["samples"], span["seconds"], span["interrupt_delta"]), (5, 4, 4))
+        self.assertEqual(len(span["modes"]), 5)
+        self.assertEqual(rest_trace(rows, threshold=4.01)["stationary_rest"], [])
+        for extras in ("", "interrupts", "movementMode"):
+            span, = rest_trace(rows, extras)["stationary_rest"]
+            self.assertEqual(span["interrupt_delta"], 4 if extras == "interrupts" else None)
+        self.assertIsNone(report(sample(0))["stationary_rest"])
+
+    def test_rest_breaks_and_sort_order(self):
+        rows = [(t, 1, "Ecology", 0, int(t>=6), "Roam" if t==7 else "Dead" if t==10 else "Rest")
+                for t in (0, 1, 3, 4, 5, 6, 7, 8, 9, 10)]
+        rows.insert(2, (2, 2, "Inactive", 0, 0, "Roam"))
+        data = rest_trace(rows)
+        self.assertIn("missing actor rows", data["issues"])
+        self.assertEqual([(s["start"], s["end"]) for s in data["stationary_rest"]],
+                         [(3, 5), (0, 1), (8, 9), (6, 6)])
+        rows.pop(2)
+        self.assertEqual(len(rest_trace(rows)["stationary_rest"]), 4)
+
+    def test_rest_counter_reset(self):
+        rows = [(t, 1, "Ecology", n, 1, "Rest") for t, n in enumerate([5, 7, 0, 1])]
+        data = rest_trace(rows)
+        self.assertEqual(data["issues"], {"interrupt counter decreased": 1})
+        self.assertEqual([s["interrupt_delta"] for s in data["stationary_rest"]], [2, 1])
+
+    def test_rest_only_with_needs(self):
+        header = HEADER.strip() + ",x,y,z,targetId,goalX,goalY,goalZ,bank,intendedX,intendedZ\n"
+        def row(t):
+            return sample(t).strip().replace("Roam", "Rest") + ",1,0,30,,,,,South,,\n"
+        satisfied = row(0).replace("0.670,0.720", "0.100,0.100")
+        self.assertEqual(analyze(io.StringIO(header + satisfied), 1)["stationary_rest"], [])
+        span, = analyze(io.StringIO(header + satisfied + row(1)), 1)["stationary_rest"]
+        self.assertEqual((span["start"], span["first_need"], span["hungry_samples"]), (0, 1, 1))
+
     def test_repeated_victim_and_duplicate_sample(self):
         rows = [sample(t, k, k == 2 and t >= 1) for t in range(4) for k in (1, 2)]
         data = report(*rows, rows[-1])

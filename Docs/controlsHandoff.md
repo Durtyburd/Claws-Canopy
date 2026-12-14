@@ -1,5 +1,25 @@
 # Controls handoff to Lead and HUD
 
+## Rapid pod exit — offline results, December 13
+
+**A tap released before the client learns it is seated is lost.** Holding Stand through that update or pressing again works. Seth's decision on buffering a released tap is pending. Gameplay remains unchanged.
+
+All 11 scenarios in [SeatChecks.cs](../Tools/Controls/SeatChecks.cs) passed against current behavior. Run `python -B Tools/Controls/test_controls.py ControlsTests.test_rapid_stand` from the project root. Times below are scripted milliseconds after the client issued Use (`CmdAction(0)`). The harness sets the client's seated flag at a chosen time and records calls to Stand (`CmdAction(8)`) before simulated delivery.
+
+| Scenario | Observed client behavior |
+| --- | --- |
+| Already seated | Pressing Stand at +20 ms issued Stand immediately. |
+| Held across the seated update | Holding Space or remapped X from +20 ms issued Stand on the +80 ms update. |
+| Released before the update | Press at +20 ms and release at +40 ms issued nothing at +80 ms. A fresh press at +95 ms issued Stand. |
+| Remapped to X | Holding the old Space binding through +65 ms did nothing. X issued Stand at +85 ms. |
+| F5 or Escape | The menu opened at +35 ms. Stand stayed suppressed through the seated update at +55 ms and menu close at +75 ms. The held key issued Stand at +90 ms. |
+| Delayed exit update | After Stand at +80 ms, no retry occurred at +279 ms. One retry occurred at +281 ms. After the client received the exit update there was no further request at +490 ms. |
+| Double Space | With developer controls enabled, taps at +20 and +55 ms before the seated update issued a flight request at +55 ms. Holding through +80 ms then issued Stand. Ordinary mode issued only Stand. With the seated update between taps, the second tap issued Stand at +55 ms and the next Space at +95 ms did not trigger flight. |
+
+**What the simulated host proves.** The harness replays recorded commands in order through the production seat and cooldown guards. It assumes a living player, a valid chair, immediate host acceptance of Use and an eligible local host for developer actions. The host accepted Stand once inside the ordinary 120 ms action cooldown, ignored the duplicate after standing and rejected the flight request while already seated.
+
+**Limits.** The timings are test inputs. The harness substitutes seat state changes for raycasts, physical exit placement and flight. It does not measure Mirror replication delays, packet delivery, native input sampling or the result if the host has yet to accept Use. Live host and remote-client timing remain unverified.
+
 ## Native label rerun — December 13, 23:40 UTC
 
 **PASS at 1920×1080.** Reviewed the four `20261213-234005-147-` PNGs at native scale in `Builds/WildlifePreview/ControlsChecks/` against the matching `result.txt`. Both pairs reported camera differences of 0.0000 m and 0.000°. The fixture observed the FaceConsole pose before framing the pod and confirmed the original bindings and stored preference were unchanged.
@@ -28,7 +48,7 @@ Reviewed all four 1920×1080 PNGs at native scale in `Builds/WildlifePreview/Con
 
 ## Keyboard-only regression procedure
 
-Run `python -B Tools/Controls/test_controls.py` from the Unity project root after package resolution. All eight groups should pass. The device test supplies a null mouse, checks forward movement and interaction, removes the keyboard, then reconnects it. This exercises the input methods offline. The native sign capture below does not simulate physical keys.
+Run `python -B Tools/Controls/test_controls.py` from the Unity project root after package resolution. All ten groups should pass. The device test supplies a null mouse, checks forward movement and interaction, removes the keyboard, then reconnects it. This exercises the input methods offline. The native sign capture below does not simulate physical keys.
 
 ### Windows player check
 

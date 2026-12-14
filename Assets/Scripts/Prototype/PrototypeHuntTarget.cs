@@ -37,6 +37,15 @@ namespace ClawCanopy.Prototype
         private const float StalkSpeed = 0.65f; // Metres per second, well below pursuit speed.
         private const float StalkTurnRate = 55f; // Degrees per second.
         public bool WaitingInCover { get; private set; }
+
+        // A brain can report Rest while cover or crew pursuit owns the controller.
+        // Sample the last actual update branch. No additional perception queries.
+        internal string SampleMovementMode => !isActiveAndEnabled || dead || !_controller ||
+            !_controller.enabled ? "Inactive" : _movementMode;
+        private string _movementMode="Inactive";
+
+        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        private void RecordMovementMode(string mode) => _movementMode=mode;
         public bool IsDead => dead;
         public float MaxHealth => maxHealth;
         public float CurrentHealth => health;
@@ -145,6 +154,7 @@ namespace ClawCanopy.Prototype
             }
             if (WaitingInCover)
             {
+                RecordMovementMode(_stalkPoint.HasValue && _shelter!=null ? "Stalk" : "Cover");
                 _meal = Wildlife.Activity.Rest;
                 if (_stalkPoint.HasValue && _shelter != null)
                 {
@@ -155,10 +165,12 @@ namespace ClawCanopy.Prototype
             }
             if (!_provoked || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
             {
+                RecordMovementMode("Ecology");
                 Animal?.Move(Time.deltaTime);
                 _meal = Animal?.Meal ?? Wildlife.Activity.Rest;
                 return;
             }
+            RecordMovementMode("CrewPursuit");
             Animal?.Interrupt();
             _meal = Wildlife.Activity.Rest;
             // Never refresh a pursuit destination from the live hidden target Transform.

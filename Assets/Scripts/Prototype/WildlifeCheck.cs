@@ -138,13 +138,102 @@ namespace ClawCanopy.Prototype
             throw new InvalidOperationException($"Stride AI #{id} timeout state={brain.State} goal={goal:F4} position={compy.transform.position:F4} heading={brain.SampleHeading:F3}");
         }
 
+        // Recorded starts from -1539486963. Demand real AI travel from steep
+        // support to a legal triangle. No test movement or target override.
+        private static IEnumerator CheckSlopeExit(PrototypeHuntTarget actor,int id,Vector3 start)
+        {
+            var ground=GameObject.Find("South shaped forest terrain")?.GetComponent<MeshCollider>();
+            var motor=actor.GetComponent<CharacterController>();
+            RaycastHit Support(Vector3 feet)
+            {
+                if(!ground || !ground.Raycast(new Ray(feet+Vector3.up*2,Vector3.down),out var hit,4))
+                    throw new InvalidOperationException($"Slope #{id} missing terrain at {feet:F4}");
+                return hit;
+            }
+            motor.enabled=false;
+            actor.transform.SetPositionAndRotation(start,Quaternion.identity);
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            actor.Animal.ProbeNeeds(.1f,.95f);
+            var origin=Support(start);
+            Check(origin.normal.y<.788f,$"Slope #{id} no longer starts on steep support");
+            float lowest=origin.point.y;
+            float until=Time.time+8;
+            actor.enabled=true;
+            while(Time.time<until)
+            {
+                yield return null;
+                var feet=actor.transform.position;
+                var hit=Support(feet);
+                float travel=Vector2.Distance(new Vector2(start.x,start.z),new Vector2(feet.x,feet.z));
+                Check(hit.point.y<=lowest+.002f && travel<=.82f+.002f,
+                    $"Slope #{id} rose or exceeded corridor at {feet:F4}");
+                lowest=Mathf.Min(lowest,hit.point.y);
+                if(hit.normal.y<.788f) continue;
+                Check(lowest<origin.point.y && travel>.05f,$"Slope #{id} missing downhill motion");
+                Debug.Log($"Slope #{id} reached walkable ground at {feet:F4} travel={travel:F3} descent={origin.point.y-lowest:F3}");
+                actor.enabled=false;
+                yield break;
+            }
+            throw new InvalidOperationException($"Slope #{id} still stuck at {actor.transform.position:F4} state={actor.Animal.State}");
+        }
+
+        // The terrain here is flat. The standard high-origin ground ray strikes
+        // the overhang. Use normal AI updates and require a physically clear exit.
+        private static IEnumerator CheckOverhangExit(PrototypeHuntTarget actor,int id,Vector3 start)
+        {
+            var motor=actor.GetComponent<CharacterController>();
+            motor.enabled=false;
+            actor.transform.SetPositionAndRotation(start,Quaternion.identity);
+            motor.enabled=true;
+            Physics.SyncTransforms();
+            bool TouchesLog(Vector3 feet)
+            {
+                var bottom=feet+Vector3.up*(motor.radius+motor.skinWidth);
+                var top=feet+Vector3.up*(motor.height-motor.radius+motor.skinWidth);
+                return Array.Exists(Physics.OverlapCapsule(bottom,top,motor.radius,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore),
+                    c=>c.name=="Pocket west upper log");
+            }
+            if(id==27)
+            {
+                Check(TouchesLog(start+Vector3.left*.1025f) && !TouchesLog(start+Vector3.right*.1025f),
+                    "West log no longer bounds the recorded Compy exit");
+                Check(!ForestHabitat.CanStep(start,start+Vector3.left*.82f,motor,true) &&
+                    ForestHabitat.CanStep(start,start+Vector3.right*.82f,motor,true),
+                    "Low support probe must reject the west log and allow the clear east stride");
+            }
+            actor.Animal.ProbeNeeds(.1f,.95f);
+            actor.enabled=true;
+            var deadline=Time.time+10;
+            bool steered=false;
+            while(Time.time<deadline)
+            {
+                yield return null;
+                var feet=actor.transform.position;
+                var delta=feet-start;
+                var heading=actor.Animal.SampleHeading;
+                if(heading.HasValue && heading.Value.sqrMagnitude>.01f) steered=true;
+                Check(Mathf.Abs(delta.y)<.2f,$"Overhang #{id} lost flat support at {feet:F4}");
+                if(id==27) Check(delta.x>-.05f,$"Compy entered west log at {feet:F4}");
+                delta.y=0;
+                if(delta.magnitude<.5f) continue;
+                Check(steered && !TouchesLog(feet),$"Overhang #{id} exit lacks steering or clearance");
+                Debug.Log($"Overhang #{id} cleared at {feet:F4}, travel={delta.magnitude:F3}, state={actor.Animal.State}");
+                actor.enabled=false;
+                yield break;
+            }
+            throw new InvalidOperationException($"Overhang #{id} stalled at {actor.transform.position:F4} heading={actor.Animal.SampleHeading:F3}");
+        }
+
         internal static IEnumerator Run(string folder)
         {
+            var launchArgs=Environment.GetCommandLineArgs();
             var evidence=WildlifePairEvidence.Current;
             var manager=UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
             if (manager.transport is PortTransport transport) transport.Port=17984;
             // Optional second Windows process uses only replicated observations.
-            if (Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-observe"))
+            if (Array.Exists(launchArgs,arg=>arg=="-cs-observe"))
             {
                 manager.networkAddress="127.0.0.1";
                 manager.StartClient();
@@ -180,13 +269,16 @@ namespace ClawCanopy.Prototype
                 }
                 throw new InvalidOperationException($"Observer timeout live={live.Count} kills={killed.Count} feed={feeding}");
             }
-            if(StrideOnly) NetworkServer.listen=false;
+            bool observeNight=Array.IndexOf(launchArgs,"-cs-wildlife-night")>=0;
+            bool captureContacts=observeNight && Array.IndexOf(launchArgs,"-cs-wildlife-contacts")>=0;
+            // A standalone trace never needs a public socket. Preserve the separate paired fixture.
+            if(StrideOnly || (captureContacts && Array.IndexOf(launchArgs,"-cs-paired")<0)) NetworkServer.listen=false;
             manager.StartHost();
             float end=Time.realtimeSinceStartup+20;
             while (PrototypePlayer.Active.Count==0 && Time.realtimeSinceStartup<end) yield return null;
             Check(PrototypePlayer.Active.Count==1,"Host spawn");
             var viewer=PrototypePlayer.Active[0];
-            bool paired=Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-paired");
+            bool paired=Array.Exists(launchArgs,arg=>arg=="-cs-paired");
             if(paired)
             {
                 File.WriteAllText(Path.Combine(folder,"ready.txt"),"Waiting for observer");
@@ -226,6 +318,20 @@ namespace ClawCanopy.Prototype
                 while(bankCheck.MoveNext()) yield return bankCheck.Current;
                 var treeCheck=CheckAiEscape(strideActor,24,new Vector3(-43.856f,.603f,20.287f),false);
                 while(treeCheck.MoveNext()) yield return treeCheck.Current;
+                if(Array.IndexOf(launchArgs,"-cs-overhang-check")>=0)
+                {
+                    var rock=CheckOverhangExit(strideActor,26,new Vector3(-56.576f,-.035f,48.471f));
+                    while(rock.MoveNext()) yield return rock.Current;
+                    var log=CheckOverhangExit(strideActor,27,new Vector3(-68.951f,-.05f,42.651f));
+                    while(log.MoveNext()) yield return log.Current;
+                }
+                if(Array.IndexOf(launchArgs,"-cs-slope-check")>=0)
+                {
+                    var first=CheckSlopeExit(strideActor,24,new Vector3(-34.454f,4.955f,20.973f));
+                    while(first.MoveNext()) yield return first.Current;
+                    var second=CheckSlopeExit(strideActor,25,new Vector3(-24.274f,1.524f,24.290f));
+                    while(second.MoveNext()) yield return second.Current;
+                }
                 yield break;
             }
             viewer.CmdPickOffer(1);
@@ -460,10 +566,10 @@ namespace ClawCanopy.Prototype
             finally { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= FrameFall; }
             yield return new WaitForSeconds(2.2f);
             Check(viewer.IsAlive && viewer.InShip && !viewer.Fall.Active,"Crew reset");
-            if (Array.Exists(Environment.GetCommandLineArgs(),arg=>arg=="-cs-wildlife-night"))
+            if (observeNight)
             {
                 // Forward each wait so the outer packaged check catches exceptions.
-                var observation=ObserveNight(manager,viewer,folder);
+                var observation=ObserveNight(manager,viewer,folder,captureContacts);
                 while (observation.MoveNext()) yield return observation.Current;
             }
         }
@@ -483,7 +589,7 @@ namespace ClawCanopy.Prototype
 
         // Run only after the normal development host fixtures. Start a fresh night
         // so no staged needs, disabled brains, walls or test kills enter the sample.
-        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder)
+        private static IEnumerator ObserveNight(PrototypeSessionManager manager,PrototypePlayer viewer,string folder,bool captureContacts)
         {
             Check(NetworkServer.active && Debug.isDebugBuild && PrototypePlayer.DevelopmentCheatsEnabled,"Host probe only");
             manager.BeginOrEndNight(viewer);
@@ -499,6 +605,7 @@ namespace ClawCanopy.Prototype
             var keys=new string[animals.Length];
             var survivors=new Dictionary<string,int>();
             float start=Time.time;
+            using var contacts=captureContacts ? WildlifeContactRecorder.Attach(animals,folder,start) : null;
             for(int i=0;i<animals.Length;i++)
             {
                 keys[i]=animals[i].GetComponent<PrototypeCarcass>().SpeciesKey;
@@ -506,7 +613,7 @@ namespace ClawCanopy.Prototype
                 since[i]=start;
             }
             using var writer=new StreamWriter(Path.Combine(folder,"night.csv"),false);
-            writer.WriteLine("seed,seconds,species,id,alive,predation,hunger,thirst,state,walkingStuckSeconds,x,y,z,targetId,goalX,goalY,goalZ,bank,intendedX,intendedZ");
+            writer.WriteLine("seed,seconds,species,id,alive,predation,hunger,thirst,state,walkingStuckSeconds,x,y,z,targetId,goalX,goalY,goalZ,bank,intendedX,intendedZ,movementMode,interrupts");
             Wildlife.Predation+=RecordKill;
             manager.Run.NightExpired+=RecordExpiry;
             try
@@ -535,9 +642,10 @@ namespace ClawCanopy.Prototype
                             since[i]=Time.time;
                         }
                         float stalled=Time.time-since[i];
-                        writer.WriteLine(FormattableString.Invariant($"{Wildlife.NightSeed},{Time.time-start:F2},{keys[i]},{actor.netId},{alive},{killed.Contains(brain)},{brain.Hunger:F3},{brain.Thirst:F3},{brain.State},{(stalled>=5 ? stalled : 0):F1},{SpatialSample(actor)}"));
+                        writer.WriteLine(FormattableString.Invariant($"{Wildlife.NightSeed},{Time.time-start:F2},{keys[i]},{actor.netId},{alive},{killed.Contains(brain)},{brain.Hunger:F3},{brain.Thirst:F3},{brain.State},{(stalled>=5 ? stalled : 0):F1},{SpatialSample(actor)},{actor.SampleMovementMode},{brain.SampleInterrupts}"));
                     }
                     writer.Flush();
+                    contacts?.Flush();
                     yield return null;
                 }
                 foreach (var pair in survivors)

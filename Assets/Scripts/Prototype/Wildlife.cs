@@ -60,6 +60,8 @@ namespace ClawCanopy.Prototype
         private float _think, _steer, _until, _nextBite, _speed, _blocked, _mealTime;
         private int _avoid;
         private float _bankStrideLeft;
+        private bool _underOverhang;
+        private float _descentLeft, _descentCredit, _retryDescent;
         private bool _hungry, _thirsty;
         private Approach _bank, _plants;
         private readonly Dictionary<uint,float> _passiveUntil=new();
@@ -166,8 +168,15 @@ namespace ClawCanopy.Prototype
             if (Thirst>=.72f) _thirsty=true;
         }
 
+        // Cumulative calls distinguish repeated interruption from one long rest.
+        internal int SampleInterrupts { get; private set; }
+
         internal void Interrupt()
         {
+#if DEVELOPMENT_BUILD
+            SampleInterrupts++;
+#endif
+            _descentLeft=0;
             Walking=false;
             _think=0; _steer=0; _speed=0; _mealTime=0; _until=0; _food=null;
             State=Activity.Rest;
@@ -363,6 +372,21 @@ namespace ClawCanopy.Prototype
             Walk(delta,dt);
         }
 
+        private bool FindStride(Vector3 delta,float length,bool nearWater,bool underOverhang)
+        {
+            for(int i=0;i<=8;i++)
+            {
+                float angle=((i+1)/2)*32*_avoid*(i%2==0 ? -1 : 1);
+                var d=Quaternion.Euler(0,angle,0)*delta.normalized;
+                var probe=Feet+d*length;
+                if (!ForestHabitat.CanStep(Feet,probe,_motor,underOverhang)) continue;
+                if (nearWater || underOverhang) _bankStrideLeft=(probe-Feet).magnitude;
+                _heading=d;
+                return true;
+            }
+            return false;
+        }
+
         // Reuse each steering probe between decisions. Sweep several candidate strides
         // in a consistent direction around obstacles rather than snapping to a waypoint.
         private void Walk(Vector3 delta,float dt)
@@ -370,19 +394,24 @@ namespace ClawCanopy.Prototype
             _steer-=dt;
             bool fast=State==Activity.Flee || State==Activity.Hunt;
             bool nearWater=ForestHabitat.NearWater(Feet);
-            if (_steer<=0 || (nearWater && _heading!=Vector3.zero && _bankStrideLeft<=0))
+            if (_descentLeft<=0 && (_steer<=0 || ((nearWater || _underOverhang) && _heading!=Vector3.zero && _bankStrideLeft<=0)))
             {
                 _steer=.16f;
                 _heading=Vector3.zero;
                 _bankStrideLeft=0;
-                for(int i=0;i<=8;i++)
+                _underOverhang=false;
+                if (!FindStride(delta,Mathf.Min(delta.magnitude,fast ? 1.45f : .82f),nearWater,false) &&
+                    _species=="Compsognathus" && ForestHabitat.UnderOverhang(Feet,_motor))
+                    _underOverhang=FindStride(delta,Mathf.Min(delta.magnitude,.82f),false,true);
+                if (_heading==Vector3.zero && Time.time>=_retryDescent)
                 {
-                    float angle=((i+1)/2)*32*_avoid*(i%2==0 ? -1 : 1);
-                    var d=Quaternion.Euler(0,angle,0)*delta.normalized;
-                    var probe=Feet+d*Mathf.Min(delta.magnitude,fast ? 1.45f : .82f);
-                    if (!ForestHabitat.CanStep(Feet,probe,_motor)) continue;
-                    if (nearWater) _bankStrideLeft=(probe-Feet).magnitude;
-                    _heading=d; break;
+                    _retryDescent=Time.time+1.2f;
+                    if (ForestHabitat.TryDescent(Feet,_motor,ForestHabitat.DescentRange,ref _heading,out _))
+                    {
+                        _descentLeft=ForestHabitat.DescentRange;
+                        _descentCredit=0;
+                        _speed=0;
+                    }
                 }
             }
             if (_heading==Vector3.zero)
@@ -393,12 +422,17 @@ namespace ClawCanopy.Prototype
             _blocked=0;
             _root.rotation=Quaternion.RotateTowards(_root.rotation,Quaternion.LookRotation(_heading),
                 (_body.IsLarge ? 80 : 145)*dt);
+            if (_descentLeft>0)
+            {
+                Descend(dt);
+                return;
+            }
             float speed=State==Activity.Hunt ? (_body.IsLarge ? 6.8f : 6.1f) :
                 fast ? (_body.IsLarge ? 4.5f : 5.6f) : _species=="Compsognathus" ? 1.65f : 1.2f;
             _speed=Mathf.MoveTowards(_speed,speed*Mathf.Clamp01(Vector3.Dot(_root.forward,_heading)),dt*4);
             // During a bank turn the old forward vector can still point into
             // the river. Move only along the sampled heading and within its length.
-            if (nearWater)
+            if (nearWater || _underOverhang)
             {
                 if (Vector3.Dot(_root.forward,_heading)<.98f) { _speed=0; return; }
                 float step=Mathf.Min(_bankStrideLeft,_speed*dt);
@@ -407,6 +441,40 @@ namespace ClawCanopy.Prototype
                 return;
             }
             _motor.Move((_root.forward*_speed+Vector3.down*7)*dt);
+        }
+
+        private void Descend(float dt)
+        {
+            if (Vector3.Dot(_root.forward,_heading)<.98f) return;
+            // Spend ordinary walking distance in fixed increments so even a
+            // slow frame never skips the first verified walkable sample.
+            const float step=ForestHabitat.DescentStep, pace=1.2f;
+            _descentCredit+=pace*dt;
+            while (_descentCredit>=step)
+            {
+                var from=Feet;
+                if (_descentLeft<step || !ForestHabitat.TryDescent(from,_motor,_descentLeft,ref _heading,out float drop))
+                {
+                    EndDescent();
+                    return;
+                }
+                _motor.Move(_heading*step+Vector3.down*(drop+_motor.skinWidth));
+                _descentCredit-=step;
+                _descentLeft-=step;
+                if (Vector3.Dot(Feet-from,_heading)<=0)
+                {
+                    EndDescent();
+                    return;
+                }
+            }
+        }
+
+        private void EndDescent()
+        {
+            _descentLeft=0;
+            _heading=Vector3.zero;
+            _steer=0;
+            _retryDescent=Time.time+1.2f;
         }
     }
 }

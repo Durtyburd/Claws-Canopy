@@ -87,6 +87,7 @@ namespace UnityEngine
         public static Vector3 groundNormal=Vector3.up;
         public static Func<Vector3,float,bool> overhead;
         public static long rays, overlaps, lines;
+        public static Func<Vector3,Vector3> normalAt;
         public static bool InBounds(Vector3 p) => Math.Abs(p.x)<=141 && p.z>=-22 && p.z<=163 &&
             (openRiver || Math.Abs(p.z-70)>=1);
         private static readonly Hit obstruction=new();
@@ -97,7 +98,7 @@ namespace UnityEngine
             rays++;
             if ((CharacterController.bounded && !InBounds(p)) || noGround || (blockPositive && p.x>0)) return 0;
             hits[0]=new RaycastHit { collider=Ground, point=groundPoint==null ? new Vector3(p.x,0,p.z) : groundPoint(p),
-                normal=groundNormal, distance=p.y };
+                normal=normalAt==null ? groundNormal : normalAt(p), distance=p.y };
             return 1;
         }
         public static int OverlapCapsuleNonAlloc(Vector3 low,Vector3 high,float radius,Collider[] hits,int mask,int q)

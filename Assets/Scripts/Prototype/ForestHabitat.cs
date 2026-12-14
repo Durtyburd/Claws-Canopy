@@ -181,10 +181,11 @@ namespace ClawCanopy.Prototype
         internal static bool NearWater(Vector3 feet) =>
             Mathf.Abs(feet.z-RiverCentre)<=9.5f && feet.y<WaterLevel+.45f;
 
-        private static bool TryGround(Vector3 p,Transform self,out RaycastHit ground)
+        private static bool TryGround(Vector3 p,Transform self,out RaycastHit ground,bool allowSteep=false,
+            float lift=1.5f)
         {
             ground=default;
-            int count=Physics.RaycastNonAlloc(p+Vector3.up*1.5f,Vector3.down,GroundHits,3f,
+            int count=Physics.RaycastNonAlloc(p+Vector3.up*lift,Vector3.down,GroundHits,lift+1.5f,
                 Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
             if (count==GroundHits.Length) return false;
             float distance=float.PositiveInfinity;
@@ -196,12 +197,85 @@ namespace ClawCanopy.Prototype
                 distance=hit.distance;
             }
             return ground.collider && !ground.rigidbody && !(ground.collider is CharacterController) &&
-                ground.normal.y>=MinimumUp;
+                (allowSteep ? ground.normal.y>0 : ground.normal.y>=MinimumUp);
+        }
+
+        internal const float DescentRange=.82f, DescentStep=.05f;
+
+        // A high support ray can land on the top of a log or rock over a
+        // stranded Compy. Never treat the overhang itself as walkable ground.
+        internal static bool UnderOverhang(Vector3 feet,CharacterController motor)
+        {
+            return !NearWater(feet) && motor.height<1.5f &&
+                TryGround(feet,motor.transform,out var high,true) &&
+                high.normal.y<MinimumUp && high.point.y>feet.y+motor.height &&
+                TryGround(feet,motor.transform,out var low,false,motor.height) &&
+                low.point.y>WaterLevel && Mathf.Abs(low.point.y-feet.y)<=motor.radius;
+        }
+
+        // Only the stranded-animal fallback may inspect unwalkable support.
+        // A new search tests seven bearings. Subsequent moves check just the
+        // selected corridor against the current terrain and other actors.
+        internal static bool TryDescent(Vector3 feet,CharacterController motor,
+            float remaining,ref Vector3 direction,out float firstDrop)
+        {
+            firstDrop=0;
+            float radius=motor.radius;
+            if (!(radius>0 && remaining>radius && remaining<=DescentRange) ||
+                !TryGround(feet,motor.transform,out var start,true) ||
+                start.normal.y>=MinimumUp || start.point.y<=WaterLevel ||
+                Mathf.Abs(start.point.y-feet.y)>radius ||
+                !StandingRoom(start.point,radius,motor.transform,motor)) return false;
+            if (direction!=Vector3.zero)
+                return ClearDescent(start,motor,remaining,direction,out firstDrop);
+            var downhill=new Vector3(start.normal.x,0,start.normal.z).normalized;
+            for(int i=0;i<7;i++)
+            {
+                float angle=i>=5 ? 90 : ((i+1)/2)*32;
+                var d=Quaternion.Euler(0,i%2==0 ? -angle : angle,0)*downhill;
+                if (!ClearDescent(start,motor,remaining,d,out firstDrop)) continue;
+                direction=d;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool ClearDescent(RaycastHit start,CharacterController motor,
+            float remaining,Vector3 d,out float firstDrop)
+        {
+            firstDrop=0;
+            var previous=start;
+            float landing=-1, distance=0;
+            int count=Mathf.CeilToInt(remaining/DescentStep);
+            for(int i=1;i<=count;i++)
+            {
+                float next=Mathf.Min(i*DescentStep,remaining);
+                var probe=start.point+d*next;
+                probe.y=previous.point.y;
+                if (!TryGround(probe,motor.transform,out var hit,true) ||
+                    hit.point.y<=WaterLevel) return false;
+                float drop=previous.point.y-hit.point.y;
+                if (i==1) firstDrop=drop;
+                float grade=Vector3.Dot(previous.normal,d)/previous.normal.y;
+                float limit=Mathf.Min(motor.radius,Mathf.Abs(grade)*(next-distance)+motor.skinWidth);
+                if (Mathf.Abs(drop)>limit ||
+                    !StandingRoom(hit.point,motor.radius,motor.transform,motor)) return false;
+                if (landing<0)
+                {
+                    if (grade<=0 || drop<=0) return false;
+                    if (hit.normal.y>=MinimumUp) landing=next;
+                }
+                else if (hit.normal.y<MinimumUp) return false;
+                if (landing>=0 && next-landing>=motor.radius) return true;
+                distance=next;
+                previous=hit;
+            }
+            return false;
         }
 
         /// <summary>Validate a local XZ stride in metres. An animal already past
         /// the wading limit can only recover by climbing at every underwater sample.</summary>
-        internal static bool CanStep(Vector3 from,Vector3 to,CharacterController motor)
+        internal static bool CanStep(Vector3 from,Vector3 to,CharacterController motor,bool underOverhang=false)
         {
             Vector3 delta=to-from;
             delta.y=0;
@@ -223,8 +297,9 @@ namespace ClawCanopy.Prototype
             {
                 Vector3 p=from+delta*(step/(float)steps);
                 p.y=previous;
-                if (!TryGround(p,self,out var ground)) return false;
+                if (!TryGround(p,self,out var ground,false,underOverhang ? motor.height : 1.5f)) return false;
                 float y=ground.point.y;
+                if (underOverhang && (NearWater(ground.point) || y<=WaterLevel)) return false;
                 if (climbing)
                 {
                     if (previous<WaterLevel ? y<=previous : y<WaterLevel) return false;

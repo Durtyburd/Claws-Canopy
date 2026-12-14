@@ -156,3 +156,7 @@ Teleporting to the truck skipped the spawn path. The HUD check now walks out aft
 2026-12-13 | Record feet and intended heading during stalls. Replaying three exact poses isolated geometry from AI decisions in seconds. Keep separate checks for each.
 
 2026-12-13 | Match host and observer by predator ID, prey ID and cargo identity. A generic feeding flag could have matched unrelated animals. Review footage even when reset tests pass.
+
+2026-12-14 UTC | Flat ground can still return steep hits. InspectWildlifeGround.json found 360/360 high-origin rays hitting the gate rock at 26 and pocket log at 27 before the terrain in seed -1539486963. Recheck body clearance independently.
+
+2026-12-14 UTC | A complete replay reached walkable ground after 0.700 and 0.150 m. Check actual displacement since a valid steering ray alone did not guarantee escape.

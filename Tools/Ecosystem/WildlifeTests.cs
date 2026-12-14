@@ -438,6 +438,153 @@ namespace ClawCanopy.Prototype
             }
         }
 
+        static void Descent()
+        {
+            Reset();
+            CharacterController.pinned=false;
+            var actor=new PrototypeHuntTarget(false,0,.1f,"Compsognathus",25,1,.11f,.43246284f);
+            var motor=actor.motor;
+            bool Search(Vector3 pos)
+            {
+                var d=Vector3.zero;
+                return ForestHabitat.TryDescent(pos,motor,.82f,ref d,out _);
+            }
+            try
+            {
+                // Adjacent triangle planes at the two observed seams.
+                foreach(bool west in new[]{true,false})
+                {
+                    var start=west ? new Vector3(-34.454f,4.955f,20.973f) : new Vector3(-24.274f,1.524f,24.290f);
+                    float First(Vector3 p)=>west ? 4.909925f+.383645f*(p.x-start.x)-.690015f*(p.z-start.z)
+                        : 1.472078f-.113404f*(p.x-start.x)-.880356f*(p.z-start.z);
+                    float Second(Vector3 p)=>west ? 4.959183f+.671520f*(p.x-start.x)-.322516f*(p.z-start.z)
+                        : 1.447041f-.113404f*(p.x-start.x)-.652746f*(p.z-start.z);
+                    bool Steep(Vector3 p)=>west ? First(p)<Second(p) : First(p)>Second(p);
+                    Physics.groundPoint=p=>new Vector3(p.x,Steep(p) ? First(p) : Second(p),p.z);
+                    Physics.normalAt=p=>(west ? (Steep(p) ? new Vector3(-.383645f,1,.690015f) : new Vector3(-.671520f,1,.322516f))
+                        : new Vector3(.113404f,1,Steep(p) ? .880356f : .652746f)).normalized;
+                    Expect(Search(start),"recorded slope has no recovery");
+                    Expect(!ForestHabitat.CanStep(start,start+Vector3.forward*.82f,motor),"ordinary slope relaxed");
+                }
+                var origin=new Vector3(0,0,20);
+                Physics.groundPoint=p=>new Vector3(p.x,0,p.z);
+                Physics.normalAt=p=>Vector3.up;
+                Expect(!Search(origin),"flat recovery");
+                Physics.normalAt=p=>p.z<22.25f ? new Vector3(0,1,1.05f).normalized : Vector3.up;
+                Physics.groundPoint=p=>new Vector3(p.x,3.7574f-1.05f*(p.z-20),p.z);
+                long rays=Physics.rays;
+                Expect(!Search(new Vector3(0,3.812f,20)),"long #26 path");
+                Expect(Physics.rays-rays<=1+7*17,"unbounded search");
+                Physics.normalAt=p=>p.z<20.75f ? new Vector3(0,1,.8f).normalized : Vector3.up;
+                Physics.groundPoint=p=>new Vector3(p.x,-.8f*Mathf.Min(.75f,p.z-20),p.z);
+                Expect(!Search(origin),"landing without radius");
+                Physics.normalAt=p=>p.z<20.23f ? new Vector3(0,1,.9f).normalized : Vector3.up;
+                Physics.groundPoint=p=>new Vector3(p.x,p.z<20.23f ? -.9f*(p.z-20) : -.45f,p.z);
+                Expect(!Search(origin),"cliff accepted");
+                Physics.groundPoint=p=>new Vector3(p.x,-.56f-.9f*Mathf.Min(.23f,p.z-20),p.z);
+                Expect(!Search(new Vector3(0,-.56f,20)),"water accepted");
+                Physics.groundPoint=p=>new Vector3(p.x,-.9f*Mathf.Min(.23f,p.z-20),p.z);
+                Physics.noGround=true;
+                Expect(!Search(origin),"missing support accepted");
+                Physics.noGround=false;
+                actor.transform.position=origin;
+                actor.transform.rotation=Quaternion.LookRotation(Vector3.forward);
+                Site("Plants",0,25);
+                actor.animal.ProbeNeeds(.95f,.1f);
+                Advance(actor,.2f);
+                float reached=actor.transform.position.z;
+                Expect(Math.Abs(reached-20.20f)<.0001f,"descent speed");
+                Physics.overhead=(p,r)=>p.z>20.28f;
+                Advance(actor,dt*6);
+                Expect(actor.transform.position.z==reached,"moving obstacle ignored");
+                Physics.overhead=null;
+                Advance(actor,2);
+                Expect(actor.transform.position.z>20.23f,"did not resume");
+                Reset();
+                actor=new PrototypeHuntTarget(false,0,.1f,"Compsognathus",25,1,.11f,.43246284f);
+                actor.transform.position=origin;
+                Site("Plants",0,25);
+                actor.animal.ProbeNeeds(.95f,.1f);
+                int searches=0;
+                Physics.normalAt=p=>new Vector3(0,1,.9f).normalized;
+                Physics.overhead=(p,r)=>{
+                    if (p.x==0 && p.z==20) searches++;
+                    return false;
+                };
+                Advance(actor,1);
+                Expect(searches==1,"failed fan retried too early");
+            }
+            finally
+            {
+                Physics.groundPoint=null;
+                Physics.normalAt=null;
+                Physics.overhead=null;
+                Physics.noGround=false;
+            }
+        }
+
+        // Synthetic upper faces within the measured high-ray ranges. The log
+        // tangent uses the measured XY-section clearance change toward +X.
+        static void Overhang(bool log)
+        {
+            Reset();
+            CharacterController.pinned=false;
+            var start=log ? new Vector3(-68.951f,-.05f,42.651f) : new Vector3(-56.576f,-.035f,48.471f);
+            var east=new Vector3(1,0,0);
+            const float height=.43246284f;
+            var actor=new PrototypeHuntTarget(false,start.x,.95f,"Compsognathus",log ? 27u : 26u,1,.11f,height);
+            actor.transform.position=start;
+            var motor=actor.motor;
+            float Roof(Vector3 p)=>log ? 1.22159f-1.59f*(p.x-start.x) : 1.125f-2.95f*(p.x-start.x);
+            bool High(Vector3 p)=>Math.Abs(p.x-start.x)<.11f && p.y>=Roof(p);
+            Physics.normalAt=p=>High(p) ? new Vector3(2,1,0).normalized : Vector3.up;
+            Physics.groundPoint=p=>new Vector3(p.x,High(p) ? Roof(p) : -.05f,p.z);
+            Physics.overhead=(p,r)=>log && .101642f+.84655f*(p.x-start.x)<r;
+            try
+            {
+                Expect(ForestHabitat.UnderOverhang(start,motor),"overhang undetected");
+                for(int i=0;i<360;i++)
+                {
+                    var to=start+Quaternion.Euler(0,i,0)*east*.82f;
+                    Expect(!ForestHabitat.CanStep(start,to,motor),"ordinary probe skipped roof");
+                }
+                Expect(ForestHabitat.CanStep(start,start+east*.82f,motor,true),"clear outward path lost");
+                if (log) Expect(!ForestHabitat.CanStep(start,start-east*.82f,motor,true),"entered log");
+                Site("Plants",start.x+4,start.z);
+                Advance(actor,.5f);
+                Expect(actor.transform.position.x>start.x+.15f,"ordinary AI failed under overhang");
+                Expect(motor.radius==.11f && motor.skinWidth==.015f,"changed body dimensions");
+                Reset();
+                CharacterController.pinned=false;
+                var large=new PrototypeHuntTarget(false,start.x,.95f,"Parasaurolophus",21,4,.11f,height);
+                large.transform.position=start;
+                Site("Plants",start.x+4,start.z);
+                // Even a non-Compy artificially given the same small capsule
+                // must not enter the low support branch.
+                Advance(large,.5f);
+                Expect(large.transform.position.x==start.x,"other species used low support");
+                Physics.overhead=(p,r)=>p.x>start.x+.45f;
+                Expect(!ForestHabitat.CanStep(start,start+east*.82f,motor,true),"later collision ignored");
+                Physics.overhead=null;
+                Physics.normalAt=p=>new Vector3(2,1,0).normalized;
+                Expect(!ForestHabitat.UnderOverhang(start,motor),"steep floor accepted");
+                Expect(!ForestHabitat.CanStep(start,start+east*.82f,motor,true),"slope bypassed");
+                Physics.normalAt=p=>Vector3.up;
+                Physics.groundPoint=p=>new Vector3(p.x,-.65f,p.z);
+                var shore=new Vector3(start.x,-.59f,start.z);
+                Expect(!ForestHabitat.CanStep(shore,shore+east*.82f,motor,true),"water bypassed");
+                Physics.noGround=true;
+                Expect(!ForestHabitat.CanStep(start,start+east*.82f,motor,true),"no support accepted");
+            }
+            finally
+            {
+                Physics.noGround=false;
+                Physics.normalAt=null;
+                Physics.overhead=null;
+                Physics.groundPoint=null;
+            }
+        }
+
         static void RunAll()
         {
             foreach (int fps in new[]
@@ -457,6 +604,9 @@ namespace ClawCanopy.Prototype
                 Social();
                 Trace();
                 EscapeMotion();
+                Descent();
+                Overhang(true);
+                Overhang(false);
                 Hunt(false);
                 Hunt(true);
             }

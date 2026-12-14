@@ -136,3 +136,36 @@ CrewPreview from 23:34:14 UTC is the unchanged running baseline. Source changes 
 Offline checks in Tools/Ecosystem/test_escape_stride.py reconstruct the old failures and compare escape proposals. Tools/Ecosystem/OfflineStubs.cs and WildlifeTests.cs run current CanStep plus timed turns and consumption against isolated local planes and the lower sphere. 631 assertions passed including normal and fast exits, no deeper step, mid-step dip, obstacle, missing ground, tall body, and both measured poses reaching consumption at four rates. These checks do not run Unity physics.
 
 For a future coordinated package check, add a development-only pose fixture to the existing host check. After starting a fresh night, isolate the animals, place live Compys exactly with disabled controllers, re-enable and sync transforms. Compensate for the existing Place helper's 0.08 m offset. Face #23 initially downhill and #24 toward the escape route. Force only starting needs, verify real habitat destinations, log ground and blocking identities, then observe normal updates and require positive displacement, no deeper movement and completed consumption. Include blocked and downhill controls. The developer spawn path raycasts from above and is unsuitable for exact under-canopy positions.
+
+## Completed positional baseline and packaged replay | December 13
+
+**CrewPreview baseline before fixes.** Build 23:34:14 UTC, seed −1719103292, host PASS 23:55:51 UTC. FullNight.log verifies 1,200.0 s and two predation deaths. CSV SHA-256 0C4046E6A8659CADD5A6218DF0B4BC9DCD38904E7F6E854446488BA962DE2677. The 15,561 rows cover 1,197 complete frames through t=1199.04. Raptor 17 first recorded dead at 170.41 s, Pachy 29 at 187.44 s. Eleven survived, ten hungry and nine thirsty by the configured thresholds. No attacker is assigned from proximity.
+
+| ID and species | Episodes | Longest s | Flagged samples with zero / chosen heading | River side during flags |
+| --- | ---: | ---: | ---: | --- |
+| 17 Raptor | 0 | 0 | 0 / 0 | — |
+| 18 Raptor | 21 | 81.2 | 111 / 171 | North |
+| 19 Raptor | 6 | 13.0 | 0 / 21 | 20 north, 1 south |
+| 20 Iguanodon | 59 | 67.2 | 0 / 300 | North |
+| 21 Parasaurolophus | 19 | 185.5 | 181 / 43 | North |
+| 22 TRex | 26 | 189.5 | 0 / 472 | South |
+| 23 Compy | 6 | 570.5 | 1,041 / 0 | South |
+| 24 Compy | 2 | 1,138.9 | 1,159 / 0 | South |
+| 25 Compy | 0 | 0 | 0 / 0 | — |
+| 26 Compy | 6 | 485.3 | 820 / 0 | South |
+| 27 Compy | 3 | 513.3 | 771 / 0 | South |
+| 28 Pachy | 4 | 196.5 | 210 / 55 | North |
+| 29 Pachy | 0 | 0 | 0 / 0 | — |
+
+Across 152 episodes there were 5,355 flagged observations. Zero cached steering accounted for 4,293, including all 3,791 Compy flags. The remaining 1,062 had a selected direction. A zero vector means no accepted stride at the sampled steering update. A nonzero vector does not prove translation or identify which collider prevented movement. The five-second timer resets on idle and cover, so one fixed position can produce several episodes.
+
+**Goal checks.** All 3,830 Drink goals were on the current side and 0.45 m inland within 0.001 m of the reconstructed shoreline offset. All 1,927 Graze, 225 Feed, 47 Hunt and 120 Follow goals were same-side. Opposite-side goals occurred in 1,326 Roam and one Flee samples. Roam and flight use local headings without destination bank filtering. No evidence those choices alone caused the stalls. #19 switched sides near the eastern crossing. Endpoints do not prove the traversed path.
+
+**Direct observations and remaining investigations**
+
+- #23 fixed from 127.31 s at the original bank pose, #24 from 29.06 s at the redwood, #26 from 357.86 s on the steep terrain, #27 from 420.01 s at (−112.383, −0.977, 65.698), about 0.85 m beyond the south waterline. #23 and #24 changed goals hundreds of times. Their clearance issue is distinct from target selection.
+- #22 spent 1,137 samples in Drink without a thirst reset. Of 472 flags, 432 were at (−57.481, 0.03, 47.618), about 0.78 m in XZ from the fallen #17 root. All flags were at least 16.1 m inland along Z. #20 also recorded 300 nonzero-heading flags, 245 in Graze, including a fixed pose at (−42.915, 0.03, 80.717) with changing headings. Instrument actual controller displacement, contact identity, facing and steering rejection. If a checked heading cannot advance the controller, penalize that heading briefly and try an alternate tangent. Keep carcass collision and claim rules.
+- #21 and #28 were both flagged for the final 181 samples at (21.165, 1.744, 78.377) and (21.274, 0.608, 77.357). XZ centre spacing 1.026 m versus summed radii 1.132 m. Different root heights and nearby rocks mean projected overlap cannot establish contact. Test one actor at a time and together. Consider brief yielding only if reciprocal blocking is confirmed.
+- #18 reported Feed on #29 in 209 observations, including 119 stall flags in Feed. Compare goal distance and reachable carcass hull, keeping line-of-sight and claim validation. No change proposed to attack damage or meal value.
+
+**Separate fixed-pose WildlifePreview check.** Only WildlifeCheck.cs was extended in the existing stride-only branch after the movement fixes. The lead reported PASS at 23:49:47 UTC. Builds/WildlifePreview/Stride.log confirms #23 selected Drink (−16, −0.4706, 63.8748), moved 0.914 m, gained 0.3543 m of supporting height and finished in Rest. #24 selected Graze (−44.404, 0.2957, 22.9379), moved 2.038 m and finished in Rest. Direct controller tests also passed #23, #24 and #27. The new AI cases isolate other actors, stage needs and +Z facing and require stationary consumption and relief. No full-night run with these fixes has been established here. The #26 downhill proposal is separate and remains unimplemented.

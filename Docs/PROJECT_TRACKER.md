@@ -2,6 +2,30 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 00:19 UTC packaged recovery
+
+- Archived seed -1539486963 before reuse. 8 of 13 survived with 103 walking stall episodes. Raptor 17 spent 819.66 s in fixed Rest. Fresh observation files now add movementMode and interrupts to help diagnose this case.
+- WildlifePreview 00:18:29 UTC passed -csdev -cs-wildlife-check -cs-stride-check -cs-overhang-check -cs-slope-check. Real AI cleared the rock and log by 0.502 and 0.507 m. Actors 24 and 25 reached walkable ground after 0.700 and 0.150 m. Both earlier need relief tests passed again.
+- Preserve CrewPreview seed 726492957 until expiry. The short slope and overhang fixes require a fresh observation night to evaluate broader behavior.
+
+## December 14, 00:14 UTC preview queue
+
+- Lead queued one WildlifePreview build after completed seed -1539486963 passes and archives. Do not issue duplicate builds. Review StrideChecks/result.txt plus EscapeReplay.log for both Overhang and Slope IDs. Preserve the concurrent CrewPreview trace 726492957 until it finishes, then archive with Tools/Ecosystem/archive_night.py CrewPreview 726492957 --contacts.
+- Recovery code has offline coverage. Confirm real motion on the short steep sections and both flat overhangs before promoting the playable build. The 2.25 m steep path remains outside the 0.82 m fallback.
+
+## December 14, 00:04 UTC development checks
+
+- CrewPreview seed 726492957 records collisions under -csdev -cs-wildlife-check -cs-wildlife-night -cs-wildlife-contacts with a local-only host. Online reviews contact groups. WildlifePreview -1539486963 remains uninstrumented. Preserve both builds until expiry and archive separately. Different seeds preclude a direct performance comparison.
+- Ecosystem verified slopes above 38 degrees at positions 24 and 25 in -1539486963. Testing downhill recovery only for stranded animals. Flat ground at 26 and 27 requires separate evidence.
+- Pending Seth's preferences on the rapid Stand tap, solid cover indication and underwater detection. No changes to those policies.
+
+## December 13, 23:59 UTC assignments
+
+- Lead owns packaging and integration. WildlifePreview is recording -1539486963 on port 17984. Preserve it until expiry. Commit 023f66e is on working_dinosaurs.
+- Ecosystem compares heading and duration of stalls against baseline. Online checks accepted directions without displacement near other actors. Proximity alone does not prove collision.
+- Animation investigates the right fall's apparent leg occlusion. Further direction captures await that review.
+- HUD audits visibility meter agreement with perception. Controls tests rapid stand timing offline. Neither task authorizes new input or stealth rules.
+
 ## December 13, 23:57 UTC wildlife verification
 
 - Full baseline -1719103292 archived in prototype-validation/nights. Two predation deaths and a 1138.9 s Compy stall. Comparing a fresh seed in WildlifePreview with body-sized clearance and bank recovery.
@@ -216,3 +240,7 @@ The user rejected this pass. [Compare captures with references](ForestReview.md)
 Inspect the same angles, drive both crossings and measure frame times before extending the treatment.
 
 The Windows host passed the environment check after the road, bridge and recovery smoke test. The southern trail has clustered grass and the ground shader has new exposed soil and track variation. Review bright grass, flat roads, repeated trunks and the pink object near the tree before map-wide expansion. Frame times remain unmeasured.
+
+### Isolated flat support queries, seed -1539486963
+
+InspectWildlifeClearance.json sampled 360 bearings in the preview scene. All first hits from a Compy-height origin reached terrain at -0.05 m. Full 0.82 m sampled clearance passed for 276 bearings at 26 and 169 at 27. The starting capsule at 27 overlaps the west log. A real motor replay is still required.

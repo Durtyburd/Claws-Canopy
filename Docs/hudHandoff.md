@@ -124,3 +124,29 @@ The amber headings, species, needs, coordinates and all controls fit without cli
 PrototypePlayer.Update processes F5 before the life check. FollowCrewView moves the local camera to the surviving teammate. Inspection uses that camera, while ApplyDevelopmentAction(6) uses the host body's eye and server angles. A dead host can therefore inspect one animal and act on another.
 
 Recommend including IsAlive in CanInspectWildlife for acquisition and continued validation, rejecting action 6 on the server before its raycast and disabling that button while dead. IsAlive excludes both dead crew and waiting arrivals. Keep unrelated F5 controls available. Verify death with F5 open, reopening while following, no survivor and fresh acquisition after redeployment. This does not guarantee identical targets for living players. The inspector locks on open while the action ray is evaluated on click, and a driver's camera can have a different origin.
+
+## Stealth audit · range-only baseline · 2026-12-13
+
+**The local HUD and server use the same exposure multiplier.** In `PrototypePlayer.Hud.cs`, DrawFieldHud passes 100 × Clamp01(Visibility / 1.5) to Meter for living players. The bar uses the fraction and the label rounds to a whole percent. This is the fraction of maximum sight range. It does not report detection probability, active observers or line of sight. The older DrawVisibilityMeter in PrototypePlayer.cs has no caller.
+
+**Host and client.** In PrototypePlayer.cs, CmdInput → ReceiveMovement sets low and CanStand gates standing up. PrototypeGrass trigger entry and exit adjust grassZones on the server. Any positive count applies one grass factor. CmdLamp changes power or lens independently. BeamActive requires power, positive charge and life. Host HUD and server sight read the same player state. A remote owner's HUD recomputes Visibility from Mirror SyncVars for low, grassZones, lightPowered, whiteLight, charge, health and waiting status. It can lag a command or trigger until replication. Compare the same player's server and local values after synchronization. A client does not decide sight.
+
+**Dinosaur sight.** PrototypeHuntTarget.Update samples living players about every 0.2 s on the server during network play. HasSight calls PrototypeSight.CanSee using a 1.2 m observer eye. All six checked target prefabs use 22 m base range and an 80° half cone. The candidate scan first excludes feet distances ≥33 m and prioritizes nearer visible players. Each head or chest sample must independently pass the 3D cone, range (22 × Visibility) and clear segment tests. One eligible clear sample suffices. Use CanSee for evidence because provocation, ambush and memory also affect behavior.
+
+### Minimum acceptance matrix
+
+Repeat on foot for a host and a remote owner, one target at a time. Each cell is **HUD percent / sight sample limit in metres**. Values checked offline with C# float arithmetic and whole-percent formatting. Test just inside and outside sample range, keeping both rays in cone and accounting for height.
+
+| Posture and grass trigger | Off or empty | Red | White |
+|---|---:|---:|---:|
+| Standing outside | 35% / 11.440 | 55% / 18.040 | 100% / 33.000 |
+| Crouched outside | 17% / 5.720 | 27% / 9.020 | 50% / 16.500 |
+| Standing inside | 21% / 6.864 | 33% / 10.824 | 60% / 19.800 |
+| Crouched inside | 3% / 0.858 | 4% / 1.353 | 8% / 2.475 |
+
+- **Posture and grass.** Standing and crouched head heights are 1.65 and 0.65 m. Chest is 55% of each. Release crouch beneath low clearance, then step clear. Verify the meter follows accepted posture. Cross two overlapping patches and exit each. Only the last exit removes concealment. Decorative grass alone has no effect.
+- **Lamp.** Switch lenses while off, restore power and deplete charge. Verify both off cases match. Focus changes rendered reach without changing either scalar.
+- **Hard cover.** Hold standing red at 5 m facing the observer. Expect 55% throughout. A solid wall across both rays blocks sight. Blocking only head or only chest leaves the other eligible. A trigger alone leaves sight clear. An observer eye embedded in world cover fails closed. Physics uses default raycast layers and ignores both actor hierarchies. Visual opacity alone cannot guarantee a block.
+- **Water.** Compare equal posture, grass, lamp, sample distance and angle with and without submersion. RiverNightView.Submerged and ApplyBeam dim and shorten the rendered beam. LoggingForestBlockout's river surface has no collider. Current code leaves the meter and range unchanged and permits sight through water alone. A solid bank can still block both rays.
+
+**Evidence and open decisions.** Reviewed PrototypeSightTests.cs without running Unity. In its 5 m partial-cover case the wall spans y 1.325–1.675 m at z offsets 2.85–3.15 m. The standing head ray crosses at y 1.457–1.484 m and chest at 1.016–1.033 m, so only the head is blocked. The full wall spans both. Existing tests cover a full wall, exposed chest, triggers, embedded eye and cone/range. Head-only exposure, live replication, water and HUD comparisons remain runtime checks. Seth's decisions on cover feedback and underwater detection are pending. The matrix records current behavior only.

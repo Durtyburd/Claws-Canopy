@@ -1,5 +1,17 @@
 # Dinosaur ground contact study
 
+The later [T. rex listener check](ListenerCheck.md) verified three ordinary walking contacts in a development player. The offline sound design study below covers all six species.
+
+## Preview source pool
+
+Run `./Tools/Audio/DinosaurSteps/test_source_pool.ps1` from the repository in a fresh PowerShell 7 session. It exercises the guarded DinosaurSteps.cs in memory with silent substitutes for Unity components. The earlier listener capture predates pooling.
+
+The caller supplies a nonzero actor ID to Play and calls Stop with that ID on interruption or removal. Stop cancels all of that actor's tails, including paused ones. ActiveCount counts sources reporting playback for that ID. PlaybackStarts and LastClip keep their cumulative diagnostic meaning even after cancellation. The legacy test overload has no actor ID.
+
+Each contact stays at its original world position until finished or canceled. The pool allows three simultaneous contacts per animal and twelve total. Requests over either cap are dropped. When the local camera's active listener is cached, a contact at or beyond 30 m uses no slot. A missing listener leaves the distance unknown and lookup retries at most once per second. Local pause blocks playback while the host can still sample ordinary travel. Listener volume still governs output.
+
+The offline check covers interruption, ownership isolation, saturation, fixed position, reuse, destroyed sources, listener replacement, pause and contact mapping. Actual Unity source lifetime, audibility and network interruption timing still need a development-player check.
+
 [30-second comparison](audition/dinosaur_comparison.wav) · Each five-second block starts with walking and switches to running halfway through. Two alternating mono takes per gait give 24 original contacts. The preview uses slight stereo alternation. There is no ambush cue, listener recording, game hook or change to Iguanodon stealth. Its two examples represent ordinary visible movement only.
 
 | Species | Walk start | Run start | Gameplay mass | Body length | Walk / run cycle (s) | Walk / run bass peak (Hz) |

@@ -372,6 +372,9 @@ namespace ClawCanopy.Prototype
                     break;
                 }
             }
+            Require(DinosaurSteps.ActiveCount(report.actor) > 0,
+                "No active voice to test at the despawn barrier");
+            double tailStart = Time.realtimeSinceStartupAsDouble;
             // Stop the trial only after the guest observed live starts. Keep
             // recording through despawn so the final delivery is accounted for.
             if (Hosting)
@@ -381,6 +384,10 @@ namespace ClawCanopy.Prototype
                 NetworkServer.Destroy(actor.gameObject);
             }
             yield return Until("rex despawn", () => !actor && !NetworkClient.spawned.ContainsKey(report.actor));
+            double elapsed = Time.realtimeSinceStartupAsDouble - tailStart;
+            Require(DinosaurSteps.ActiveCount(report.actor) == 0,
+                "An active contact outlived its despawned owner");
+            Debug.Log($"DinoStep despawn owner={report.actor} active=0 elapsed={elapsed:F4}");
             Observer = null;
             report.plays = DinosaurSteps.PlaybackStarts - before;
             report.ended = NetworkTime.time;

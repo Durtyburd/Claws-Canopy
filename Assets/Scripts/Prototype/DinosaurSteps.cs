@@ -14,6 +14,16 @@ namespace ClawCanopy.Prototype
     {
         private static readonly Dictionary<int, byte> Gaits = CreateGaits();
         private static readonly Dictionary<string, AudioClip> Clips = new Dictionary<string, AudioClip>();
+        private const int MaxPerOwner = 3;
+        private const float RangeMetres = 30f;
+        private struct Voice
+        {
+            internal uint Owner;
+            internal AudioSource Source;
+        }
+        private static readonly Voice[] Voices = new Voice[12];
+        private static AudioListener _listener;
+        private static float _retryListenerAt;
         private Animator _animator;
         private int _state;
         private double _time, _phase;
@@ -44,9 +54,10 @@ namespace ClawCanopy.Prototype
         /// </summary>
         internal byte Sample(Animator animator, Vector3 root, bool eligible)
         {
+            // A host's local audio pause must not suppress remote gait events.
             if (!eligible || !animator || !animator.isActiveAndEnabled || !animator.isInitialized ||
                 animator.layerCount == 0 || !(animator.speed > 0f) || Time.deltaTime <= 0f ||
-                AudioListener.pause || !Finite(root) || animator.IsInTransition(0))
+                !Finite(root) || animator.IsInTransition(0))
             {
                 _animator = null;
                 return 0;
@@ -91,18 +102,74 @@ namespace ClawCanopy.Prototype
         private static bool Finite(Vector3 p) =>
             float.IsFinite(p.x) && float.IsFinite(p.y) && float.IsFinite(p.z);
 
-        /// <summary>Play one validated contact at a fixed world position. Linear falloff
-        /// spans 1–30 metres. The source expires independently of the animal.</summary>
-        internal static void Play(string species, Vector3 position, byte contact)
+        /// <summary>Compatibility for unowned test contacts. Actor calls require a nonzero ID.</summary>
+        internal static void Play(string species, Vector3 position, byte contact) =>
+            PlayLocal(0, species, position, contact);
+
+        /// <summary>Request a local spatial contact. Never steal an active voice, even
+        /// from the same animal. Call Stop before releasing or reusing the owner ID.</summary>
+        internal static void Play(uint owner, string species, Vector3 position, byte contact)
+        {
+            if (owner != 0) PlayLocal(owner, species, position, contact);
+        }
+
+        /// <summary>Cancel every tail for this animal, including listener-paused sources.</summary>
+        internal static void Stop(uint owner)
+        {
+            if (owner == 0) return;
+            for (int i = 0; i < Voices.Length; i++)
+            {
+                if (Voices[i].Owner != owner) continue;
+                var source = Voices[i].Source;
+                if (source)
+                {
+                    source.Stop();
+                    source.clip = null;
+                }
+                Voices[i].Owner = 0;
+            }
+        }
+
+        /// <summary>Number of sources currently reporting playback for this actor.</summary>
+        internal static int ActiveCount(uint owner) => owner == 0 ? 0 : Playing(owner);
+
+        private static int Playing(uint owner)
+        {
+            int count = 0;
+            foreach (var voice in Voices)
+                if (voice.Owner == owner && voice.Source && voice.Source.isPlaying) count++;
+            return count;
+        }
+
+        private static bool OutsideRange(Vector3 position)
+        {
+            // PrototypePlayer puts the listener on its persistent local camera. Follow
+            // its actual position through spectating. A missing listener proves no distance.
+            if ((!_listener || !_listener.isActiveAndEnabled) && Time.unscaledTime >= _retryListenerAt)
+            {
+                _retryListenerAt = Time.unscaledTime + 1f;
+                var camera = Camera.main;
+                _listener = camera ? camera.GetComponent<AudioListener>() : null;
+            }
+            return _listener && _listener.isActiveAndEnabled &&
+                (_listener.transform.position - position).sqrMagnitude >= RangeMetres * RangeMetres;
+        }
+
+        private static void PlayLocal(uint owner, string species, Vector3 position, byte contact)
         {
             if (contact < 1 || contact > 4 || !Finite(position) || AudioListener.pause ||
-                Time.timeScale <= 0f) return;
+                Time.timeScale <= 0f || OutsideRange(position) || Playing(owner) >= MaxPerOwner) return;
             switch (species)
             {
                 case "Compsognathus": case "Raptor": case "Pachycephalosaurus":
                 case "Iguanodon": case "Parasaurolophus": case "TRex": break;
                 default: return;
             }
+            // Scene unloading destroys the GameObjects. Unity's null check lets a
+            // later scene repopulate the same slots without persistent audio objects.
+            int slot = 0;
+            while (slot < Voices.Length && Voices[slot].Source && Voices[slot].Source.isPlaying) slot++;
+            if (slot == Voices.Length) return;
             string name = species + (contact <= 2 ? "_walk_" : "_run_") +
                           ((contact & 1) == 1 ? "1" : "2");
             if (!Clips.TryGetValue(name, out var clip) || !clip)
@@ -116,18 +183,25 @@ namespace ClawCanopy.Prototype
                 Clips[name] = clip;
             }
 
-            var point = new GameObject("Dinosaur contact");
-            point.transform.position = position;
-            var source = point.AddComponent<AudioSource>();
-            source.playOnAwake = false;
+            var source = Voices[slot].Source;
+            if (!source)
+            {
+                source = new GameObject("Dinosaur contact").AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.loop = false;
+                source.ignoreListenerVolume = false;
+                source.ignoreListenerPause = false;
+                source.spatialBlend = 1f;
+                source.dopplerLevel = 0f;
+                source.rolloffMode = AudioRolloffMode.Linear;
+                source.minDistance = 1f;
+                source.maxDistance = RangeMetres;
+                Voices[slot].Source = source;
+            }
+            Voices[slot].Owner = owner;
+            source.transform.position = position;
             source.clip = clip;
-            source.spatialBlend = 1f;
-            source.dopplerLevel = 0f;
-            source.rolloffMode = AudioRolloffMode.Linear;
-            source.minDistance = 1f;
-            source.maxDistance = 30f;
             source.Play();
-            UnityEngine.Object.Destroy(point, clip.length * Math.Max(1f, Time.timeScale) + .05f);
             if (!source.isPlaying) return;
             LastClip = clip.name;
             if (++PlaybackStarts == 1)

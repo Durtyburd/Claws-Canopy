@@ -1,6 +1,7 @@
 """Two Windows development players, one parked truck on IPv4 loopback on UDP 17985.
 Use --build <preview folder> or --verify <closed driver-pair-UUID folder>.
 --cargo small|large adds one secured load and host takeover after guest departure.
+--pose additionally requires matched fixed/render cargo diagnostics.
 No user slot selection, host replacement or physical key injection.
 """
 import argparse
@@ -22,6 +23,7 @@ SIGNALS = ("run.txt", "listening", "notice1", "notice2", "neutral", "steering", 
 LOAD_PHASES = ("loaded", "cab2", "denied2", "steering")
 HOST_PHASES = ("departed", "takeover", "hostFoot", "released", "stable")
 CARGO_FLAG = "-cs-driver-cargo"
+POSE_FLAG = "-cs-driver-pose"
 ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
 
 
@@ -145,36 +147,49 @@ def cargo_evidence(peer, arm):
     return tuple(old[k] for k in ("body", "receipt", "revision", "cash", "credit", "parts"))
 
 
-def verify(root, required_arm=None):
+def verify(root, required_arm=None, require_pose=False):
     meta = json.loads((root / "report.json").read_bytes())
     arm = meta.get("arm", "")
     check(arm in ("", "small", "large") and required_arm in (None, arm), "cargo arm mismatch")
     signals = SIGNALS + (("loaded",) if arm else ())
     barriers = BARRIERS + (("empty", "loaded", "departed") if arm else ())
+    pose = meta.get("pose", False)
+    check(type(pose) is bool and (not require_pose or pose) and (not pose or arm), "pose option mismatch")
+    if pose:
+        signals += ("poseStart", "poseEnd")
+        barriers += ("poseReady", "poseSaved")
     token = meta["run"]
     check(uuid.UUID(token).hex == token and uuid.UUID(token).version == 4 and
           root.name == "driver-pair-" + token, "wrong folder")
     expected = set(signals)
     for role in ROLES:
         expected.update(role + "." + key for key in (*barriers, "log", "json"))
+        if pose:
+            expected.add(role + ".pose.json")
     check(set(meta["files"]) == expected and meta["files"] == hashes(root), "changed or incomplete evidence")
     check(meta["pids"]["host"] != meta["pids"]["guest"], "duplicate pid")
     refs, scopes = [], set()
+    peers = {}
     for role in ROLES:
         log = (root / (role + ".log")).read_text(encoding="utf-8", errors="replace")
         check(log.strip() and not ERROR.search(log) and meta["exit"][role] == 0 and
               meta["pids"][role] > 0, "unclean " + role)
         peer = json.loads((root / (role + ".json")).read_bytes())
+        check(pose or not peer.get("poseRows"), "pose sidecar missing")
+        peers[role] = peer
         refs.append((*validate(peer, token, role, meta["pids"][role]), cargo_evidence(peer, arm)))
         scopes.add(peer["scope"])
         check(all((root / (role + "." + key)).read_text() == token for key in barriers), "stale barrier")
     check(all((root / key).read_text() == token for key in signals), "stale marker")
     check(refs[0] == refs[1] and len(scopes) == 2, "peer mismatch")
     extra = f", {arm} body {refs[0][2][0]}, host takeover and one release" if arm else ""
+    if pose:
+        from driver_pair_pose import compare
+        extra += "\n" + json.dumps(compare(root, peers), indent=2, allow_nan=False)
     return f"PASS driver pair, host/guest/truck {refs[0][0]}, two guest-only denials, walk and seated disconnect{extra}"
 
 
-def launch(build, arm=None):
+def launch(build, arm=None, pose=False):
     check(sys.platform == "win32", "Windows development player required")
     build = build.resolve()
     exe = build / "ClawCanopyPrototype.exe"
@@ -184,6 +199,10 @@ def launch(build, arm=None):
     check(arm in (None, "small", "large") and (not arm or CARGO_FLAG.encode("utf-16le") in binary),
           "missing driver cargo fixture")
     flags = [CARGO_FLAG, arm] if arm else []
+    if pose:
+        check(arm and POSE_FLAG.encode("utf-16le") in binary, "pose requires cargo and matching fixture")
+        check("driver-pose-2".encode("utf-16le") in binary, "missing RecoveryCenter pose fixture")
+        flags.append(POSE_FLAG)
     token = uuid.uuid4().hex
     root = Path(tempfile.gettempdir()) / ("driver-pair-" + token)
     root.mkdir()
@@ -212,9 +231,9 @@ def launch(build, arm=None):
                 check((root / "listening").read_text() == token and players[role].poll() is None, "host lost")
         wait(lambda: all(p.poll() is not None for p in players.values()), 165)
         with (root / "report.json").open("x", encoding="ascii") as report:
-            json.dump(dict(run=token, arm=arm or "", files=hashes(root), pids={r: p.pid for r, p in players.items()},
+            json.dump(dict(run=token, arm=arm or "", pose=pose, files=hashes(root), pids={r: p.pid for r, p in players.items()},
                            exit={r: p.returncode for r, p in players.items()}), report)
-        return verify(root, arm)
+        return verify(root, arm, pose)
     finally:
         if any(p.poll() is None for p in players.values()):
             (root / "abort").write_text(token, encoding="ascii")
@@ -226,8 +245,9 @@ if __name__ == "__main__":
     mode.add_argument("--build", type=Path)
     mode.add_argument("--verify", type=Path)
     parser.add_argument("--cargo", choices=("small", "large"))
+    parser.add_argument("--pose", action="store_true")
     args = parser.parse_args()
     try:
-        print(verify(args.verify, args.cargo) if args.verify else launch(args.build, args.cargo))
+        print(verify(args.verify, args.cargo, args.pose) if args.verify else launch(args.build, args.cargo, args.pose))
     except Exception as error:
         sys.exit("FAIL " + str(error))

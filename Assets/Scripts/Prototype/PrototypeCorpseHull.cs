@@ -38,6 +38,7 @@ namespace ClawCanopy.Prototype
             if (_body == null) _body = GetComponent<Rigidbody>();
             _body.ResetCenterOfMass();
             _body.ResetInertiaTensor();
+            if (TryGetComponent<PrototypeCarcass>(out var cargo)) cargo.CacheRecoveryCenter();
         }
 
         private void LateUpdate()

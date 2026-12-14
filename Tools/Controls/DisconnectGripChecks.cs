@@ -73,6 +73,7 @@ partial class PrototypeCarcass
 {
     public uint netId=42;
     public readonly Body Body=new() { position=new(0,0,2) };
+    internal Vector3 RecoveryCenter => Body.worldCenterOfMass;
     Body[] _parts;
     T[] GetComponentsInChildren<T>() => (T[])(object)new[]{Body};
     public Transform transform => Body;

@@ -320,7 +320,7 @@ namespace ClawCanopy.Prototype
             var truck=winch.GetComponent<PrototypeTruck>();
             string unhook=$"{release} Release hook";
             if (!truck || !target.Body) return unhook;
-            float gap=Vector3.Distance(truck.WinchPoint.position,target.Body.worldCenterOfMass);
+            float gap=Vector3.Distance(truck.WinchPoint.position,target.RecoveryCenter);
             if (isServer ? truck.Body.linearVelocity.sqrMagnitude>1f : winch.MotionBlocked)
                 return $"Stop truck to operate winch   {unhook}";
             if (!ExitBlockedNotice && (!isServer || !winch.MotionBlocked))
@@ -352,7 +352,7 @@ namespace ClawCanopy.Prototype
             if (IsDragging ? body!=DraggedCarcass : body.IsAttached) return null;
             var animal=part.GetComponentInParent<PrototypeHuntTarget>();
             if (animal && !animal.IsDead) return null;
-            var center=body.Body.worldCenterOfMass;
+            var center=body.RecoveryCenter;
             float distance=Vector3.Distance(transform.position,center);
             if (distance>DragMaximumLag) return "Move closer to the center of the body";
             // Remote rigidbodies are kinematic proxies. Only the host knows the physical state.
@@ -384,7 +384,7 @@ namespace ClawCanopy.Prototype
             if (!useInReach || distance>HudHookReach) return "Within 4 m to hook";
             var truck=winch.GetComponent<PrototypeTruck>();
             if (!truck) return "Hook unavailable";
-            if (Vector3.Distance(truck.WinchPoint.position,body.Body.worldCenterOfMass)>HudCableRange)
+            if (Vector3.Distance(truck.WinchPoint.position,body.RecoveryCenter)>HudCableRange)
                 return "Beyond 30 m cable";
             if (!winch.CanFit(body.IsLarge))
                 return "Unload truck to hook";

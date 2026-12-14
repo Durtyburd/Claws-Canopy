@@ -282,7 +282,7 @@ namespace ClawCanopy.Prototype
 
         internal bool HasClearHookPath(PrototypeCarcass body, Transform actor)
         {
-            return !PathBlocked(actor.position + Vector3.up, body.Body.worldCenterOfMass, body, actor);
+            return !PathBlocked(actor.position + Vector3.up, body.RecoveryCenter, body, actor);
         }
 
         private bool PathBlocked(Vector3 from, Vector3 to, PrototypeCarcass body, Transform actor)
@@ -333,7 +333,7 @@ namespace ClawCanopy.Prototype
             _cable.enabled = body != null && !body.IsDelivered;
             if (!_cable.enabled) return;
             _cable.SetPosition(0, _truck.WinchPoint.position);
-            _cable.SetPosition(1, body.Body.worldCenterOfMass);
+            _cable.SetPosition(1, body.RecoveryCenter);
         }
 
         public override void OnStartServer()

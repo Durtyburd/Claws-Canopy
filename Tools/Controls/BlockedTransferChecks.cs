@@ -51,6 +51,7 @@ class PrototypeHuntTarget { public bool IsDead => true; }
 partial class PrototypeCarcass : Transform
 {
     public readonly Rigidbody Body=new() { position=new(1,.5f,3) };
+    internal Vector3 RecoveryCenter => Body.worldCenterOfMass;
     public uint netId=43;
     public bool IsLarge => false;
     public bool IsDelivered => delivered;

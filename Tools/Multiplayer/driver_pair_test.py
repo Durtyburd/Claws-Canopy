@@ -45,13 +45,15 @@ class DriverEvidence(unittest.TestCase):
                                     neutral=int(host), steering=int(host), denials=0 if host else 2, samples=rows)
         self.seal()
 
-    def seal(self, arm=None):
+    def seal(self, arm=None, pose=False):
         for role, peer in self.peers.items():
             (self.root / (role + ".json")).write_text(json.dumps(peer))
         meta = dict(run=self.token, pids=dict(host=10, guest=11), exit=dict(host=0, guest=0),
                     files=pair.hashes(self.root))
         if arm:
             meta["arm"] = arm
+        if pose:
+            meta["pose"] = True
         (self.root / "report.json").write_text(json.dumps(meta))
 
     def test_ok(self):
@@ -82,6 +84,164 @@ class DriverEvidence(unittest.TestCase):
                     parts=15, frozen=not host or (not released and not large), bedGap=0,
                     center=dict(x=0,y=151,z=-2), pairs=90 if host else 0, ignored=90 if host and not released else 0))
         self.seal(arm)
+
+    def traces(self, arm="small"):
+        self.load(arm)
+        for name in ("poseStart", "poseEnd"):
+            (self.root / name).write_text(self.token)
+        vec = dict(x=0, y=0, z=0)
+        q = dict(vec, w=1)
+        traces = {}
+        for role, peer in self.peers.items():
+            host = role == "host"
+            for name in ("poseReady", "poseSaved"):
+                (self.root / (role+"."+name)).write_text(self.token)
+            shape = dict(path=".", kind="CharacterController", owner=-1, enabled=False, active=True,
+                         trigger=False, local=vec, world=vec, boundsCenter=vec, extents=vec)
+            shapes = [shape] + [dict(shape, path="./"+str(i), kind="CapsuleCollider", enabled=True, owner=i)
+                                for i in range(15)]
+            load = peer["loads"][0]
+            peer["poseRows"] = 8
+            rows = []
+            for i in range(4):
+                for phase in ("fixed", "render"):
+                    t = (9.75 + i*.65 if host else 10 + i*.5) + .01*(phase == "render")
+                    rows.append(dict(phase=phase, pair=i, frame=56+i, local=t if host else t-3, timeline=t,
+                                     fixedTime=i, realtime=t, buffer=.1, lastBatch=t+.1, adjustment=0, offset=.02,
+                                     playback=t, boneTimes=[] if host else [9.5], snapshots=[], generation=3,
+                                     interpolation=0, body=61, truck=5, revision="16", kinematic=load["frozen"],
+                                     autoCom=True, rendererEnabled=True, root=vec, rb=vec, scale=dict(x=1,y=1,z=1),
+                                     localCom=dict(vec,x=-1 if host else 0), worldCom=dict(vec,x=-1 if host else 0),
+                                     bed=vec, truckPosition=vec, rotation=q, rbRotation=q, truckRotation=q,
+                                     source=[vec]*14, rigid=[vec]*14, render=[vec]*14, colliders=shapes))
+            traces[role] = dict(format="driver-pose-1", run=self.token, pid=peer["pid"], role=role, arm=arm,
+                                truck=5, body=61, revision="16", receipt=load["receipt"], complete=True,
+                                shapes=len(shapes), mesh="Fallen sample", bones=list(map(str,range(14))), count=8, rows=rows)
+        return traces
+
+    def seal_trace(self, traces):
+        for role, data in traces.items():
+            (self.root / (role+".pose.json")).write_text(json.dumps(data))
+        self.seal(traces["host"]["arm"], pose=True)
+
+    def test_pose_pair(self):
+        for arm in ("small", "large"):
+            self.seal_trace(self.traces(arm))
+            result = pair.verify(self.root, arm, True)
+            diagnostic = json.loads(result.split("\n",1)[1])
+            self.assertFalse(diagnostic["recoveryCenterVerified"])
+            for phase in ("fixed", "render"):
+                data = diagnostic[phase]["measured"]
+                self.assertEqual(data["matched"], 4)
+                self.assertEqual(data["meanSigned"]["worldCom"], [1,0,0])
+                self.assertEqual(data["maxNorm"]["zeroResidual"], 0)
+
+    def recovery_traces(self, arm="small"):
+        traces = self.traces(arm)
+        for role, trace in traces.items():
+            self.peers[role]["poseFormat"] = trace["format"] = "driver-pose-2"
+            for r in trace["rows"]:
+                r["colliders"][1]["world"] = dict(x=-.99, y=.02, z=0)
+                r["recoveryCenter"] = dict(r["worldCom"] if role == "host" else r["colliders"][1]["world"])
+        return traces
+
+    def test_recovery_comparison(self):
+        for arm in ("small", "large"):
+            traces = self.recovery_traces(arm)
+            traces["host"]["rows"][0]["recoveryCenter"]["z"] = .0001
+            self.seal_trace(traces)
+            result = json.loads(pair.verify(self.root, arm, True).split("\n",1)[1])
+            self.assertTrue(result["recoveryCenterVerified"])
+            self.assertEqual(result["fixed"]["host"]["maxRecoveryVsWorldCom"], .0001)
+            for phase in ("fixed", "render"):
+                self.assertEqual(result[phase]["guest"]["maxRecoveryVsCapsule"], 0)
+                measured = result[phase]["measured"]
+                self.assertAlmostEqual(measured["meanSigned"]["recoveryCenter"][0], .01)
+                self.assertAlmostEqual(measured["maxNorm"]["guestRecoveryVsHostCom"], .0005**.5)
+
+    def test_recovery_failures(self):
+        traces = self.recovery_traces()
+        for role in pair.ROLES:
+            for failure in ("missing", "downgrade", "nan", "fixed", "render", "disabled", "multiple"):
+                with self.subTest(role=role, failure=failure):
+                    bad = copy.deepcopy(traces)
+                    r = bad[role]["rows"][-1 if failure == "render" else -2]
+                    if failure == "missing":
+                        del r["recoveryCenter"]
+                    elif failure == "downgrade":
+                        bad[role]["format"] = "driver-pose-1"
+                    elif failure == "disabled":
+                        r["colliders"][1]["enabled"] = False
+                    elif failure == "multiple":
+                        r["colliders"][2]["owner"] = 0
+                    else:
+                        r["recoveryCenter"]["z"] = float("nan") if failure == "nan" else .000101
+                    self.seal_trace(bad)
+                    with self.assertRaisesRegex(ValueError, "driver pose"):
+                        pair.verify(self.root, "small", True)
+
+    def test_signed_rotation(self):
+        from driver_pair_pose import signed
+        def pose(origin, local, world):
+            return dict(rb=dict(x=origin,y=0,z=0), rbRotation=dict(x=0,y=0,z=1,w=0),
+                        root=dict(x=origin,y=0,z=0), bed=dict(x=0,y=0,z=0),
+                        localCom=dict(x=local,y=0,z=0), worldCom=dict(x=world,y=0,z=0))
+        d = signed(pose(1,3,-2),pose(5,1,4))
+        self.assertEqual(d["predictedIfGuestZero"], (7,0,0))
+        self.assertEqual(d["zeroResidual"], (-1,0,0))
+        self.assertEqual(d["fullResidual"], (0,0,0))
+
+    def test_pose_corruption(self):
+        traces = self.traces()
+        for issue in ("short", "half", "run", "owner", "receipt", "generation", "id", "phase",
+                      "binding", "controller", "time", "window", "incomplete", "nan"):
+            with self.subTest(issue=issue):
+                bad = copy.deepcopy(traces)
+                g = bad["guest"]
+                r = g["rows"][2]
+                if issue == "short":
+                    g["rows"] = g["rows"][:-2]
+                    g["count"] -= 2
+                if issue == "half":
+                    g["rows"].pop()
+                if issue == "run":
+                    g["run"] = uuid.uuid4().hex
+                if issue == "owner":
+                    g["role"] = "host"
+                if issue == "receipt":
+                    g["receipt"] = "b"*32
+                if issue == "generation":
+                    r["generation"] += 1
+                if issue == "id":
+                    r["body"] = 1
+                if issue == "phase":
+                    r["phase"] = "render"
+                if issue == "binding":
+                    g["bones"][0] = "swapped"
+                if issue == "controller":
+                    r["colliders"][0]["kind"] = "BoxCollider"
+                if issue == "time":
+                    r["timeline"] = 1
+                if issue == "window":
+                    for row in g["rows"]:
+                        row["timeline"] += 2
+                if issue == "incomplete":
+                    g["complete"] = False
+                if issue == "nan":
+                    r["worldCom"]["x"] = float("nan")
+                self.seal_trace(bad)
+                with self.assertRaisesRegex(ValueError, "driver pose"):
+                    pair.verify(self.root, "small", True)
+        self.seal_trace(traces)
+        (self.root / "guest.pose.json").write_text('{"rows":[')
+        self.seal("small", pose=True)
+        with self.assertRaises(json.JSONDecodeError):
+            pair.verify(self.root, "small", True)
+
+    def test_pose_required(self):
+        self.load("small")
+        with self.assertRaisesRegex(ValueError, "pose option"):
+            pair.verify(self.root, "small", True)
 
     def test_both_loads(self):
         for arm in ("small", "large"):

@@ -46,6 +46,8 @@ namespace ClawCanopy.Prototype
             public List<DriverSample> samples = new List<DriverSample>();
             public string arm = "", cargoStage = "";
             public int releaseRequests;
+            public int poseRows;
+            public string poseFormat;
             public List<CargoSample> loads = new List<CargoSample>();
         }
 
@@ -59,6 +61,7 @@ namespace ClawCanopy.Prototype
         private PrototypeCarcass cargo;
         private ulong loadedRevision;
         private bool Loaded => report.arm != "";
+        private bool poseRequested;
         private bool Large => report.arm == "large";
         private string Species => Large ? "TRex" : "Raptor";
         private Camera view;
@@ -95,6 +98,12 @@ namespace ClawCanopy.Prototype
                     arm = args[Array.IndexOf(args, cargoFlag) + 1];
                     Check(arm == "small" || arm == "large", "Invalid driver cargo arm");
                 }
+                const string poseFlag = "-cs-driver-pose";
+                if (args.Contains(poseFlag))
+                {
+                    Check(arm != "", "Pose capture requires cargo");
+                    flags = flags.Concat(new[] { poseFlag }).ToArray();
+                }
                 Check(!Application.isBatchMode && flags.All(f => args.Count(a => a == f) == 1) &&
                     args.All(a => !a.StartsWith("-cs", StringComparison.OrdinalIgnoreCase) || flags.Contains(a)),
                     "Dedicated driver launcher required");
@@ -112,6 +121,7 @@ namespace ClawCanopy.Prototype
                 test.report.run = token;
                 test.report.role = role;
                 test.report.arm = arm;
+                test.poseRequested = args.Contains(poseFlag);
                 if (arm != "") test.report.cargoStage = "setup";
                 test.report.pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline = Now + 150;
@@ -481,7 +491,190 @@ namespace ClawCanopy.Prototype
             loadedRevision = winch.OperationRevision;
             LoadSample("loaded",0);
             yield return Barrier("loaded");
+            if (poseRequested) yield return CapturePoses();
             report.cargoStage = "retention";
+        }
+
+        // Read-only diagnostic. No physics sync, wake, network flush or pose writes.
+        [Serializable] private sealed class PoseTrace
+        {
+            public string format = "driver-pose-2", run, role, arm, receipt, revision, mesh;
+            public uint truck, body;
+            public int pid, count, shapes;
+            public bool complete;
+            public string[] bones;
+            public List<PosePoint> rows = new List<PosePoint>();
+        }
+
+        [Serializable] private sealed class PosePoint
+        {
+            public int pair, frame, interpolation;
+            public string phase, revision;
+            public uint body, truck, generation;
+            public double realtime, local, fixedTime, timeline, buffer, lastBatch, adjustment, offset;
+            public double playback;
+            public double[] boneTimes;
+            public RootKey[] snapshots;
+            public Vector3 root, scale, rb, localCom, worldCom, recoveryCenter, bed, truckPosition;
+            public Quaternion rotation, rbRotation, truckRotation;
+            public bool kinematic, autoCom, rendererEnabled;
+            public Vector3[] source, render, rigid;
+            public ShapePoint[] colliders;
+        }
+
+        [Serializable] private sealed class RootKey
+        {
+            public double adjusted, arrival, inferredSource;
+            public Vector3 position;
+            public Quaternion rotation;
+        }
+
+        [Serializable] private sealed class ShapePoint
+        {
+            public string path, kind;
+            public int owner;
+            public bool enabled, active, trigger;
+            public Vector3 local, world, boundsCenter, extents;
+        }
+
+        private static T ReadField<T>(object obj,string name)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            return (T)obj.GetType().GetField(name,flags).GetValue(obj);
+        }
+
+        private string PosePath(Transform part)
+        {
+            string key = "";
+            while (part != cargo.transform)
+            {
+                Check(part,"Pose part outside cargo");
+                key = "/" + part.name + "[" + part.GetSiblingIndex() + "]" + key;
+                part = part.parent;
+            }
+            return "." + key;
+        }
+
+        private ShapePoint Shape(Collider c, Rigidbody[] parts)
+        {
+            Vector3 center;
+            if (c is CharacterController controller) center = controller.center;
+            else if (c is CapsuleCollider capsule) center = capsule.center;
+            else if (c is SphereCollider sphere) center = sphere.center;
+            else if (c is BoxCollider box) center = box.center;
+            else throw new InvalidOperationException("Unknown shape " + c.GetType().Name);
+            int owner = !c.attachedRigidbody ? -1 : c.attachedRigidbody == cargo.Body ? 0 :
+                Array.IndexOf(parts,c.attachedRigidbody)+1;
+            Check(owner != 0 || c.attachedRigidbody == cargo.Body, "Unknown shape owner");
+            var bounds = c.bounds;
+            return new ShapePoint { path=PosePath(c.transform), kind=c.GetType().Name, owner=owner,
+                active=c.gameObject.activeInHierarchy, enabled=c.enabled, trigger=c.isTrigger,
+                local=center, world=c.transform.TransformPoint(center),
+                boundsCenter=bounds.center, extents=bounds.extents };
+        }
+
+        private IEnumerator CapturePoses()
+        {
+            report.cargoStage = "pose";
+            var rig = cargo.GetComponent<PrototypeCreatureRagdoll>();
+            var parts = ReadField<Rigidbody[]>(rig,"articulatedBodies");
+            var shapes = cargo.GetComponentsInChildren<Collider>(true);
+            var nt = cargo.GetComponent<NetworkTransformReliable>();
+            var renderer = cargo.GetComponentsInChildren<SkinnedMeshRenderer>().First(r => r.enabled &&
+                r.sharedMesh && r.sharedMesh.name.StartsWith("Fallen ",StringComparison.Ordinal));
+            var bones = renderer.bones;
+            Check(nt && nt.target == cargo.transform && parts.Length == 14 && bones.Length == 15 &&
+                bones[0] == cargo.transform && shapes.Any(c => c is CharacterController),
+                "Pose schema requires network root, fallen rig and controller");
+            for (int i=0;i<parts.Length;i++)
+                Check(bones[i+1] && bones[i+1].name == "Skin " + parts[i].name, "Unexpected render binding");
+            var trace = new PoseTrace { run=report.run, role=report.role, arm=report.arm, pid=report.pid,
+                body=cargo.netId, truck=truck.netId, receipt=cargo.CargoId, revision=loadedRevision.ToString(),
+                mesh=renderer.sharedMesh.name, shapes=shapes.Length,
+                bones=parts.Select(p=>PosePath(p.transform)).ToArray() };
+
+            void Record(string phase,int pair)
+            {
+                Check(cargo && cargo.netId == trace.body && cargo.CargoId == trace.receipt &&
+                    winch.OperationRevision == loadedRevision && truck.netId == trace.truck &&
+                    cargo.IsClaimedBy(winch.netId) && cargo.IsSecured && !cargo.IsDelivered &&
+                    winch.SecuredCount == 1 && !winch.HasHookTargetId && !truck.IsDriven &&
+                    guest && guest.DriverId == 0 && host.DriverId == 0, "Cargo changed during capture");
+                var rb = cargo.Body;
+                var multiplier = nt.sendIntervalMultiplier;
+                double adjustment = NetworkServer.sendInterval * (multiplier-1);
+                double offset = nt.timelineOffset ? NetworkServer.sendInterval * multiplier : 0;
+                int count = ReadField<int>(rig,"_frameCount");
+                var frames = ReadField<Array>(rig,"_frames");
+                var times = new double[count];
+                for (int i=0;i<count;i++) times[i]=ReadField<double>(frames.GetValue(i),"time");
+                // Keys include Mirror's offset and may contain rewritten history.
+                // lastBatch is the latest connection stamp, not tied to a particular transform.
+                var keys = nt.clientSnapshots.Values.Select(k => new RootKey {
+                    adjusted=k.remoteTime, arrival=k.localTime, inferredSource=k.remoteTime-adjustment-offset,
+                    position=k.position, rotation=k.rotation }).ToArray();
+                trace.rows.Add(new PosePoint {
+                    pair=pair, phase=phase, frame=Time.frameCount, realtime=Now,
+                    local=NetworkTime.localTime, fixedTime=Time.fixedTimeAsDouble, timeline=NetworkTime.time,
+                    lastBatch=Hosting ? 0 : NetworkClient.connection.remoteTimeStamp,
+                    buffer=NetworkClient.bufferTime, adjustment=adjustment, offset=offset, snapshots=keys,
+                    generation=ReadField<uint>(rig,"_generation"), boneTimes=times,
+                    playback=ReadField<double>(rig,"_playbackTime"),
+                    body=cargo.netId, truck=truck.netId, revision=winch.OperationRevision.ToString(),
+                    root=cargo.transform.position, rotation=cargo.transform.rotation, scale=cargo.transform.lossyScale,
+                    rb=rb.position, rbRotation=rb.rotation, interpolation=(int)rb.interpolation,
+                    kinematic=rb.isKinematic, autoCom=rb.automaticCenterOfMass,
+                    localCom=rb.centerOfMass, worldCom=rb.worldCenterOfMass,
+                    recoveryCenter=cargo.RecoveryCenter,
+                    truckPosition=truck.transform.position, truckRotation=truck.transform.rotation,
+                    bed=truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f)),
+                    rendererEnabled=renderer.enabled && renderer.gameObject.activeInHierarchy,
+                    source=parts.Select(p=>p.transform.position).ToArray(),
+                    rigid=parts.Select(p=>p.position).ToArray(),
+                    render=bones.Skip(1).Select(b=>b.position).ToArray(),
+                    colliders=shapes.Select(c=>Shape(c,parts)).ToArray()
+                });
+            }
+
+            yield return Barrier("poseReady");
+            if (!Hosting)
+            {
+                yield return Until("host pose start", () => Seen("poseStart"));
+                yield return new WaitForSecondsRealtime(.5f);
+            }
+            var tick = new WaitForFixedUpdate();
+            double stop = double.PositiveInfinity;
+            for (int pair=0;pair<80;pair++)
+            {
+                double next = Now+.05;
+                yield return tick;
+                Record("fixed",pair);
+                yield return rendered;
+                Record("render",pair);
+                if (Hosting && pair==0) Mark("poseStart");
+                if (!Hosting && trace.rows[trace.rows.Count-2].timeline-trace.rows[0].timeline >= 1.25 &&
+                    NetworkTime.time-trace.rows[1].timeline >= 1.25)
+                {
+                    Mark("poseEnd");
+                    trace.complete = true;
+                    break;
+                }
+                if (Hosting && Seen("poseEnd"))
+                {
+                    if (double.IsPositiveInfinity(stop)) stop = Now+.15;
+                    if (Now >= stop) { trace.complete = true; break; }
+                }
+                while (Now < next) yield return null;
+            }
+            trace.count = trace.rows.Count;
+            report.poseRows = trace.count;
+            report.poseFormat = trace.format;
+            string name = report.role + ".pose.json";
+            File.WriteAllText(At(name+".tmp"),JsonUtility.ToJson(trace));
+            File.Move(At(name+".tmp"),At(name));
+            Check(trace.complete,"Pose sample budget exhausted");
+            yield return Barrier("poseSaved");
         }
 
         private void LoadSample(string phase, uint driver, bool released = false)

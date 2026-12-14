@@ -65,10 +65,12 @@ public class BlockedRecoveryProbe {
         public Vector3 position;
         public bool IsChildOf(Transform root)=>this==root || (parent!=null && parent.IsChildOf(root));
     }
-    class Body : Node { public Vector3 worldCenterOfMass, linearVelocity=default; public bool isKinematic=>false; }
+    class Body : Node { public Vector3 worldCenterOfMass, linearVelocity=default; public bool isKinematic; }
     class PrototypeCarcass : Node {
         public Transform transform=new Transform();
         public Body Body=new Body {worldCenterOfMass=new Vector3(3,.35f)};
+        public Vector3? proxyCenter;
+        public Vector3 RecoveryCenter=>proxyCenter ?? Body.worldCenterOfMass;
         public uint netId=>7;
         public bool IsDelivered=>false; public bool IsSecured=>false; public bool IsLarge=>false;
         uint? owner;
@@ -148,7 +150,7 @@ public class BlockedRecoveryProbe {
         $($winchMethods -join [Environment]::NewLine)
     }
     Transform transform=new Transform();
-    bool Seated=>false; bool low=>false; bool isServer=>true; bool IsAlive=>true;
+    bool Seated=>false; bool low=>false; bool isServer=true; bool IsAlive=>true;
     bool CarryingCrew, debugFlight=false, inField=true, GripLatched=true;
     uint netId=>9; uint DragClaimId=>9; uint truckId=>0;
     PrototypeTruck _truck=>null;
@@ -188,7 +190,7 @@ public class BlockedRecoveryProbe {
     }
     readonly List<string> mismatches=new List<string>();
     int cases;
-    void Test(string name,bool manual,bool hook) {
+    void Test(string name,bool manual,bool hook,bool proxy=false) {
         Physics.scene.Clear();
         var winch=new PrototypeWinch();
         var body=new PrototypeCarcass();
@@ -199,6 +201,13 @@ public class BlockedRecoveryProbe {
         limb.owner=body;
         if(name=="eye blocked" || name=="both blocked") Point(1.5f,1);
         if(name=="low blocked" || name=="both blocked") Point(1.5f,.675f);
+        // Opposite visibility to the guest's raw origin (3,1.25). Its two ray
+        // midpoints miss both real blockers and the shared horizontal limb hit.
+        if(proxy) {
+            if(manual) Point(1.5f,1.45f);
+            if(hook) Point(1.5f,1.125f);
+            name="guest "+name;
+        }
         if(name=="self") {
             Point(.1f,1.65f,transform);
             Point(1.5f,1,transform); Point(1.5f,.675f,transform);
@@ -220,12 +229,27 @@ public class BlockedRecoveryProbe {
         Check(InteractionRay(eye,new Vector3(1,0),out var hit,DragAcquireRange,-1,
             QueryTriggerInteraction.Ignore) && hit.collider==limb,name+" limb hidden");
         _draggedCarcass=null;
+        string LocalHint() {
+            if(!proxy) return BodyHint(hit.collider,true,winch)??"";
+            var hostCenter=body.Body.worldCenterOfMass;
+            isServer=false;
+            body.Body.isKinematic=true;
+            body.proxyCenter=hostCenter;
+            body.Body.worldCenterOfMass=new Vector3(3,1.25f);
+            try { return BodyHint(hit.collider,true,winch)??""; }
+            finally {
+                body.Body.worldCenterOfMass=hostCenter;
+                body.proxyCenter=null;
+                body.Body.isKinematic=false;
+                isServer=true;
+            }
+        }
         int start=Physics.queries;
-        string text=BodyHint(hit.collider,true,winch)??"";
+        string text=LocalHint();
         if(Physics.queries-start!=2) mismatches.Add(name+" expected one eye and one hook ray");
         HookHoldProgress=.5f;
         start=Physics.queries;
-        string pending=BodyHint(hit.collider,true,winch)??"";
+        string pending=LocalHint();
         if(pending.Contains("50%")!=hook || Physics.queries-start!=(hook?1:2))
             mismatches.Add(name+" pending hook progress or ray count | "+pending);
         HookHoldProgress=0;
@@ -245,7 +269,7 @@ public class BlockedRecoveryProbe {
         Check(body.TryClaim(DragClaimId),name+" setup hand claim");
         _draggedCarcass=body;
         start=Physics.queries;
-        string held=BodyHint(hit.collider,true,winch)??"";
+        string held=LocalHint();
         if(held.Contains("to hook")!=hook || held.Contains("Grip") || Physics.queries-start!=1)
             mismatches.Add(name+" held transfer hint or ray count | "+held);
         _draggedCarcass=null;
@@ -279,6 +303,10 @@ public class BlockedRecoveryProbe {
         Test("eye full",false,true);
         Test("low full",true,false);
         Test("both blocked",false,false);
+        Test("clear",true,true,true);
+        Test("eye blocked",false,true,true);
+        Test("low blocked",true,false,true);
+        Test("both blocked",false,false,true);
         int before=Physics.queries;
         _draggedCarcass=new PrototypeCarcass();
         _draggedCarcassNetId=_draggedCarcass.netId;

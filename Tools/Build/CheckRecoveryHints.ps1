@@ -99,6 +99,8 @@ public class RecoveryHintRegression {
     class PrototypeCarcass : Node {
         public bool IsLarge, IsDelivered, IsAttached, IsSecured, isKinematic;
         public float worldCenterOfMass;
+        public float? proxyCenter;
+        public float RecoveryCenter=>proxyCenter ?? worldCenterOfMass;
         public PrototypeCarcass Body => this;
     }
     class PrototypeHuntTarget : Node { public bool IsDead; }
@@ -205,6 +207,37 @@ public class RecoveryHintRegression {
         Check(Aim()==null,"host kinematic body");
         isServer = false;
         Check(Aim().Contains("[Drag]"),"remote kinematic proxy");
+        // Fixed limb hit. Place proxy origin and intended center on opposite sides of each gate.
+        body.worldCenterOfMass=4.45f;
+        body.proxyCenter=3.70f;
+        Check(Aim().Contains("s hook"),"guest hook allowed by recovered center");
+        body.worldCenterOfMass=3.70f;
+        body.proxyCenter=4.45f;
+        Check(ManualOnly(Aim()) && Aim().Contains("Within 4 m"),"guest hook denied by recovered center");
+        body.worldCenterOfMass=5.59f;
+        body.proxyCenter=5.40f;
+        Check(ManualOnly(Aim()),"guest drag allowed by recovered center");
+        body.worldCenterOfMass=5.40f;
+        body.proxyCenter=5.59f;
+        Check(Aim()=="Move closer to the center of the body","guest drag denied by recovered center");
+        truck.WinchPoint.position=-28;
+        body.worldCenterOfMass=3;
+        body.proxyCenter=2;
+        Check(Aim().Contains("s hook"),"guest cable allowed at 30 m");
+        body.worldCenterOfMass=2;
+        body.proxyCenter=3;
+        Check(ManualOnly(Aim()) && Aim().Contains("Beyond 30 m"),"guest cable denied beyond 30 m");
+        truck.WinchPoint.position=0;
+        winch.Target=body;
+        body.worldCenterOfMass=4.842f;
+        body.proxyCenter=2.002f;
+        Check(Hint().Contains("[Secure]") && !Hint().Contains("[Reel]"),"guest secure uses recovered tow center");
+        body.worldCenterOfMass=2.002f;
+        body.proxyCenter=4.842f;
+        Check(Hint().Contains("[Reel]") && !Hint().Contains("[Secure]"),"guest reel uses recovered tow center");
+        winch.Target=null;
+        body.worldCenterOfMass=0;
+        body.proxyCenter=null;
         // A guest can receive the winch state before the hooked body spawns.
         winch.unresolved=true;
         Check(ManualOnly(Aim()),"unresolved hook suppresses idle attachment");

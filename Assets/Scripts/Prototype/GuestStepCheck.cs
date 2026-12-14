@@ -10,7 +10,8 @@ using UnityEngine;
 namespace ClawCanopy.Prototype
 {
     // See Tools/Multiplayer/guest_step.py. Files synchronize assertions only.
-    // Only the guest walks and jumps. Audio is observed after LateUpdate.
+    // Only the guest walks. The optional driver trial replaces the jump with a
+    // parked cab round trip. Both modes use private, slotless loopback sessions.
     [DefaultExecutionOrder(1000)]
     public sealed class GuestStepCheck : MonoBehaviour
     {
@@ -18,6 +19,11 @@ namespace ClawCanopy.Prototype
         private sealed class Report
         {
             public string run, role, phase, error;
+            public string scope, endpoint;
+            public bool driver, slotless;
+            public uint truck;
+            public List<Checkpoint> points = new List<Checkpoint>();
+            public List<EntryProbe> entryRays = new List<EntryProbe>();
             public uint host, client;
             public bool passed, motorEnabled, remoteSilent;
             public int jumpingFrames, idlePlays, airPlays, stopPlays, hostPlays, airFrames, unsupportedFrames;
@@ -29,6 +35,8 @@ namespace ClawCanopy.Prototype
 
         private readonly Report report = new Report();
         private string folder;
+        private string root;
+        private CampaignLoopback loop;
         private PrototypeSessionManager manager;
         private PrototypePlayer host, client;
         private PrototypeRun RunState => manager.Run;
@@ -60,7 +68,20 @@ namespace ClawCanopy.Prototype
             check.folder = path;
             check.report.role = role;
             check.report.run = run;
+            check.report.driver = args.Contains("-cs-guest-step-driver");
             check.StartCoroutine(check.Guard());
+        }
+
+        private void Isolation(bool inspect)
+        {
+            Require(manager && manager == NetworkManager.singleton && manager.SaveCheckClosed &&
+                manager.SaveCheckPinned(root) && loop && loop.Port == 17985 &&
+                manager.transport == loop && Transport.active == loop, "Guest step isolation lost");
+            if (!inspect) return;
+            Require((File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0 &&
+                !Directory.EnumerateFileSystemEntries(root).Any(), "Unexpected save scope contents");
+            if (!string.IsNullOrEmpty(report.endpoint))
+                Require(loop.VerifyEndpoint(Hosting) == report.endpoint, "Guest step socket changed");
         }
 
         private IEnumerator Guard()
@@ -72,6 +93,7 @@ namespace ClawCanopy.Prototype
                 object wait;
                 try
                 {
+                    if (root != null) Isolation(false);
                     if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
                     wait = stack.Peek().Current;
                     if (wait is IEnumerator nested) { stack.Push(nested); continue; }
@@ -84,8 +106,25 @@ namespace ClawCanopy.Prototype
                 }
                 yield return wait;
             }
+            // Keep the listening socket alive until the guest has checked its
+            // endpoint and written the report, including in ordinary jump mode.
+            if (Hosting && report.error == null)
+            {
+                float until = Time.realtimeSinceStartup + 15;
+                while (!File.Exists(FileAt("client.json")) && Time.realtimeSinceStartup < until)
+                    yield return null;
+                if (!File.Exists(FileAt("client.json"))) report.error = "No final client report";
+            }
             report.passed = report.error == null;
-            try { File.WriteAllText(FileAt(report.role + ".json"), JsonUtility.ToJson(report, true)); }
+            try
+            {
+                if (report.passed)
+                {
+                    Isolation(true);
+                    report.slotless = true;
+                }
+                File.WriteAllText(FileAt(report.role + ".json"), JsonUtility.ToJson(report, true));
+            }
             catch (Exception error) { Debug.LogError(error); report.passed = false; }
             Application.Quit(report.passed ? 0 : 1);
         }
@@ -133,7 +172,8 @@ namespace ClawCanopy.Prototype
             if (motor && client && host)
             {
                 var local = Hosting ? host : client;
-                if (local.isLocalPlayer) local.StepInput(driving ? Vector2.up : Vector2.zero, "walk");
+                if (local.isLocalPlayer && !aiming)
+                    local.StepInput(driving ? (returning ? Vector2.down : Vector2.up) : Vector2.zero, "walk");
             }
         }
 
@@ -192,6 +232,7 @@ namespace ClawCanopy.Prototype
             {
                 yield return frame;
                 bool floor = Supported(out string surface);
+                if (report.driver) Require(audioSteps.Played == previousCount, "Step during " + phase);
                 Sample(phase, floor, surface);
                 Require(floor && !client.Jumping && (!Hosting || motor.isGrounded) &&
                     Vector3.Distance(origin, Feet) < .05f, "Not stationary on forest during " + phase);
@@ -201,16 +242,210 @@ namespace ClawCanopy.Prototype
             report.checks.Add(phase);
         }
 
+        [Serializable]
+        private sealed class Checkpoint
+        {
+            public string phase, support;
+            public int frame, played, listeners;
+            public uint vehicle;
+            public float x, z, ray, viewError;
+            public bool driven;
+        }
+
+        private PrototypeTruck truck;
+        private bool aiming, returning;
+        private AudioListener ear;
+        private Camera view;
+        private PrototypePlayer Local => Hosting ? host : client;
+
+        // Use the real north terrain on both peers. Only the host positions the
+        // existing truck. The driver walks to it and must exit without a snap RPC.
+        private void Park()
+        {
+            var destination = StartPoint + Vector3.forward * 5;
+            Require(Physics.Raycast(destination + Vector3.up * 8, Vector3.down, out var ground,
+                16, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                ground.collider.name == Forest && ground.normal.y > .707107f, "Unmapped exit lane");
+            var body = truck.Body;
+            var offset = truck.transform.InverseTransformPoint(truck.ExitPoint.position);
+            body.interpolation = RigidbodyInterpolation.None;
+            body.isKinematic = true;
+            body.transform.SetPositionAndRotation(ground.point - new Vector3(offset.x,0,offset.z) +
+                Vector3.up * 5, Quaternion.identity);
+            Physics.SyncTransforms();
+            float bottom = truck.GetComponentsInChildren<Collider>().Where(c => c.enabled &&
+                !c.isTrigger && c.attachedRigidbody == body).Min(c => c.bounds.min.y);
+            body.transform.position += Vector3.up * (ground.point.y - bottom);
+            Physics.SyncTransforms();
+            Require(!truck.IsDriven && truck.TryDriverExit(out var exit) &&
+                Vector3.Distance(exit,ground.point) < .2f, "Obstructed driver exit on north lane");
+        }
+
+        private IEnumerator Sync(string phase)
+        {
+            Isolation(true);
+            File.WriteAllText(Marker(phase, report.role), report.run);
+            string other = Marker(phase, Hosting ? "client" : "host");
+            yield return Until(phase, () => File.Exists(other), 30);
+        }
+
+        private void Point(string phase, bool cab = false, float ray = 0)
+        {
+            string support = "";
+            int listeners = FindObjectsByType<AudioListener>(FindObjectsSortMode.None)
+                .Count(a => a.isActiveAndEnabled);
+            Require(view && Camera.main == view && view.isActiveAndEnabled && ear && ear.isActiveAndEnabled &&
+                ear.transform == view.transform && listeners == 1 && Local.isLocalPlayer &&
+                Local.isOwned && Local.StepAudio == audioSteps && (Hosting ? client : host).StepAudio == null &&
+                host.netId == report.host && client.netId == report.client && truck.netId == report.truck &&
+                RunState.IsNightActive && host.IsAlive && client.IsAlive && host.DriverId == 0 &&
+                client.DriverId == (cab ? report.truck : 0u) && truck.IsDriven == cab &&
+                client.DriverHasViewTruck == cab && motor.enabled == (Hosting && !cab) &&
+                audioSteps.Played == previousCount, "Owner, vehicle or step changed at " + phase);
+            if (!cab) Require(client.ExposedOnFoot && !client.Jumping && Supported(out support) &&
+                (!Hosting || motor.isGrounded), "No stable north support at " + phase);
+            float error = Vector3.Distance(view.transform.position, !Hosting && cab ?
+                truck.DriverViewPosition : Local.ViewPosition);
+            Require(error < .02f, "View mismatch at " + phase);
+            report.points.Add(new Checkpoint { phase=phase, support=support, frame=Time.frameCount,
+                played=previousCount, listeners=listeners, vehicle=client.DriverId, driven=truck.IsDriven,
+                x=Feet.x, z=Feet.z, ray=ray, viewError=error });
+        }
+
+        private IEnumerator Leg(string phase, int direction)
+        {
+            float start = Feet.z, sent = -1, deadline = Time.realtimeSinceStartup + 10;
+            previousZ = windowZ = start;
+            windowTime = Time.time;
+            returning = direction < 0;
+            driving = !Hosting;
+            report.phase = phase;
+            string stop = Marker(phase + "-stop", "client");
+            do
+            {
+                yield return frame;
+                float distance = (Feet.z - start) * direction;
+                Require(Time.realtimeSinceStartup < deadline && distance < 6.5f &&
+                    Mathf.Abs(Feet.x - StartPoint.x) < .3f && !client.Jumping &&
+                    Supported(out _) && (!Hosting || motor.isGrounded),
+                    $"Lost support or lane during {phase} at {Feet:F3}");
+                Sample(phase, true, Forest);
+                if (!Hosting && driving && distance >= 5)
+                {
+                    driving = false;
+                    client.StepInput(Vector2.zero, "walk");
+                    File.WriteAllText(stop, report.run);
+                }
+                if (sent < 0 && File.Exists(stop) && distance >= 4.9f) sent = Time.time;
+            } while (sent < 0 || Time.time - sent < .6f);
+            if (!Hosting)
+            {
+                var contacts = report.contacts.Where(c => c.phase == phase).ToArray();
+                Require(contacts.Length >= 2 && contacts.Any(c => c.playing) &&
+                    contacts.All(c => c.clip.StartsWith("leaves_walk_", StringComparison.Ordinal)),
+                    $"Insufficient walking starts during {phase}: {contacts.Length}");
+            }
+            Point(phase);
+        }
+
+        [Serializable]
+        private sealed class EntryProbe
+        {
+            public string aim, firstHit;
+            public int frame;
+            public uint hitTruck;
+            public Vector3 feet, eye, pivot, bodyPosition, target, hitPoint, chassisMin, chassisMax;
+            public float targetDistance, hitDistance, chassisDistance;
+        }
+
+        // Compare the former low aim and collider center from the same settled
+        // pose. Only the normal 4 m first non-self hit can authorize the attempt.
+        // The direct box test measures geometry even behind another obstruction.
+        private EntryProbe ProbeEntry(string label, Vector3 target, BoxCollider chassis)
+        {
+            Vector3 eye = client.ViewPosition;
+            Vector3 direction = (target - eye).normalized;
+            bool found = client.InteractionRay(eye, direction, out var hit, 4f, ~0,
+                QueryTriggerInteraction.Ignore);
+            var vehicle = found ? hit.collider.GetComponentInParent<PrototypeTruck>() : null;
+            var probe = new EntryProbe {
+                aim=label, frame=Time.frameCount, feet=Feet, eye=eye, pivot=truck.transform.position,
+                bodyPosition=truck.Body.position, target=target, targetDistance=Vector3.Distance(eye,target),
+                chassisMin=chassis.bounds.min, chassisMax=chassis.bounds.max,
+                firstHit=found ? hit.collider.name : "none", hitTruck=vehicle ? vehicle.netId : 0u,
+                hitPoint=found ? hit.point : Vector3.zero, hitDistance=found ? hit.distance : -1f,
+                chassisDistance=chassis.Raycast(new Ray(eye,direction), out var boxHit, 10f)
+                    ? boxHit.distance : -1f
+            };
+            report.entryRays.Add(probe);
+            Debug.Log($"GuestStep {report.role} entry " + JsonUtility.ToJson(probe));
+            return probe;
+        }
+
+        private IEnumerator DriverTrial(PrototypePlayer local)
+        {
+            view = Camera.main;
+            ear = local.GetComponentInChildren<AudioListener>();
+            Require(view && ear && ear.transform == view.transform && report.truck != 0, "No local view or truck");
+            yield return Quiet("idle");
+            Point("idle");
+            yield return Sync("north");
+            yield return Leg("approach", 1);
+            yield return Quiet("parked");
+            var chassis = truck.GetComponentsInChildren<BoxCollider>().Single(c =>
+                c.name == "Chassis" && c.enabled && !c.isTrigger && c.attachedRigidbody == truck.Body);
+            ProbeEntry("low", truck.transform.position + Vector3.up * .55f, chassis);
+            var entry = ProbeEntry("center", chassis.transform.TransformPoint(chassis.center), chassis);
+            Require(entry.hitTruck == report.truck && entry.hitDistance > 0 && entry.hitDistance <= 4f,
+                $"Entry at {Feet:F3}: first={entry.firstHit} distance={entry.hitDistance:F4} " +
+                $"truck={entry.hitTruck} chassis={entry.chassisDistance:F4} target={entry.targetDistance:F4}");
+            Vector3 aim = entry.target - entry.eye;
+            Point("parked", false, entry.hitDistance);
+            yield return Sync("enter");
+            if (!Hosting)
+            {
+                aiming = true;
+                var angles = Quaternion.LookRotation(aim).eulerAngles;
+                client.PodInput(Vector2.zero, angles.y, Mathf.DeltaAngle(0,angles.x), false);
+                client.PodAction(0);
+            }
+            yield return Until("cab", () => truck.IsDriven && client.DriverId == report.truck &&
+                !motor.enabled && Vector3.Distance(Feet, truck.Seat.position) < .15f);
+            aiming = false;
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return frame;
+            Point("cab", true);
+            yield return Sync("exit");
+            if (!Hosting) client.PodAction(0);
+            yield return Until("exit", () => !truck.IsDriven && client.DriverId == 0 &&
+                client.ExposedOnFoot && Supported(out _) && (!Hosting || motor.isGrounded) &&
+                Mathf.Abs(Feet.x - StartPoint.x) < .03f && Mathf.Abs(Feet.z - (StartPoint.z + 5)) < .05f);
+            yield return Quiet("exited");
+            Point("exited");
+            yield return Sync("return");
+            yield return Leg("return", -1);
+            yield return Quiet("stop");
+            Point("stop");
+            yield return Sync("done");
+        }
+
         private IEnumerator Run()
         {
             yield return null;
             manager = FindAnyObjectByType<PrototypeSessionManager>();
-            Require(manager && manager.mode == NetworkManagerMode.Offline && manager.transport is PortTransport,
-                "Expected offline session with port transport");
-            ((PortTransport)manager.transport).Port = 17985;
-            if (Hosting) manager.StartHost();
+            Require(manager && manager == NetworkManager.singleton && manager.LobbyReady &&
+                manager.mode == NetworkManagerMode.Offline && manager.SaveCheckClosed, "Expected slotless lobby");
+            root = manager.CreateSaveCheckRoot();
+            report.scope = Path.GetFileName(root);
+            loop = gameObject.AddComponent<CampaignLoopback>();
+            manager.transport = Transport.active = loop;
+            Isolation(true);
+            yield return null;
+            if (Hosting) { NetworkServer.listen = true; manager.StartHost(); }
             else { manager.networkAddress = "127.0.0.1"; manager.StartClient(); }
-            yield return Until("owner", () => NetworkClient.localPlayer && RunState, 35);
+            yield return Until("owner", () => NetworkClient.ready && NetworkClient.localPlayer && RunState, 35);
+            report.endpoint = loop.VerifyEndpoint(Hosting);
+            Isolation(true);
             var local = NetworkClient.localPlayer.GetComponent<PrototypePlayer>();
             Require(local && local.isLocalPlayer && local.isOwned && local.isServer == Hosting, "Wrong authority");
             if (Hosting) File.WriteAllText(Marker("ready", "host"), report.run);
@@ -232,6 +467,12 @@ namespace ClawCanopy.Prototype
             }
             yield return Until("deployed", () => RunState.IsNightActive && !host.InShip && !client.InShip &&
                 !NetworkClient.spawned.Values.Any(id => id && id.GetComponent<PrototypeHuntTarget>()));
+            if (report.driver)
+            {
+                truck = FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None).Single();
+                report.truck = truck.netId;
+                if (Hosting) Park();
+            }
             if (Hosting) client.RescuePlace(StartPoint);
             yield return Until("forest", () => Mathf.Abs(Feet.x - StartPoint.x) < .1f &&
                 Mathf.Abs(Feet.z - StartPoint.z) < .1f && Supported(out _));
@@ -247,6 +488,11 @@ namespace ClawCanopy.Prototype
             previousCount = audioSteps.Played;
             report.startZ = previousZ = windowZ = Feet.z;
             windowTime = Time.time;
+            if (report.driver)
+            {
+                yield return DriverTrial(local);
+                yield break;
+            }
             yield return Quiet("idle");
             File.WriteAllText(Marker("armed", report.role), report.run);
             if (!Hosting)

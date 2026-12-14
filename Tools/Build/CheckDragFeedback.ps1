@@ -91,6 +91,7 @@ public class DragFeedbackProbe {
         public Transform transform=new Transform();
         public PrototypeCarcass Body=>this;
         public Vector3 worldCenterOfMass;
+        public Vector3 RecoveryCenter=>worldCenterOfMass;
         public uint netId=>7;
         public bool IsLarge=>false;
         public bool IsSecured=>false;

@@ -112,7 +112,46 @@ namespace ClawCanopy.Prototype
 
         private void Awake() { _body = GetComponent<Rigidbody>(); }
         public override void OnStartServer() { cargoId = System.Guid.NewGuid().ToString("N"); }
-        public override void OnStartClient() { if (!isServer) Body.isKinematic = true; }
+        // Remote kinematic bodies can report their pivot as worldCenterOfMass.
+        // For a single root capsule its geometric center is also its mass center.
+        // Leave compound bodies, authority and all physics calculations alone.
+        private CapsuleCollider _remoteRootCapsule;
+        internal Vector3 RecoveryCenter
+        {
+            get
+            {
+                var shape = _remoteRootCapsule;
+                if (isClient && !isServer && shape && shape.enabled && !shape.isTrigger &&
+                    shape.gameObject.activeInHierarchy && shape.attachedRigidbody == Body)
+                    return shape.transform.TransformPoint(shape.center);
+                return Body.worldCenterOfMass;
+            }
+        }
+
+        public override void OnStartClient()
+        {
+            _remoteRootCapsule = null;
+            if (!isServer) Body.isKinematic = true;
+        }
+
+        internal void CacheRecoveryCenter()
+        {
+            _remoteRootCapsule = null;
+            if (!isClient || isServer) return;
+            // Wait for hull activation so disabled placeholders cannot make
+            // a single live root shape look like a compound body.
+            foreach (var shape in GetComponentsInChildren<Collider>())
+            {
+                if (!shape.enabled || !shape.gameObject.activeInHierarchy || shape.isTrigger ||
+                    shape is CharacterController || shape.attachedRigidbody != Body) continue;
+                if (_remoteRootCapsule || !(shape is CapsuleCollider capsule))
+                {
+                    _remoteRootCapsule = null;
+                    return;
+                }
+                _remoteRootCapsule = capsule;
+            }
+        }
 
         /// <summary>Builder configuration, before networking starts.</summary>
         public void Configure(int price, bool large) { value = Mathf.Max(1, price); isLarge = large; }

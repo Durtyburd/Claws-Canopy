@@ -148,6 +148,7 @@ namespace ClawCanopy.Prototype
         public bool IsSecured => secured;
         public float BodyLengthMetres = 3;
         public Rigidbody Body = new Rigidbody();
+        internal Vector3 RecoveryCenter => Body.worldCenterOfMass;
         public int pulls;
         public void PullTowards(Vector3 p,float slack,float speed,float force,bool tow) => pulls++;
         /*authority*/

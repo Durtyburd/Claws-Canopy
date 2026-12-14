@@ -37,6 +37,7 @@ public class HookTargetProbe {
         public uint netId;
         public PrototypeCarcass Body=>this;
         public Node worldCenterOfMass=>this;
+        public Node RecoveryCenter=>worldCenterOfMass;
         public bool IsAttached, IsDelivered=false, IsSecured=false, isKinematic=false;
     }
     class PrototypeHuntTarget : Node { public bool IsDead=>true; }

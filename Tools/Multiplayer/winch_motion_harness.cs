@@ -119,6 +119,7 @@ namespace ClawCanopy.Prototype
         public bool IsLarge, IsAttached, IsSecured, IsDelivered;
         public float BodyLengthMetres = 12;
         public Rigidbody Body = new Rigidbody();
+        internal Vector3 RecoveryCenter => Body.worldCenterOfMass;
         // The motion fixture never acquires a hand claim. The race fixture
         // separately extracts the production transfer and ownership methods.
         private uint owner;
@@ -143,6 +144,8 @@ namespace ClawCanopy.Prototype
     public class Operator
     {
         public bool isServer, IsDragging, GripLatched, _reel;
+        public string DragStatus = "";
+        public bool ExitBlockedNotice;
         public PrototypeTruck _truck;
         public PrototypeWinch _winch;
         public uint truckId;

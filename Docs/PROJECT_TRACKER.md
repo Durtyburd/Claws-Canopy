@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:20 AM Eastern
+
+Playable 0B24FBD1 includes the rail fix and guest recovery center. Server physics and raw guest Rigidbody centers are unchanged. The first small run 1b74ca66 failed after the disabled placeholder confused the initial lookup. Discovering the sole active root capsule after hull activation passed 909f23bc and 61e5fa20 across 156 host and 102 guest samples. Guest reference to host COM gap peaked at 7.22 mm stationary and 54.39 mm during tow motion. These are secured-load measurements. Live loose-body hints and visible cable alignment remain unverified. A moving tow render bone differed by up to 672 mm, a separate open issue.
+
+Guest step pair 2yccag_o used chassis-center aim after m2jwtzey missed the low ray. Two guest starts before driving and two on return, zero in cab or on neutral exit. Ordinary wxov_tpt also passed. Checks covered source requests, no hardware recording. Controls passed 64 groups. The environment package retry passed after a transient Windows status file replacement error. Build labels, environment captures and highlight checks passed.
+
+## December 14, 7:12 AM Eastern
+
+07f9d92 pushed the rail check. Both paired traces confirmed zero guest local center of mass and near-zero residual after accounting for the missing offset. The project's current working copy uses the sole root capsule as a guest-only recovery reference for hand and winch prompts, hook visibility and the cable endpoint. It leaves raw physics and bindings unchanged. Controls, HUD and Online own the respective extraction tests and measured pose checks. Validate both sizes and the mapped ground guest walk before the next playable update.
+
 ## December 14, 7:10 AM Eastern
 
 Crew preview adds four driver support probes at the standing radius. All 16 deck outcomes, all seven terrain grades and 63 Controls tests passed. At 12:06:59 only the bridge rail top changed, retaining the seated driver on a surface with side drops of 1.110 and 1.127 m. Camp HUD retry 120800-379 also passed. Individual probes can miss gaps between directions. Water behavior remains unchanged. Main build 2987B924 awaits the next serial package pass while the guest step fixture is being edited.

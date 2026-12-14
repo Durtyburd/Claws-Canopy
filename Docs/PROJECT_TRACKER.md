@@ -2,6 +2,10 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 11:41 PM Eastern
+
+CrewPreview 04:40:57 UTC passed paired-gait-11yegqra. Host and guest tracked one Iguanodon with advancing walk and leg motion over 1.431 m of common path into fog. This measures rig animation, not rendered pixels. Successful truck exit now normalizes held direction immediately. Controls 38/38 passed, including blocked exits. RecoveryPrototype remains 60C51158 pending next package. Its 04:39:05 UTC menu frames show the expected label in all three lobby views.
+
 ## December 13, 11:37 PM Eastern
 
 Online owns a paired autonomous gait fixture. Animator is investigating small-species foot pivots and collapsed edges offline. Ecosystem is checking sight and hearing opportunities. Sound owns offline signal matching. HUD checks rendered lobby identification and Controls checks reverse camera exit. Lead retains serial Unity build ownership. No experimental weights or mix changes approved for play.

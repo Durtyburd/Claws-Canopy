@@ -1,5 +1,5 @@
-// Synchronous command delivery. One simulated fixed input dispatch after each
-// Update. No Rigidbody integration, network scheduling or exit geometry here.
+// Synchronous commands except for explicitly queued field samples. No
+// Rigidbody integration, automatic network scheduling or exit geometry here.
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,8 +16,8 @@ namespace ClawCanopy.Prototype
         internal Vector3 eulerAngles => new(0,90,0);
         bool _isDriven, _headlights, _reverse, _brake;
         float _throttle, _wheel, _steer, _lastInputTime;
-        internal bool Matches(bool driven, float throttle, bool brake) =>
-            _isDriven==driven && _throttle==throttle && _steer==0 && _brake==brake && !_reverse;
+        internal bool Matches(bool driven, float throttle, bool brake, float steer=0) =>
+            _isDriven==driven && _throttle==throttle && _steer==steer && _brake==brake && !_reverse;
         internal MappedTruck ExitPoint => this;
         internal Vector3 position => new(1,0,0);
         internal bool TryDriverExit(out Vector3 exit) { exit=position; return true; }
@@ -89,9 +89,13 @@ namespace ClawCanopy.Prototype
             _truck=truck;
             truck.SetDriven(true);
         }
+        internal System.Collections.Generic.Queue<System.Action> delayed;
         internal void Packet(Vector2 move,float yaw,float pitch,bool sprint,bool crouch,bool reel,
-                             bool drag,bool brake,bool interact,uint generation) =>
-            CmdFieldInput(move,yaw,pitch,sprint,crouch,reel,drag,brake,interact,generation);
+                             bool drag,bool brake,bool interact,uint generation)
+        {
+            void Apply() => CmdFieldInput(move,yaw,pitch,sprint,crouch,reel,drag,brake,interact,generation);
+            if (delayed==null) Apply(); else delayed.Enqueue(Apply);
+        }
 
         internal void Action(int action)
         {
@@ -104,6 +108,90 @@ namespace ClawCanopy.Prototype
     partial class PrototypePlayer
     {
         MappedDriver mappedDriver;
+        void CheckSteeringPackets(bool delay)
+        {
+            var host=mappedDriver;
+            var truck=host.truck;
+            var body=new PrototypeCarcass { Secured=true };
+            host.winch._cargo.Add(body);
+            Check(FieldKeys.Assign(FieldAction.Left,Key.Q) && FieldKeys.Assign(FieldAction.Right,Key.P),
+                  "steering remap");
+            var left=FieldKeys.For(FieldAction.Left);
+            var right=FieldKeys.For(FieldAction.Right);
+            var gas=FieldKeys.For(FieldAction.Forward);
+            var brake=FieldKeys.For(FieldAction.Brake);
+            var use=FieldKeys.For(FieldAction.Use);
+            var release=FieldKeys.For(FieldAction.Release);
+            // Supply whole keyboard states. Only rising edges count as presses.
+            var previous=new Keyboard();
+            void Send(Key[] down,params string[] expected)
+            {
+                var kb=new Keyboard(down);
+                for (int i=0;i<down.Length;i++)
+                    kb.allKeys[i]=new Button(down[i],true,!previous[down[i]].isPressed);
+                previous=kb;
+                Time.unscaledTime+=Time.deltaTime;
+                Frame(kb,null,expected);
+                host.Tick();
+            }
+            Send(new[]{gas,left},"forward");
+            Check(truck.Matches(true,1,false,-1),"left throttle");
+            if (delay)
+            {
+                // Script a reliable backlog. Alive, same generation throughout.
+                host.delayed=new();
+                Time.deltaTime=.06f;
+                Send(new[]{gas,right},"forward");
+                Send(new[]{brake},"neutral");
+                Check(host.delayed.Count==2 && truck.Matches(true,1,false,-1),"premature steering change");
+                Time.unscaledTime+=.20f;
+                host.Tick();
+                Check(truck.Matches(true,0,true),"stale steering not stopped");
+                host.delayed.Dequeue()();
+                host.Tick();
+                Check(truck.Matches(true,1,false,1),"delayed axis not fresh on receipt");
+                host.delayed.Dequeue()();
+                host.Tick();
+                Check(truck.Matches(true,0,true),"ordered brake lost");
+                return;
+            }
+
+            // At 20 ms/frame two intermediate states never get sampled.
+            Send(new[]{gas,right});
+            Send(new[]{gas,left});
+            Check(truck.Matches(true,1,false,-1),"axis edge forced an early send");
+            Send(new[]{gas,left,right},"forward");
+            Check(truck.Matches(true,1,false),"opposing steering did not cancel");
+            Send(new[]{gas,right});
+            Send(new[]{gas,right});
+            Send(new[]{gas,right},"forward");
+            Check(truck.Matches(true,1,false,1),"right after overlap");
+            Send(new[]{brake,right});
+            Send(new[]{brake,right});
+            Send(new[]{brake,right},"input");
+            Check(truck.Matches(true,0,true,1),"brake silently zeroed held steering");
+            Send(new[]{brake});
+            Check(truck.Matches(true,0,true,1),"steering release forced early neutral");
+            Send(new[]{brake,use},"input","action0");
+            Check(host.Exited,"Use did not flush released steer before exit");
+
+            // Keep the client cab ID stale until the exit acknowledgement.
+            // A held brake must not become a jump when the ID clears.
+            Send(new[]{brake},"neutral");
+            truckId=host.truckId;
+            Send(new[]{brake,release},"release");
+            Check(!body.Released,"early G bypassed exit cooldown");
+            Send(new[]{release});
+            Send(new[]{release},"input");
+            Send(new[]{release});
+            Send(new[]{release});
+            Send(new[]{release},"input");
+            Check(Time.time>=host.ReadyAt && !body.Released,"held G replayed");
+            Send(Array.Empty<Key>());
+            Send(new[]{release},"release");
+            Check(body.Released && host.Exited,"fresh G between field samples did not unload");
+        }
+
         void CheckDeliveryTransitions(Key gas,Key brake,Key use,Key release)
         {
             // Keep each frame beyond the normal send interval. Sample one
@@ -173,6 +261,11 @@ namespace ClawCanopy.Prototype
             DevelopmentCheatsEnabled=true;
             mappedDriver=new MappedDriver();
             truckId=mappedDriver.truckId;
+            if (mode is "steering" or "backlog")
+            {
+                CheckSteeringPackets(mode=="backlog");
+                return;
+            }
             void Step(Keyboard kb,params string[] expected)
             {
                 Time.unscaledTime+=Time.deltaTime;

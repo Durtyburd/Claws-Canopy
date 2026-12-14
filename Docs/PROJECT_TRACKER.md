@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:38 AM Eastern
+
+Lead reran all three mapped Controls groups including steering and delayed packets. Brief changes between 60 ms samples can go unsent. Opposing keys cancel lateral steering, while braking alone can retain it. The two previous guest trips stopped 2.435 and 2.617 m beyond the guest X15 trigger at high speed. The dock trial should measure stopping, terminal steering and post-exit cooldown separately. Losing the personal pad warning does not establish truck clearance. No new guest turn result yet.
+
 ## December 14, 9:36 AM Eastern
 
 8df2cf6 published. Independent review confirms both straight drives held explicit brake and zero throttle for 35 consecutive ticks below .15 m/s, load retained through guest departure. Online owns the separate guest docking mode in RoadDrivePairCheck and road_drive_pair tools. Target both turns, supported exit, one mapped unload, then 100 ticks of cargo placement. No launch in this trial. Ecosystem and Controls review braking and input timing. HUD, Sound and Animator review evidence limits. Lead holds serial builds until ready.

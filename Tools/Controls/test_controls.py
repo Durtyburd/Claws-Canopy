@@ -658,6 +658,11 @@ class ControlsTests(unittest.TestCase):
             with self.subTest(case=case):
                 self.run_case("mapped-drive/" + case)
 
+    def test_mapped_steering_packets(self):
+        for case in ("steering", "backlog"):
+            with self.subTest(case=case):
+                self.run_case("mapped-drive/" + case)
+
     def test_cab_view(self):
         self.run_case("cab-view")
 

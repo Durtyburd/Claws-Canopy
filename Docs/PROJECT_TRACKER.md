@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:42 AM Eastern
+
+Road drive straight f7b1d8cd and two guest docking runs 5df04bf5 and 9341bd1d passed on local loopback. Docked within 9 and 25 cm, peak path deviations below 35 cm. Guest exited on support and requested one unload. In both runs the Rigidbody moved immediately while the first host transform sample still showed the bed position, a 3.4 m gap gone on the next tick. Host cargo root was within pad bounds and loose on 100/100 ticks in each run. Guests reached matching state after four and three samples. Distinct receipts, 72 hashes, four clean exits, six straight and five dock test groups. Preloaded Raptor, paused wildlife, truck still parked, no payout. Next multiplayer gate is re-entry, truck clearance, walk and switch.
+
 ## December 14, 9:38 AM Eastern
 
 Lead reran all three mapped Controls groups including steering and delayed packets. Brief changes between 60 ms samples can go unsent. Opposing keys cancel lateral steering, while braking alone can retain it. The two previous guest trips stopped 2.435 and 2.617 m beyond the guest X15 trigger at high speed. The dock trial should measure stopping, terminal steering and post-exit cooldown separately. Losing the personal pad warning does not establish truck clearance. No new guest turn result yet.

@@ -23,7 +23,10 @@ namespace ClawCanopy.Prototype
             public uint player,generation;
             public int component,frame;
             public double time;
-            public float scaled,yaw,pitch,range;
+            public float scaled,yaw,pitch,range,axis;
+            public int keyAxis;
+            public string revision;
+            public uint winch;
             public bool brake,use;
         }
 
@@ -34,7 +37,9 @@ namespace ClawCanopy.Prototype
             public double time,real;
             public Vector3 pos,bed,center,feet;
             public float yaw,gap,speed,inputAge,truckAge,gas,move,viewGap;
-            public bool driven,ground,brake,playerBrake,supported,valid;
+            public bool driven,ground,brake,playerBrake,supported,valid,finalBrake;
+            public int leg,requestTurn,requestPedal;
+            public float pathError,aim,estimate,yawRate,stopLead,steer,wheel,receivedTurn;
         }
 
         [Serializable] private sealed class Evidence
@@ -43,7 +48,10 @@ namespace ClawCanopy.Prototype
             public uint host,guest,truck,body,generation;
             public int pid,day,cash,credit,owner,parts,paused;
             public bool slotless,cleaned,complete,retained;
-            public Vector3 exit;
+            public Vector3 exit,pad,beforeRoot,beforeRb;
+            public bool dock;
+            public int unloads,dispatchTick;
+            public List<Drop> drops=new List<Drop>();
             public List<Row> rows=new List<Row>();
             public List<Packet> packets=new List<Packet>();
         }
@@ -86,6 +94,8 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags={"-csdev","-cs-road-drive-pair","-cs-road-role","-cs-road-drive-run"};
+                bool dock=args.Contains("-cs-road-dock");
+                if (dock) flags=flags.Concat(new[]{"-cs-road-dock"}).ToArray();
                 Require(!Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
                     args.All(x=>!x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) || flags.Contains(x)),
                     "Dedicated road-drive launcher required");
@@ -101,6 +111,7 @@ namespace ClawCanopy.Prototype
                 test.folder=dir;
                 test.data.token=token;
                 test.data.role=role;
+                test.data.dock=dock;
                 test.data.pid=System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline=Now+150;
                 test.StartCoroutine(test.Guard());
@@ -180,7 +191,7 @@ namespace ClawCanopy.Prototype
                     if (watching) Require(Run.IsNightActive && Run.Day==data.day && !Run.BoardingWarning &&
                         host && guest && host.IsAlive && guest.IsAlive && local.PodRoster.Count==2 &&
                         !guest.DriverNotice && !host.DriverNotice && !guest.Jumping &&
-                        (!testing || Retained()) && (keys==null || (Application.isFocused &&
+                        (!testing || (data.unloads==0 ? Retained() : SameCargo())) && (keys==null || (Application.isFocused &&
                         keys==Keyboard.current && guest.ReturnInputReady)) && manager.SaveCheckPinned(scope) &&
                         manager.SaveCheckClosed,"Lost fresh night, isolation or crew");
                     if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
@@ -204,19 +215,21 @@ namespace ClawCanopy.Prototype
         }
 
 
-        private bool Retained() => cargo && truck && winch && truck.netId==data.truck &&
+        private bool SameCargo() => cargo && truck && winch && truck.netId==data.truck &&
             winch.netId==data.truck && cargo.netId==data.body && cargo.CargoId==data.receipt &&
             NetworkClient.spawned.TryGetValue(data.body,out var body) && body==cargo.netIdentity &&
             NetworkClient.spawned.TryGetValue(data.truck,out var vehicle) && vehicle==truck.netIdentity &&
             cargo.isServer==Hosting && !cargo.isOwned && !truck.isOwned && truck.Body.isKinematic!=Hosting &&
             (!Hosting || (NetworkServer.spawned[data.body]==body && NetworkServer.spawned[data.truck]==vehicle &&
                 cargo.connectionToClient==null && truck.connectionToClient==null)) &&
-            cargo.GetComponent<PrototypeHuntTarget>().IsDead && cargo.IsSecured && cargo.IsAttached &&
-            cargo.IsClaimedBy(data.truck) && !cargo.IsDelivered && !cargo.IsLarge && cargo.SpeciesKey=="Raptor" &&
-            winch.SecuredCount==1 && !winch.HasHookTargetId && !winch.Target && winch.CanFit(false) &&
-            !winch.CanFit(true) && winch.OperationRevision.ToString()==data.revision &&
-            parts.Length>1 && parts.All(b=>b && b.isKinematic) &&
+            cargo.GetComponent<PrototypeHuntTarget>().IsDead && !cargo.IsDelivered &&
+            !cargo.IsLarge && cargo.SpeciesKey=="Raptor" && !winch.HasHookTargetId && !winch.Target &&
             Run.Cash==data.cash && Run.QuotaCredit==data.credit && Run.LaunchTime==0;
+
+        private bool Retained() => SameCargo() && cargo.IsSecured && cargo.IsAttached &&
+            cargo.IsClaimedBy(data.truck) && winch.SecuredCount==1 && winch.CanFit(false) &&
+            !winch.CanFit(true) && winch.OperationRevision.ToString()==data.revision &&
+            parts.Length>1 && parts.All(b=>b && b.isKinematic);
 
         private IEnumerator Stage()
         {
@@ -275,6 +288,14 @@ namespace ClawCanopy.Prototype
                 brake=FieldKeys.For(FieldAction.Brake);
                 Require(new HashSet<Key>{use,forward,brake}.Count==3,"Ambiguous keys");
                 data.bindings=use+"|"+forward+"|"+brake;
+                if (data.dock)
+                {
+                    left=FieldKeys.For(FieldAction.Left);
+                    right=FieldKeys.For(FieldAction.Right);
+                    release=FieldKeys.For(FieldAction.Release);
+                    Require(new HashSet<Key>{use,forward,brake,left,right,release}.Count==6,"Dock bindings");
+                    data.bindings+="|"+left+"|"+right+"|"+release;
+                }
                 Queue();
             }
             yield return new WaitForSecondsRealtime(.5f);
@@ -327,14 +348,21 @@ namespace ClawCanopy.Prototype
                     bool sprint=r.ReadBool(),low=r.ReadBool(),reel=r.ReadBool(),drag=r.ReadBool();
                     p.brake=r.ReadBool(); p.use=r.ReadBool();
                     Require(r.ReadVarUInt()==data.generation && r.Remaining==0 && !sprint && !low && !reel &&
-                        !drag && float.IsFinite(p.yaw) && float.IsFinite(p.pitch) && move.x==0 &&
+                        !drag && float.IsFinite(p.yaw) && float.IsFinite(p.pitch) &&
+                        (move.x==0 || (data.dock && Mathf.Abs(move.x)==1 && actions==1 && !p.use)) &&
                         (move.y==0 || (move.y==1 && !p.brake && !p.use)),"Unexpected field input");
+                    p.axis=move.x;
+                    if (data.dock && !Hosting)
+                    {
+                        p.keyAxis=(keys[right].isPressed?1:0)-(keys[left].isPressed?1:0);
+                        Require(p.keyAxis==p.axis,"Steering binding mismatch");
+                    }
                     p.kind=move.y==1?"forward":p.brake?"brake":"neutral";
                     if (!Hosting) Require(keys[forward].isPressed==(move.y==1) && keys[brake].isPressed==p.brake &&
                         keys[use].isPressed==p.use,"Mapped key mismatch");
                     if (move.y==1)
                     {
-                        Require(actions==1 && truck.IsDriven && guest.DriverId==data.truck && !braking,
+                        Require(actions==1 && truck.IsDriven && guest.DriverId==data.truck && (data.dock || !braking),
                             "Throttle outside cab");
                         forwardPackets++;
                     }
@@ -345,6 +373,22 @@ namespace ClawCanopy.Prototype
                         brakePackets++;
                     }
                     previous=p;
+                }
+                else if (data.dock && method.Name.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal))
+                {
+                    p.kind="unload";
+                    p.winch=r.ReadVarUInt();
+                    byte intent=r.ReadByte();
+                    p.revision=r.ReadVarULong().ToString();
+                    p.range=Vector3.Distance(guest.transform.position,truck.transform.position);
+                    data.dispatchTick=tick;
+                    data.beforeRoot=cargo.transform.position;
+                    data.beforeRb=cargo.Body.position;
+                    Require(releaseArmed && actions==2 && ++data.unloads==1 && p.winch==data.truck &&
+                        p.revision==data.revision && intent==(byte)PrototypeWinch.Intent.Unload &&
+                        r.Remaining==0 && OperatorReady() && Retained() &&
+                        (Hosting ? landed>=10 && guest.DockReleaseReady(winch) : keys[release].wasPressedThisFrame),
+                        "Stale or incorrect Unload");
                 }
                 else
                 {
@@ -388,8 +432,14 @@ namespace ClawCanopy.Prototype
                 valid=Retained(), driven=truck.IsDriven
             };
             data.rows.Add(r);
-            Require(data.rows.Count<12000 && r.valid && r.pos.x>10 && Mathf.Abs(r.pos.z-40)<=.5f &&
-                float.IsFinite(r.gap),"Road bounds or load changed "+phase);
+            if (data.dock)
+            {
+                if (physics) Track(r,ref fixedLeg);
+                else Track(r,ref renderLeg);
+            }
+            Require(data.rows.Count<(data.dock?40000:12000) && r.valid &&
+                (data.dock?r.pathError<=3:r.pos.x>10 && Mathf.Abs(r.pos.z-40)<=.5f) &&
+                float.IsFinite(r.gap),"Road bounds or load changed "+phase+" leg="+r.leg+" error="+r.pathError);
             if (physics)
             {
                 r.ground=truck.IsGroundedForDriving;
@@ -400,11 +450,14 @@ namespace ClawCanopy.Prototype
                 r.playerBrake=guest.ReturnBrake;
                 r.gas=Control<float>("_throttle");
                 r.brake=Control<bool>("_brake");
+                r.steer=Control<float>("_steer");
+                r.wheel=Control<float>("_wheel");
+                r.receivedTurn=guest.ReturnMove.x;
                 Require(r.ground,"Lost road support");
                 if (r.driven && forwardPackets>0)
                     Require(guest.ReturnDriver==data.truck && guest.DriverId==data.truck &&
                         r.inputAge<.3f && r.truckAge<.5f && r.move==r.gas && r.playerBrake==r.brake &&
-                        guest.ReturnMove.x==0 && Control<float>("_steer")==0,"Stale or unapplied control");
+                        r.receivedTurn==r.steer && (data.dock || r.steer==0),"Stale or unapplied control");
             }
             else
             {
@@ -425,9 +478,16 @@ namespace ClawCanopy.Prototype
             try
             {
                 tick++;
+                if (data.unloads>0)
+                {
+                    if (data.drops.Count<100) MeasureDrop();
+                    else Require(Loose() && OperatorReady() && OnPad(cargo.transform.position),"Post-window state changed");
+                    return;
+                }
                 var s=Measure(segment,true);
                 if (actions==1 && braking)
-                    stopped=s.driven && s.move==0 && s.playerBrake && s.brake && s.speed<.15f?stopped+1:0;
+                    stopped=s.driven && s.move==0 && s.playerBrake && s.brake && s.speed<.15f &&
+                        (!data.dock || (s.leg==End && s.steer==0 && AtDock()))?stopped+1:0;
                 if (actions==2)
                 {
                     Require(!s.driven && guest.DriverId==0 && guest.ReturnDriver==0 && s.brake &&
@@ -480,6 +540,166 @@ namespace ClawCanopy.Prototype
             Require(keys[use].wasReleasedThisFrame,"Use release missing");
         }
 
+        // Identical Return road polyline through the dock. The guest has no simulated wheel velocity.
+        private static readonly Vector3[] Route = {
+            new Vector3(20,0,40), new Vector3(10,0,40), new Vector3(6.1732f,0,39.2388f),
+            new Vector3(2.9289f,0,37.0711f), new Vector3(.7612f,0,33.8268f), new Vector3(0,0,30),
+            new Vector3(0,0,12), new Vector3(.609f,0,8.9385f), new Vector3(2.3431f,0,5.8431f),
+            new Vector3(4.9385f,0,4.109f), new Vector3(8,0,3.5f), new Vector3(12,0,3.5f)
+        };
+        private const int End=11;
+        private int fixedLeg=1,renderLeg=1,pedal,turn;
+        private bool finalBrake,releaseArmed,guestLoose;
+        private Key left,right,release;
+        private readonly Queue<Row> history=new Queue<Row>();
+        private static Vector3 Flat(Vector3 v)=>new Vector3(v.x,0,v.z);
+        private static void Track(Row row,ref int leg)
+        {
+            Vector3 p=Flat(row.pos);
+            while (leg<End && (Vector3.Dot(p-Route[leg],Route[leg]-Route[leg-1])>=0 ||
+                Vector3.Distance(p,Route[leg])<.35f)) leg++;
+            row.leg=leg;
+            var line=Route[leg]-Route[leg-1];
+            var aim=Route[leg-1]+line.normalized*Mathf.Clamp(
+                Vector3.Dot(p-Route[leg-1],line.normalized),0,line.magnitude);
+            row.pathError=Vector3.Distance(p,aim);
+            float look=3.3f;
+            for (int i=leg;i<=End && look>0;i++)
+            {
+                float distance=Vector3.Distance(aim,Route[i]);
+                aim=Vector3.MoveTowards(aim,Route[i],look);
+                look-=distance;
+            }
+            row.aim=Vector3.SignedAngle(Quaternion.Euler(0,row.yaw,0)*Vector3.forward,aim-p,Vector3.up);
+        }
+
+        private bool AtDock() => Flat(truck.transform.position-Route[End]).magnitude<=1 &&
+            Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,90))<=15;
+
+        private void Steer(Row row)
+        {
+            // Estimate motion over recent playback, smoothing centimetre-quantized samples.
+            while (history.Count>1 && row.time-history.Peek().time>.11) history.Dequeue();
+            if (history.Count>0)
+            {
+                var last=history.Peek();
+                float dt=(float)(row.time-last.time);
+                if (dt>.001f)
+                {
+                    row.estimate=Flat(row.pos-last.pos).magnitude/dt;
+                    row.yawRate=Mathf.DeltaAngle(last.yaw,row.yaw)/dt;
+                }
+            }
+            history.Enqueue(row);
+            float speed=row.estimate;
+            // Include the ordinary 50 ms field input cadence and playback delay in the stop lead.
+            float leftX=Route[End].x-row.pos.x;
+            float horizon=.10f+Mathf.Clamp((float)NetworkTime.rtt,0,.15f);
+            row.stopLead=Mathf.Max(.2f+speed*horizon+speed*speed/32.4f,1.5f*speed*speed/12.25f);
+            if (row.leg==End && leftX<=row.stopLead) finalBrake=true;
+            float target=(row.leg==1 && row.pos.x>13 || row.leg==6 && row.pos.z>15)?3f:2.2f;
+            if (row.leg==End) target=Mathf.Clamp(leftX*.82f,.9f,2.2f);
+            float angle=row.aim-.21f*row.yawRate;
+            int nextTurn=finalBrake || Mathf.Abs(angle)<=1.5f?0:angle>0?1:-1;
+            int nextPedal=finalBrake || speed>target+.65f?-1:speed<target-.28f?1:0;
+            row.finalBrake=finalBrake;
+            row.requestTurn=nextTurn;
+            row.requestPedal=nextPedal;
+            if (nextTurn==turn && nextPedal==pedal) return;
+            turn=nextTurn;
+            pedal=nextPedal;
+            Key wheel=turn>0?right:left;
+            Key drive=pedal>0?forward:brake;
+            if (turn!=0 && pedal!=0) Queue(wheel,drive);
+            else if (turn!=0) Queue(wheel);
+            else if (pedal!=0) Queue(drive);
+            else Queue();
+        }
+
+        [Serializable] private sealed class Drop
+        {
+            public int tick,frame,count,cash,credit;
+            public double time,real;
+            public string revision,receipt;
+            public uint body;
+            public Vector3 root,rb,truck,feet;
+            public float yaw,speed;
+            public bool loose,onPad;
+        }
+        private bool OnPad(Vector3 position)
+        {
+            Vector3 d=position-data.pad;
+            return Mathf.Abs(d.x)<=5 && Mathf.Abs(d.z)<=5 && d.y>=-.5f && d.y<5;
+        }
+        private bool Loose() => SameCargo() && !cargo.IsSecured && !cargo.IsAttached &&
+            !cargo.IsClaimedBy(data.truck) && cargo.Body.isKinematic!=Hosting &&
+            winch.SecuredCount==0 && winch.CanFit(true) && winch.CanFit(false) &&
+            winch.OperationRevision==ulong.Parse(data.revision)+1;
+        private bool OperatorReady()=>Seat(false) && AtDock() && !OnPad(guest.transform.position) &&
+            Vector3.Distance(guest.transform.position,truck.transform.position)<5 &&
+            (!Hosting || (guest.GripGrounded && truck.SpeedMetresPerSecond<.15f && truck.IsGroundedForDriving));
+
+        private void MeasureDrop()
+        {
+            var d=new Drop {
+                frame=Time.frameCount, tick=Hosting?tick:0, time=NetworkTime.time, real=Now,
+                count=winch.SecuredCount, cash=Run.Cash, credit=Run.QuotaCredit,
+                body=cargo.netId, receipt=cargo.CargoId, revision=winch.OperationRevision.ToString(),
+                root=cargo.transform.position,rb=cargo.Body.position,truck=truck.transform.position,
+                yaw=truck.transform.eulerAngles.y,speed=Hosting?truck.SpeedMetresPerSecond:0,
+                feet=guest.transform.position,loose=Loose(),onPad=OnPad(cargo.transform.position)
+            };
+            data.drops.Add(d);
+            Require(data.drops.Count<=5000 && OperatorReady() && SameCargo(),"Unload identity or operator");
+            if (Hosting) Require(d.loose && d.onPad,"Lost loose pad root at tick "+tick+" root "+d.root);
+            else
+            {
+                Require(!guestLoose || d.loose,"Lost replicated release");
+                guestLoose|=d.loose;
+            }
+        }
+
+        private IEnumerator Unload()
+        {
+            var bay=PrototypeDeliveryBay.Current;
+            Require(bay && Retained(),"Dock or crew moved");
+            data.pad=bay.transform.position;
+            data.pad.y=.16f;
+            Require(Vector3.Distance(data.pad,new Vector3(11,.16f,0))<.001f && OperatorReady(),"Pad changed");
+            yield return Until("fresh release",()=>winch.ObservedIntent(false)==PrototypeWinch.Intent.Unload &&
+                (Hosting?guest.DockReleaseReady(winch):!keys[release].isPressed && !keys[brake].isPressed));
+            releaseArmed=true;
+            yield return Barrier("releaseReady");
+            if (Hosting)
+            {
+                yield return Until("100 loose ticks",()=>data.drops.Count==100);
+                Mark("observed");
+            }
+            else
+            {
+                Queue(release);
+                yield return null;
+                yield return rendered;
+                Require(keys[release].wasPressedThisFrame && data.unloads==1,"No mapped Release");
+                MeasureDrop();
+                Queue();
+                double end=Now+12;
+                int good=0;
+                while (true)
+                {
+                    yield return null;
+                    yield return rendered;
+                    MeasureDrop();
+                    Require(!keys[release].isPressed && Now<end,"Release or replication timeout");
+                    good=Seen("observed") && Loose() && OnPad(cargo.transform.position)?good+1:0;
+                    if (good>=3) break;
+                }
+            }
+            Require(data.unloads==1 && Loose() && OnPad(cargo.transform.position) && OperatorReady(),
+                "Release did not converge");
+            yield return Barrier("loose");
+        }
+
         private IEnumerator Drive()
         {
             testing=tracking=true;
@@ -487,15 +707,20 @@ namespace ClawCanopy.Prototype
             yield return UseEdge(false);
             yield return Stable("cab",true);
             segment="motion";
-            if (!Hosting) Queue(forward);
-            double end=Now+15;
+            if (!Hosting) { Queue(forward); pedal=1; }
+            double end=Now+(data.dock?75:15);
             bool requested=false;
             while (true)
             {
                 yield return rendered;
                 var sample=Measure(segment,false);
-                Require(Seat(true) && Now<end,"Driving timeout or lost seat");
-                if (!Hosting && !requested && sample.pos.x<=15)
+                Require(Seat(true) && Now<end,"Driving timeout or lost seat, leg "+sample.leg);
+                if (data.dock && !Hosting)
+                {
+                    Steer(sample);
+                    requested=finalBrake;
+                }
+                else if (!Hosting && !requested && sample.pos.x<=15)
                 {
                     Require(keys[forward].isPressed && forwardPackets>=2,"No real forward motion");
                     requested=true;
@@ -517,6 +742,7 @@ namespace ClawCanopy.Prototype
             yield return Stable("foot",false);
             Require(actions==2 && forwardPackets>=2 && brakePackets>=2 &&
                 (!Hosting || landed>=10),"Incomplete drive");
+            if (data.dock) yield return Unload();
             yield return Barrier("clear");
             tracking=testing=watching=false;
             yield return Barrier("clearConsumed");
@@ -586,9 +812,9 @@ namespace ClawCanopy.Prototype
             {
                 yield return Until("departures",()=>!guest && host.PodRoster.Count==1 &&
                     NetworkServer.connections.Count==1);
-                Require(NetworkClient.activeHost && Run.IsNightActive && Retained() && !truck.IsDriven &&
+                Require(NetworkClient.activeHost && Run.IsNightActive && (data.dock?Loose() && OnPad(cargo.transform.position):Retained()) && !truck.IsDriven &&
                     Control<bool>("_brake") && Control<float>("_throttle")==0,"Lost load after departure");
-                data.retained=true;
+                data.retained=!data.dock;
             }
             else
             {

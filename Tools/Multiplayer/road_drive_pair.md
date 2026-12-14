@@ -11,13 +11,13 @@ python -B Tools/Multiplayer/road_drive_pair_test.py
 
 The last three commands are offline. The launcher requires the dedicated `-cs-road-drive-pair` gate. The fixture uses existing CampaignLoopback, SaveCheck, PodPairCheck, RescuePairCheck, DriverPairCheck, GripCheck, DeliveryPairCheck and PlayerReturnCheck helpers. Only the host stages the load. Both players deploy normally before staging. The host pauses competing wildlife, resets the dynamic truck once at (20, .4656, 40) facing west, kills a spawned Raptor and uses TryAttach and TrySecure. The host places the guest beside the supported exit and observes from behind. Guest virtual input uses saved Use, Forward and Brake bindings through ordinary Update. The guest initiates braking from its own replicated X at or below 15. The host signals readiness for exit after a sustained fresh stop. Both peers acknowledge final samples before disconnect.
 
-## Evidence and limits
+## Straight drive evidence and limits
 
 Each JSON holds a setup and identity record, command packets, end-of-frame samples and, on the host only, fixed-step samples with positive tick numbers. The stable poses are start, cab, stop and foot. The guest has no authoritative controller grounding or truck simulation. Read speed, player input age and truck refresh age from host fixed rows only. Truck age is sampled after driver input refresh. Its value alone cannot establish pedal freshness. Compare input age and active packet order too. The verifier compares the payload sequence from the entry Use packet through the exit command. Idle packets outside those boundaries can differ.
 
 For each settled pose, three samples must keep local bed error below 1 cm host and 5 cm guest and peer truck separation within 5 cm. Both must travel at least 5 m west, stay within 50 cm of Z 40 and stop before X 10. Throttle, explicit brake, at least 15 stopped ticks under .15 m/s and ten supported landing ticks are required. The local bed error uses RecoveryCenter and the truck's transformed bed slot. Motion comparisons interpolate the host render position at the guest playback network time between adjacent samples from cab through stop. Unbracketed samples stay unpaired. Neither moving offset measures contact, rendered skin clearance or one-way latency. The host mixes a physics center with an interpolated truck transform.
 
-## Independently replayed trips
+## Independently replayed straight trips
 
 Both closed manifests passed. Each trip had guest 4 enter truck 1 once using E, hold W, brake with Space and voluntarily exit with Space held across E. The first chassis hit was 2.3071 m away on both peers in both trips. The active command sequence matched from the entry Use packet through exit. Each carried a different Raptor through the drive, supported exit and guest departure. The host retained the secured cargo at revision 4. Each balance stayed at $100 cash and zero quota credit.
 
@@ -52,3 +52,57 @@ These are sampled controls and rigidbody velocities. The one-tick difference bet
 Both peaks were near the transition from acceleration to braking. The guest clock is the playback timeline. Subtracting these stamps from server arrival times would not measure packet transit. Settled comparisons use the three corresponding frames in each stable phase. Guest pickup, turns, unloading, payout, active wildlife and internet conditions remain outside these staged loopback trips.
 
 On launch failure, inspect stderr for each retained child PID, status, last marker, available JSON phase and first managed and native error lines. The full role logs are scanned even when JSON is absent. A peer abort can follow a different role's early exit. The offline tests use synthetic reports, including a missing JSON diagnostic and native allocator lines followed by normal output.
+
+## Dock mode and straight regression
+
+Use `--dock` on both launch and replay. Without it the launcher still runs the straight case. Only the first command below starts players.
+
+```powershell
+python -B Tools/Multiplayer/road_drive_pair.py --build Builds/CrewPreview --dock
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-5df04bf540d84e6fa1641b0712e0d4d5" --dock
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-9341bd1d3ba4432fa0579a8f1408befa" --dock
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-f7b1d8cd1b074a9094eaf5978d74b16d"
+python -B Tools/Multiplayer/road_drive_pair_dock_test.py
+```
+
+The default-mode manifest `f7b1d8cd` passed with a maximum settled peer separation of 5.52 mm. Both earlier straight manifests also passed the extended verifier. All six straight and five dock synthetic test groups passed.
+
+Dock mode follows the two Return road bends on the guest's replicated pose. It uses a 3.3 m lookahead, a 0.21 s yaw lead and a speed-dependent braking distance. Cruise targets of 3 and 2.2 m/s are feedback targets. The actual peak speeds are below. The straight mode's Z corridor and X brake trigger apply only to the straight case. Dock mode requires all 11 legs in order, route error at most 3 m, and a stop within 1 m of (12, 3.5) in XZ and 15° of east. The reported error is distance to the current segment. Leg advancement includes a 0.35 m waypoint proximity test, so peaks near 0.35 m need not represent pure lateral drift.
+
+### Closed dock evidence
+
+Both manifests passed independently. Guest 4 used E, W, Space, A, D and G on truck 1. Both sessions used Raptor net ID 20 with distinct cargo receipts, `226ec111b34344b2b181bdc7e3b79703` and `720ab6f18b174a8b8a0890b6a4c42572` respectively. Both retained $100 cash and zero quota credit. No launch occurred.
+
+| Measure | 5df04bf5 | 9341bd1d |
+| --- | ---: | ---: |
+| First bend peak error, host / guest (m) | 0.34878 / 0.34887 | 0.34988 / 0.34995 |
+| Second bend peak error, host / guest (m) | 0.34782 / 0.34781 | 0.34884 / 0.34974 |
+| Host peak speed (m/s) | 3.757 | 3.772 |
+| Maximum active player input age (ms) | 57.30 | 59.49 |
+| Forward / brake packets | 113 / 28 | 106 / 24 |
+| Left / right packets | 229 / 167 | 224 / 151 |
+| Moving / settled truck separation maxima (mm) | 66.31 / 5.40 | 66.40 / 4.40 |
+| Matched / unbracketed guest motion samples | 4,176 / 1 | 3,965 / 2 |
+| Host dock X, Z and yaw | 11.9133, 3.4843, 83.20° | 11.7591, 3.4521, 87.07° |
+| Host exit to Unload dispatch, scaled seconds | 0.592865 | 0.577248 |
+| Host eligible loose ticks | 100 / 100 | 100 / 100 |
+| Guest loose and on-pad render samples | 294 / 298 | 289 / 292 |
+
+The verifier compares guest Right minus Left against the outgoing movement X, matches the active command payloads with host receipts and checks received steering against the truck's requested steering. The filtered wheel reached magnitude 1 in each run. Fresh input stayed inside the 300 ms player and 500 ms truck windows. Each run had one entry and one supported exit, with 29 supported host ticks before release. The operator remained off the pad and 3.544 m from the truck at host dispatch. Each fresh G edge sent one reliable Unload for truck 1 at observed revision 4 after the 0.12 s cooldown. Release does not force a field-input packet. The host saw the matching occupied winch before dispatch and revision 5 with empty capacity after dispatch.
+
+### What the first release samples show
+
+| Host observation | 5df04bf5 | 9341bd1d |
+| --- | --- | --- |
+| Command frame / previous fixed tick | 7186 / 1407 | 7491 / 1372 |
+| Command time / first fixed time (s) | 41.330139 / 41.327040 | 41.051774 / 41.047979 |
+| Pre-dispatch and first fixed transform XYZ (m) | 10.435, 1.479, 3.063 | 10.256, 1.479, 3.131 |
+| First fixed rigidbody XYZ (m) | 11.335, 0.650, −0.109 | 10.939, 0.650, −0.095 |
+| Tick window, inclusive | 1408–1507 | 1373–1472 |
+| Final host root XYZ (m) | 11.374, 0.398, −0.221 | 10.971, 0.399, −0.208 |
+
+The command callback runs before dispatch. The first fixed observation followed in the same frame, with a fixed clock reading slightly earlier than the frame clock. Use callback order and consecutive ticks to establish sequence. Both first fixed observations already showed an unclaimed dynamic body at the unload location while the transform still reported its bed position. The transform followed on the second tick. Both original bed positions were themselves inside the pad bounds. The 100-tick count includes the first tick and cannot by itself prove relocation.
+
+On the guest, four and three initial samples respectively retained the secured state. The first loose frames (5002 and 4789) still showed the bed root. The next frames showed motion. All remaining loose samples stayed inside the pad bounds. Guest render counts include the final confirmation after the host window and do not correspond one-to-one to host ticks.
+
+The pad check concerns the loose cargo root within the delivery volume. The parked truck was never driven clear and the switch was never used. These runs establish no truck-clearance, payout, skin-clearance or full-hunt result.

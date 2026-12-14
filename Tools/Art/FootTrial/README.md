@@ -42,6 +42,31 @@ Each variant column counts faces with an eligible edge beyond 3×. The final col
 
 Limits remain. A separate triangle area check (half cross-product magnitude, bind area above 0.000001 m²) found Raptor Walk face 290 at 10.34% of bind area and Compy Leap face 395 at 18.69%. Raptor Walk distal minima were +0.0834 and +0.1478 m relative to the actor root, improved from +0.2280 and +0.1478 m but still both elevated. Compy Walk right reached −0.0145 m. These are root-relative positions, not terrain distances. Check for sliding, loss of toe curl, ankle folds and ground gaps in consecutive frames through stance and landing, including unseen phases. Test death handoff separately. No visual acceptance from this replay alone.
 
+## Independent sweep | 20261214-042502-115-UTC
+
+The graphical Windows development player accepts `-csdev -cs-gait-check -cs-foot-sweep` separately from other modes. Without the last flag, the ordinary gait check is unchanged. The sweep uses an isolated host, controller travel on a flat collider and one settled cycle per gait at 20 ms intervals. The production leap runs through the first grounded frame after leap mode and ten recovery frames. PASS covers capture completeness. It does not certify the proposed skin.
+
+Run from the Unity project directory with `python -B Tools/Art/FootTrial/sweep.py Builds/CrewPreview/GaitChecks/20261214-042502-115-UTC`. The script verifies both frozen trial hashes and restores their original bytes in memory against current assets. It never generates weights. The retained report is `sweep-u02titnb/comparison.csv`. Each replay creates a separate report directory.
+
+Each sweep.csv row references a numbered CFT1 file, frame, simulation seconds, normalized state time, leap progress, controller grounded flag, support ray hit Y, actor origin Y, origin above support, controller bounds minimum Y and actor local-to-world matrix (three rows). The comparison adds paired geometry measurements, signed distal minima in actor coordinates and world metres above support, and maximum renderer-local reconstruction error. Negative gaps indicate penetration. Root height alone does not describe contact.
+
+212 poses replayed with maximum reconstruction error under 0.008 mm. The summary excludes phases within 0.001 of the fitted walk/run cycle or leap progress, dropping one leap frame per animal. Landing and recovery are separate phases. The 210 retained poses cover the same rigs and clips, so this tests timing generalization only.
+
+| Species | Motion | Frames | Peak original → Blend | Blend frames >3× | Blend frames <⅓ | Lowest distal point above pad, Blend cm |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Raptor | Walk | 45 | 14.04 → 2.80 | 0 | 19 | −13.24 to +16.34 |
+| Raptor | Run | 29 | 21.30 → 3.35 | 6 | 19 | −15.20 to +29.43 |
+| Raptor | Leap | 29 | 24.45 → 2.86 | 0 | 7 | +6.07 to +87.88 |
+| Raptor | Landing | 1 | 2.14 → 1.12 | 0 | 0 | +9.74 |
+| Raptor | Recovery | 10 | 7.26 → 1.85 | 0 | 0 | +8.49 to +9.76 |
+| Compy | Walk | 42 | 14.30 → 2.21 | 0 | 20 | −2.32 to +6.96 |
+| Compy | Run | 22 | 24.45 → 2.85 | 0 | 11 | −0.75 to +8.70 |
+| Compy | Leap | 21 | 22.09 → 2.58 | 0 | 13 | +4.53 to +47.24 |
+| Compy | Landing | 1 | 5.71 → 1.55 | 0 | 0 | +1.01 |
+| Compy | Recovery | 10 | 7.16 → 1.71 | 0 | 0 | +0.68 to +2.10 |
+
+**Hold both Blend copies.** Raptor Run frame 365, face 4031, left edge 3797–3799 shrinks from 48.736 to 0.528 mm between ankle and pelvis weights. Frame 353 penetrates 15.20 cm, while both distal regions clear 5 cm in 40 of 45 Walk frames. Grounded origin offset is +8 cm. Compy Leap frame 606, face 451, right edge 349–338 shrinks from 32.630 to 1.163 mm. Vertex 338 still carries three tail influences. Compy Run frame 520, face 450, edge 348–349 shrinks from 16.947 to 1.612 mm across the knee/ankle/pelvis blend. Grounded origin offset is +1.5 cm. Review joint pivots, transition weights and support offsets separately. No direct assessment of lateral slip or visual acceptance from these extrema.
+
 ## Capture format
 
 `GaitCheck.cs` writes `{Raptor,Compsognathus}-{Idle,Walk,Run,Attack,Leap}.foot` beside each corresponding PNG at the same rendered frame. The schema is little-endian.

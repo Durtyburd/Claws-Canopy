@@ -2,6 +2,20 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 11:37 PM Eastern
+
+Online owns a paired autonomous gait fixture. Animator is investigating small-species foot pivots and collapsed edges offline. Ecosystem is checking sight and hearing opportunities. Sound owns offline signal matching. HUD checks rendered lobby identification and Controls checks reverse camera exit. Lead retains serial Unity build ownership. No experimental weights or mix changes approved for play.
+
+## December 13, 11:27 PM Eastern
+
+CrewPreview 04:26 UTC guest-step-pair-803doc2x passed. Local guest playback resumed on landing, with no new steps while idle, jumping or stopped and no host leak. Actual audibility remains open, especially dirt walks and crouching under ambience. Build label 13 cases and three package IDs, Controls 37 tests and high-rate cover approach through 1000 FPS passed.
+
+Earlier preview sweep 042502-115 completed. Reject both experimental foot blends. Raptor foot reached 15.2 cm below the test floor and both species showed edge compression. Review pivots and transitions before another trial. Existing play assets untouched.
+
+## December 13, 11:22 PM Eastern
+
+Next QA assignments after eb35838. Animator owns optional unseen stride and landing captures in GaitCheck and FootTrial. Online owns the guest footstep fixture and launcher. Sound compares the local mix offline. Controls tests player support and eligibility. HUD tests build labels. Ecosystem checks high frame rate cover movement. Lead owns serial Unity builds and review. Keep the current play package available and all experimental skin weights outside Assets.
+
 ## December 13, 11:20 PM Eastern
 
 RecoveryPrototype 60C51158 built 11:17 PM Eastern. Both Windows shortcuts resolve to this executable. Environment package passed. The main player recorded autonomous travel and animated mesh motion for all six species at 04:19:42 UTC. Nine local playback checks passed across leaf litter, timber and dirt. The guest audio mix still needs a listening pass. Lobby shows the local build timestamp and short ID.

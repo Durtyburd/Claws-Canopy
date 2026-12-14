@@ -94,9 +94,16 @@ def drive_code(player):
 def footstep_code(player):
     """Supply controller samples to the live reach and eligibility properties."""
     properties = [block(player, "internal float FootstepReach")]
-    for name in ("IsSpectator", "IsAlive", "Seated", "ExposedOnFoot"):
+    for name in ("IsSpectator", "IsAlive", "Seated", "ExposedOnFoot", "Jumping", "InShip"):
         prop, = re.findall(rf"(?:public|internal) bool {name}\s*=>[^;]+;", player)
         properties.append(prop)
+    drag = read("PrototypePlayer.Drag.cs")
+    hits, = re.findall(r"private readonly RaycastHit\[\] _dragPathHits\s*=[^;]+;", drag)
+    late = block(player, "private void LateUpdate()")
+    # Keep dispatch order relative to the spectator early return. Stub only the camera.
+    dispatch = late[:late.index("if (IsSpectator)")] + "}"
+    properties.extend([hits, block(drag, "internal bool InteractionRay("),
+                       block(player, "private void SampleSteps()"), dispatch])
     return "\npartial class FootstepChecks {\n" + "\n".join(properties) + "\n}\n"
 
 
@@ -317,7 +324,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
-                        HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs",
+                        HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -360,6 +367,11 @@ class ControlsTests(unittest.TestCase):
 
     def test_footstep_reach(self):
         self.run_case("footsteps")
+
+    def test_local_step_support(self):
+        for peer in ("host", "guest"):
+            with self.subTest(peer=peer):
+                self.run_case("local-steps/" + peer)
 
     def test_quota_checkpoints(self):
         for case in ("roundtrip", "failed", "saturation", "invalid", "history"):

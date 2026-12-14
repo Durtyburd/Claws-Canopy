@@ -75,6 +75,10 @@ namespace ClawCanopy.Prototype
             Directory.CreateDirectory(_folder);
             _trace = Path.Combine(_folder, "states.txt");
             File.WriteAllText(_result, "RUNNING " + _folder);
+            var args = Environment.GetCommandLineArgs();
+            bool sweep = Array.IndexOf(args, "-cs-foot-sweep") >= 0;
+            Require(!sweep || (Array.IndexOf(args, "-cs-step-audio") < 0 && Array.IndexOf(args, "-cs-field-motion") < 0),
+                "Foot sweep requires a separate gait check");
             yield return null;
             var manager = FindAnyObjectByType<PrototypeSessionManager>();
             Require(manager && manager.mode == NetworkManagerMode.Offline, "Expected offline prototype scene");
@@ -186,6 +190,28 @@ namespace ClawCanopy.Prototype
             }
             SetupCamera();
             Time.captureDeltaTime = .02f;
+            if (sweep)
+            {
+                File.WriteAllText(Path.Combine(_folder, "sweep.csv"),
+                    "species,phase,file,frame,seconds,normalized,leap,grounded,support_y,root_y,root_above_m,controller_min_y,m00,m01,m02,m03,m10,m11,m12,m13,m20,m21,m22,m23\n");
+                var walkPad = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                walkPad.transform.position = new Vector3(60, 149.5f, 15);
+                walkPad.transform.localScale = new Vector3(20, 1, 50);
+                walkPad.GetComponent<Renderer>().enabled = false;
+                foreach (var test in Cases)
+                {
+                    if (test.species != "Raptor" && test.species != "Compsognathus") continue;
+                    foreach (string phase in new[] { "Walk", "Run" })
+                    {
+                        var work = GroundCycle(test.species, test.state, phase,
+                            phase == "Walk" ? test.walk : test.run, walkPad.GetComponent<Collider>());
+                        while (work.MoveNext()) yield return work.Current;
+                        _passed++;
+                    }
+                }
+                Destroy(walkPad);
+            }
+            else
             foreach (var test in Cases)
             {
                 var work = Exercise(test.species, test.state, test.walk, test.run);
@@ -234,8 +260,13 @@ namespace ClawCanopy.Prototype
                 for(int frame=0;frame<100;frame++)
                 {
                     yield return _rendered;
-                    if (!actor.Leaping && captured && motor.isGrounded) break;
+                    if (!actor.Leaping && captured && motor.isGrounded)
+                    {
+                        if (sweep) SweepFrame(key, "Landing", actor, pad.GetComponent<Collider>());
+                        break;
+                    }
                     if (!actor.Leaping) continue;
+                    if (sweep) SweepFrame(key, "Leap", actor, pad.GetComponent<Collider>());
                     peak=Mathf.Max(peak,actor.transform.position.y-feet.y);
                     if(!captured && actor.LeapPhase>=.45f)
                     {
@@ -249,10 +280,75 @@ namespace ClawCanopy.Prototype
                 File.AppendAllText(_trace,$"{key} leap captured={captured} peak={peak:F3} delta={displacement:F3} grounded={motor.isGrounded}\n");
                 Require(captured && peak>.30f && !actor.Leaping && motor.isGrounded && displacement.z>1 &&
                     displacement.z < (key=="Raptor"?2.1f:2.55f),"Leap failed "+key+" "+displacement);
+                if (sweep)
+                {
+                    for (int i = 0; i < 10; i++)
+                    {
+                        yield return _rendered;
+                        Require(!actor.Leaping && motor.isGrounded, "Lost landing support " + key);
+                        SweepFrame(key, "Recovery", actor, pad.GetComponent<Collider>());
+                    }
+                    _passed++;
+                }
                 actor.enabled=false;
                 motor.enabled=false;
                 actor.transform.position=new Vector3(0,300,0);
             }
+            if (sweep) Finish(_passed == 6 && _screens == 2, "Four grounded cycles and two landings. Evaluate sweep.csv offline.");
+        }
+
+        private IEnumerator GroundCycle(string key, string prefix, string phase, float speed, Collider pad)
+        {
+            var actor = _actors[key];
+            var motor = actor.GetComponent<CharacterController>();
+            var animator = actor.GetComponentInChildren<Animator>();
+            int expected = Animator.StringToHash("Base Layer." + prefix + "_" + phase);
+            actor.transform.SetPositionAndRotation(new Vector3(60, 150.06f, 0), Quaternion.identity);
+            motor.enabled = true;
+            Physics.SyncTransforms();
+            motor.Move(Vector3.down * .2f);
+            _camera.orthographicSize = 1.7f;
+            float first = -1, last = -1;
+            for (int tick = 0; tick < 250; tick++)
+            {
+                yield return null;
+                var before = actor.transform.position;
+                motor.Move(new Vector3(0, -9, speed) * Time.deltaTime);
+                _camera.transform.position = actor.transform.position + new Vector3(15, .8f, 0);
+                yield return _rendered;
+                Require(motor.isGrounded && Mathf.Abs(actor.transform.position.z - before.z - speed * Time.deltaTime) < .002f,
+                    "Lost grounded travel " + key + phase);
+                var info = animator.GetCurrentAnimatorStateInfo(0);
+                if (tick < 45 || animator.IsInTransition(0) || info.fullPathHash != expected)
+                {
+                    Require(first < 0, "Interrupted " + key + phase);
+                    continue;
+                }
+                Require(info.normalizedTime > last, "Frozen " + key + phase);
+                if (first < 0) first = info.normalizedTime;
+                last = info.normalizedTime;
+                SweepFrame(key, phase, actor, pad);
+                if (last - first >= 1) break;
+            }
+            Require(first >= 0 && last - first >= 1, "Incomplete " + key + phase);
+            motor.enabled = false;
+            actor.transform.position = new Vector3(0, 300, 0);
+        }
+
+        private void SweepFrame(string key, string phase, PrototypeHuntTarget actor, Collider pad)
+        {
+            var motor = actor.GetComponent<CharacterController>();
+            var root = actor.transform.position;
+            Require(pad.Raycast(new Ray(root + Vector3.up * 3, Vector3.down), out var hit, 8), "Missing support plane");
+            var state = actor.GetComponentInChildren<Animator>().GetCurrentAnimatorStateInfo(0);
+            float leap = actor.Leaping ? actor.LeapPhase : -1;
+            string id = phase + "-" + Time.frameCount;
+            ExportFootPose(key, id, actor, leap);
+            string row = FormattableString.Invariant(
+                $"{key},{phase},{key}-{id}.foot,{Time.frameCount},{Time.time:R},{state.normalizedTime:R},{leap:R},{(motor.isGrounded ? 1 : 0)},{hit.point.y:R},{root.y:R},{root.y-hit.point.y:R},{motor.bounds.min.y:R}");
+            var world = actor.transform.localToWorldMatrix;
+            for (int i = 0; i < 12; i++) row += FormattableString.Invariant($",{world[i/4,i%4]:R}");
+            File.AppendAllText(Path.Combine(_folder, "sweep.csv"), row + "\n");
         }
 
         private IEnumerator Exercise(string species, string prefix, float walk, float run)
@@ -351,7 +447,7 @@ namespace ClawCanopy.Prototype
             Destroy(baked);
         }
 
-        // Ten bounded, same-frame snapshots for Tools/Art/FootTrial. Use the
+        // Same-frame snapshots for Tools/Art/FootTrial. Use the
         // rendered joints including additive leap, never advance the Animator.
         private void ExportFootPose(string species, string phase, PrototypeHuntTarget actor, float leap)
         {
@@ -442,6 +538,7 @@ namespace ClawCanopy.Prototype
             if (_image) _image.Release();
             var args = Environment.GetCommandLineArgs();
             string scope = Array.IndexOf(args, "-cs-step-audio") >= 0 ? "local footsteps" :
+                Array.IndexOf(args, "-cs-foot-sweep") >= 0 ? $"{_passed}/6 foot cases {_screens}/2 leap frames" :
                 Array.IndexOf(args, "-cs-field-motion") >= 0 ? $"{_passed}/6 species in field" :
                 $"{_passed}/6 species {_screens}/26 frames";
             string summary = $"{(passed ? "PASS" : "FAIL")} {scope} {_folder} {detail}";

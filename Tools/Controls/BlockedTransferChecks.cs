@@ -5,6 +5,7 @@ using System;
 static class Time { public static float time=1; public static float unscaledTime => time; }
 static class Mathf
 {
+    public static float Min(float a,float b) => Math.Min(a,b);
     public static float Clamp(float v,float a,float b) => Math.Clamp(v,a,b);
     public static float Clamp01(float v) => Clamp(v,0,1);
 }
@@ -18,6 +19,7 @@ record struct Vector3(float x,float y,float z)
     public Vector3 normalized => this/magnitude;
     public static Vector3 ProjectOnPlane(Vector3 a,Vector3 normal) => new(a.x,0,a.z);
     public static float Distance(Vector3 a,Vector3 b) => (a-b).magnitude;
+    public static float Dot(Vector3 a,Vector3 b) => a.x*b.x+a.y*b.y+a.z*b.z;
     public static Vector3 operator +(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
     public static Vector3 operator -(Vector3 a,Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
     public static Vector3 operator *(Vector3 a,float b) => new(a.x*b,a.y*b,a.z*b);
@@ -35,8 +37,12 @@ class Transform
     public bool IsChildOf(Transform root) => root==this;
     public static implicit operator bool(Transform t) => t!=null;
 }
+enum ForceMode { Acceleration }
 class Rigidbody : Transform
 {
+    public float mass => 1;
+    public Vector3 applied;
+    public void AddForce(Vector3 value,ForceMode mode) => applied+=value;
     public Vector3 worldCenterOfMass => position;
     public Vector3 linearVelocity;
     public bool isKinematic;
@@ -56,7 +62,8 @@ partial class PrototypeCarcass : Transform
     string cargoId;
     uint ownerId;
     public int pulls;
-    public void PullTowards(Vector3 hand,float anchor,float speed,float accel,bool tow) => pulls++;
+    Rigidbody[] _parts;
+    T[] GetComponentsInChildren<T>() => (T[])(object)new[]{Body};
     public T GetComponent<T>() where T:new() => new();
     bool TryGetComponent<T>(out T t) where T:new() { t=new(); return true; }
 }
@@ -112,7 +119,7 @@ partial class PrototypePlayer : Transform
     readonly Transform _camera=new() { position=Vector3.up*1.65f };
     PrototypeWinch _winch;
     uint winchId;
-    uint netId => 7;
+    uint netId=7;
     int truckId => 0;
     PrototypeTruck _truck => null;
     int GetInstanceID() => throw new Exception();
@@ -165,6 +172,7 @@ partial class PrototypePlayer : Transform
     }
     void Check(string scenario)
     {
+        if (scenario.StartsWith("pull-")) { CheckBlockedPull(scenario); return; }
         if (scenario=="held")
         {
             Physics.eyeBlocked=true;

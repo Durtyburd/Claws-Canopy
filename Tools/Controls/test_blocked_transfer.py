@@ -14,6 +14,7 @@ else:
 
 def transfer_source():
     drag = read("PrototypePlayer.Drag.cs")
+    fixed = block(read("PrototypePlayer.cs"), "private void FixedUpdate()")
     winch = read("../Recovery/PrototypeWinch.cs")
     cargo = read("PrototypeCarcass.cs")
 
@@ -27,9 +28,15 @@ def transfer_source():
     def methods(text, *signatures):
         return "\n".join(block(text, sig) for sig in signatures)
 
+    # Preserve the order around CharacterController.Move. Script displacement
+    # between the two calls so the threshold crossing tick is observable.
+    assert fixed.index("UpdateDragging(fresh);") < fixed.index("var collisions = _controller.Move(") < fixed.index("ApplyDragForce(fresh);")
     return "\n".join([
         "using System.Collections.Generic;",
         "partial class PrototypePlayer {",
+        "void DragStep(Vector3 displacement) {", line(fixed, "bool fresh ="),
+        line(fixed, "UpdateDragging(fresh);"), "position+=displacement;",
+        line(fixed, "ApplyDragForce(fresh);"), "}",
         section(drag, "private const float DragAcquireRange", "public PrototypeCarcass DraggedCarcass"),
         methods(drag, "private void ReceiveDragInput(", "private void UpdateDragging(",
                 "private float DragSeparation(", "private bool TryBeginDragging(",
@@ -37,6 +44,7 @@ def transfer_source():
                 "private void StopDragging(", "private void CancelDragging("),
         line(drag, "private uint DragClaimId"), "}",
         "partial class PrototypeCarcass {", line(cargo, "public bool IsClaimedBy"),
+        block(cargo, "internal void PullTowards(").replace("{", "{ pulls++;", 1),
         methods(cargo, "public bool TryClaim(", "internal bool TryTransferClaim(", "public void ReleaseClaim("), "}",
         "partial class PrototypeWinch {",
         section(winch, "[SerializeField] private float hookReach", "private LineRenderer"),
@@ -63,8 +71,11 @@ class BlockedTransferTests(unittest.TestCase):
             subprocess.run([dotnet, roslyn / "csc.dll", "/nologo", "/nowarn:0414,0169", "/out:Transfer.dll",
                             *(f"/r:{libs / (name + '.dll')}" for name in
                               ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Collections")),
-                            "Transfer.cs", HERE / "BlockedTransferChecks.cs"], cwd=cwd, check=True)
+                            "Transfer.cs", HERE / "BlockedTransferChecks.cs", HERE / "BlockedPullChecks.cs"],
+                           cwd=cwd, check=True)
             for case in ("held", "tap", "hold", "held-clear", "move", "move-v", "reclaim", "lost-aim", "drop", "other-owner",
-                         "stale-free", "atomic", "same-id", "both-e", "both-v", "hook-v"):
+                         "stale-free", "atomic", "same-id", "both-e", "both-v", "hook-v",
+                         *(f"pull-{case}-{key}" for case in ("range", "clear", "timeout", "teammate", "cross")
+                           for key in ("e", "v"))):
                 with self.subTest(case=case):
                     subprocess.run([dotnet, "Transfer.dll", case], cwd=cwd, check=True)

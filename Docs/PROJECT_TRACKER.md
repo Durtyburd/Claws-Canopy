@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 6:27 AM Eastern
+
+Commit 73a0f7e includes release input and driver regressions. Lead reran recovery routing, disconnect, release and driver cadence checks. First unload run stopped on the Compy prefab lookup. Corrected run 112622-280 yielded 1,092 snapshots across six accepted releases. Wall penetration was 371 mm Raptor and 276 mm Compy. The Compy fell 3.33 m onto the catch floor. The Raptor fell 3.03 m despite partial head and neck support, so only the Compy is a fully unsupported control. No unsafe unload fix has shipped. The parked truck test uses direct authority calls and excludes player input and guest replication.
+
+## December 14, 6:23 AM Eastern
+
+Lead confirmed 6ba312a tracks both forest edge scripts, the fixture and its metadata. Tools/Ecosystem/ForestEdge.md records all survey arms and limitations. Preview measurements remain distinct from clean checkout reproducibility due to local prefab differences. Tools/Multiplayer/unload_review.md identifies the need to validate the translated cargo shapes before changing the claim or operation revision. Awaiting the real unload comparison before changing placement.
+
 ## December 14, 6:22 AM Eastern
 
 M1 lead reverified 30 winch race schedules, 16 revision controls, eight cargo and receipt scenarios and the matched open/band approach. CrewPreview is idle. Animation owns a separate six-case UnloadCheck with real small cargo, a parked truck and flat, blocked and ledge controls. Lead owns any eventual gameplay change. Online audits safe refusal, Controls checks repeated input, HUD reviews available denial messages, Ecosystem reviews the boundary evidence and Sound checks existing listener transitions only. No recovery cue implementation pending Seth's choice. No change to the playable boundary or cargo policy.

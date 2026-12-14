@@ -23,19 +23,36 @@ namespace UnityEngine
     }
     record struct Vector3(float x,float y,float z)
     {
+        public float sqrMagnitude => x*x+y*y+z*z;
+        public static Vector3 operator -(Vector3 a,Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
         public static Vector3 up => new(0,1,0);
+        public static Vector3 down => new(0,-1,0);
+        public static Vector3 ProjectOnPlane(Vector3 v,Vector3 normal) => new(v.x,0,v.z);
         public static Vector3 zero => default;
         public static Vector3 operator +(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
         public static Vector3 operator *(Vector3 a,float b) => new(a.x*b,a.y*b,a.z*b);
     }
     struct Quaternion
     {
+        float sin,cos;
+        public static Quaternion LookRotation(Vector3 v)
+        {
+            float length=MathF.Sqrt(v.sqrMagnitude);
+            return new Quaternion { sin=v.x/length,cos=v.z/length };
+        }
+        public static Quaternion identity => default;
         public static Quaternion Euler(float a,float b,float c) => default;
         public static Quaternion operator *(Quaternion a,Quaternion b) => default;
-        public static Vector3 operator *(Quaternion a,Vector3 v) => v;
+        public static Vector3 operator *(Quaternion a,Vector3 v) => a.sin==0 && a.cos==0 ? v :
+            new(v.x*a.cos+v.z*a.sin,v.y,v.z*a.cos-v.x*a.sin);
     }
     static class Mathf
     {
+        public static float Abs(float a) => MathF.Abs(a);
+        public static float Max(float a,float b) => MathF.Max(a,b);
+        public static float Min(float a,float b) => MathF.Min(a,b);
+        public static float InverseLerp(float a,float b,float v) => Math.Clamp((v-a)/(b-a),0,1);
+        public static float SmoothStep(float a,float b,float t) => a+(b-a)*t*t*(3-2*t);
         public const float Rad2Deg=180f/MathF.PI;
         public static float Clamp(float v,float min,float max) => Math.Clamp(v,min,max);
         public static float Atan2(float a,float b) => MathF.Atan2(a,b);
@@ -48,11 +65,34 @@ namespace UnityEngine
     enum QueryTriggerInteraction { Ignore }
     static class Physics
     {
+        public static bool supported=true,solid;
+        public static float floorY,normalY=1,ceiling=float.PositiveInfinity;
+        public static Collider surface=new();
+        public static bool Raycast(Vector3 origin,Vector3 direction,out RaycastHit hit,float max,int mask,QueryTriggerInteraction q)
+        {
+            hit=new(new(origin.x,floorY,origin.z),new(0,normalY,0),surface);
+            return supported && direction==Vector3.down && origin.y>=floorY && origin.y-floorY<=max;
+        }
         public static bool blocked;
-        public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int mask,QueryTriggerInteraction q) => blocked;
+        public static float bottom,top,radius;
+        public static int checks;
+        public static bool CheckCapsule(Vector3 a,Vector3 b,float r,int mask,QueryTriggerInteraction q)
+        {
+            checks++;
+            bottom=a.y-r; top=b.y+r; radius=r;
+            return blocked || top>=ceiling || (solid && bottom<floorY);
+        }
     }
-    class Transform
+    class Transform : Handle
     {
+        public float roll,yaw;
+        public Vector3 InverseTransformPoint(Vector3 p)
+        {
+            var v=p-position;
+            float x=v.x*MathF.Cos(yaw)-v.z*MathF.Sin(yaw);
+            return new(x*MathF.Cos(roll)+v.y*MathF.Sin(roll),v.y*MathF.Cos(roll)-x*MathF.Sin(roll),
+                       v.x*MathF.Sin(yaw)+v.z*MathF.Cos(yaw));
+        }
         public Vector3 position, forward=new(0,0,1);
         public Quaternion rotation => default;
         public Vector3 TransformPoint(float x,float y,float z) => new(x,y,z);
@@ -107,7 +147,6 @@ namespace ClawCanopy.Prototype
         public Transform transform=new(), ExitPoint=new() { position=new(3,0,0) };
         public T GetComponent<T>() where T:class => this as T;
         bool CanSimulate => true;
-        bool CanDrive => true;
         bool _isDriven,_reverse,_headlights,_brake;
         float _throttle,_wheel,_steer,_lastInputTime;
         internal bool Parked => !_isDriven && !_reverse && _throttle==0 && _steer==0 && _wheel==0 && _brake;
@@ -178,6 +217,7 @@ namespace ClawCanopy.Prototype
             Require(_sendTimer==0,"cab entry did not request fresh input");
             var cam=_backup;
             var texture=_mirror;
+            if (mode.StartsWith("recovery/")) { CheckRecovery(mode.Substring(9),truck); return; }
             switch (mode)
             {
                 case "exit":
@@ -187,7 +227,7 @@ namespace ClawCanopy.Prototype
                     View(true,70);
                     Physics.blocked=false;
                     Use();
-                    Require(truck.Parked && _controller.enabled && transform.position==truck.ExitPoint.position,
+                    Require(truck.Parked && _controller.enabled && transform.position==new Vector3(3,.1f,0),
                             "exit did not restore control or stop truck");
                     View(false,63);
                     break;

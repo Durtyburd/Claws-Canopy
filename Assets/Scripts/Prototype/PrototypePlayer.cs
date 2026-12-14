@@ -761,8 +761,8 @@ namespace ClawCanopy.Prototype
             CancelDragging("Left vehicle");
             if (_truck == null) { truckId = 0; return; }
             Vector3 exit = _truck.ExitPoint.position;
-            // Refuse an obstructed exit instead of placing the player inside scenery.
-            if (!force && IsAlive && Physics.CheckCapsule(exit + Vector3.up * 0.35f, exit + Vector3.up * 1.4f, 0.28f, ~0, QueryTriggerInteraction.Ignore)) return;
+            // Disconnect and death must still release the seat even without standing room.
+            if (!force && IsAlive && !_truck.TryDriverExit(out exit)) return;
             _truck.SetDriven(false); _truck = null; truckId = 0;
             _move = DriveAxes(_move, false);
             transform.position = exit; _controller.enabled = true;

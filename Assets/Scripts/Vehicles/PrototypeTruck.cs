@@ -118,6 +118,37 @@ namespace ClawCanopy.Prototype
             ConfigureSlidingContacts();
         }
 
+        private Collider[] _chassis;
+
+        /// <summary>Find supported standing room on the authored driver side, independent of cab roll.</summary>
+        internal bool TryDriverExit(out Vector3 exit)
+        {
+            exit = default;
+            Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            if (!exitPoint || forward.sqrMagnitude < .01f) return false;
+            Vector3 anchor = transform.InverseTransformPoint(exitPoint.position);
+            Vector3 side = transform.position + Quaternion.LookRotation(forward) *
+                new Vector3(anchor.x, 0, anchor.z);
+
+            // Measure from the lowest wheel or hull. The pivot can be metres above
+            // the road after a rollover, and a capsule below a thin deck tests clear.
+            float bottom = float.PositiveInfinity;
+            foreach (var shape in _chassis)
+                if (shape && shape.enabled && !shape.isTrigger && shape.gameObject.activeInHierarchy &&
+                    shape.attachedRigidbody == _body)
+                    bottom = Mathf.Min(bottom, shape.bounds.min.y);
+            if (!float.IsFinite(bottom)) return false;
+            side.y = bottom + 1.25f;
+            if (!Physics.Raycast(side, Vector3.down, out var floor, 2.5f, groundLayers,
+                    QueryTriggerInteraction.Ignore) || floor.rigidbody || floor.normal.y < .707107f ||
+                floor.collider is CharacterController) return false;
+
+            // Always reserve the full standing height, including when entering crouched.
+            exit = floor.point + Vector3.up * .10f;
+            return !Physics.CheckCapsule(exit + Vector3.up * .30f, exit + Vector3.up * 1.50f,
+                .30f, ~0, QueryTriggerInteraction.Ignore);
+        }
+
         private void ConfigureSlidingContacts()
         {
             // These wheel proxies are rigid parts of the chassis, not freely rotating WheelColliders.
@@ -131,7 +162,8 @@ namespace ClawCanopy.Prototype
                 frictionCombine = PhysicsMaterialCombine.Minimum,
                 bounceCombine = PhysicsMaterialCombine.Minimum
             };
-            foreach (Collider collider in GetComponentsInChildren<Collider>())
+            _chassis = GetComponentsInChildren<Collider>();
+            foreach (Collider collider in _chassis)
                 if (!collider.isTrigger && collider.attachedRigidbody == _body)
                     collider.sharedMaterial = _slidingContactMaterial;
         }

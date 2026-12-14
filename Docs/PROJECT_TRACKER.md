@@ -2,6 +2,42 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 6:17 AM Eastern
+
+RecoveryPrototype 73E17ECE passed environment and highlight checks. Normal driver exits now use the authored side relative to a level heading, bounded ground support and full standing clearance. Forced cleanup and death still release the seat independently. The original +90° exit put the driver 1.89 m below a thin road. Windows capture 11:14:10 verified eight clear landings and eight refusals across mesh and solid decks, including low ceilings and missing ground. Controls 56/56. Moving trucks, steep slopes and guest replication still need coverage.
+
+Clear-start 111238-168 and 111247-596 passed all 16 shorter pulls across eight pairs. Attack +45° showed transient tail contact and 22 mm backward movement over 0.4 s before recovery. Peak lag 4.199 m. No grip break. Original uncontrolled losses remain unexplained.
+
+## December 14, 6:10 AM Eastern
+
+Ecosystem confirmed no common XZ guard. A thin barrier alone could still allow placement beyond support via the side exit or cargo unload. The boundary proposal now includes both offsets, forced exits, river depth and tree intersections. No boundary geometry adopted.
+
+## December 14, 6:09 AM Eastern
+
+ForestEdgeChecks 110858-525 offline Windows capture verified. All six perimeter samples lacked static support 25 cm beyond mapped terrain and out through 7 m. At X 0 south of camp the player capsule and truck box swept Z -25 to -39 unobstructed at fixed height. Both bridge controls and riverbed have support. This is collision-query evidence only. Ecosystem is checking existing restrictions and assessing isolated barrier controls. No perimeter change adopted. Animation owns an optional shortened clear-start comparison to remove Cut Timber B from initial placement.
+
+## December 14, 6:08 AM Eastern
+
+Lead ran CrewPreview DragFeedbackChecks 110731-166, exit 0. Reviewed eight 960×540 frames. Both tap E and held V display Move closer with the correct drop control during obstruction. Clear and regrab restore Walk away to pull. The 6.25 m staged separation gives the tap user a re-aim instruction and the held user a Release V instruction. No clipping or stale advice seen. Local virtual input only. No natural snag or guest timing claim.
+
+## December 14, 6:06 AM Eastern
+
+Lead checked 110422-637 contacts. Cut Timber B contacted both +45° and −45° pairs from settle tick 1 through tick 23, with peak penetration about 137 mm and 80 mm. The +90° pair also contacted it on ticks 1–6. The ten completed hauls establish traversal for these trials. They cannot isolate gate resistance. Animation is checking common clear setup options offline. Truck exit and perimeter capture plans approved, awaiting separate Windows preview verification.
+
+## December 14, 6:06 AM Eastern
+
+M2 Sound completed Tools/Audio/RecoveryCues.md. The current recovery flow uses HUD and world feedback. No dedicated recovery sound path or approved haul recordings were found. Pending Seth's choice of which outcomes should make a sound and who hears each one. No audio changes. Other recovery tests continue independently.
+
+## December 14, 6:05 AM Eastern
+
+M1 lead verified CrewPreview 4713821D run 110422-637. All ten pulls after an attack-phase collapse reached X -53, released, reacquired and timed out as expected. Peak separation 3.796 m on the open control. No blocked ticks. The trials cannot explain the earlier drops or isolate the effect of gate contact from differences after settling. No physics changes.
+
+Controls is checking the single exit point under rollover in an isolated fixture. Ecosystem identified a potentially unsupported visible strip south of Z -32 and is checking actual colliders. Both findings await Unity measurements. HUD proposes focused virtual-key capture only. Keep player builds serialized and no focus takeover.
+
+## December 14, 6:04 AM Eastern
+
+M1 active. Animation owns WestDragCheck and the attack pose comparison in Tools/Art/WestDrag. Lead is testing 10 matched cases including oblique pulls. HUD owns a separate DragFeedbackCheck with real mapped input and explicitly staged host separation. It requires focus. No live capture yet. Controls owns driver-exit regressions. Online owns out-of-bounds claim and credit checks. Ecosystem is mapping representative recovery sites. Sound owns M2 feedback coverage in RecoveryCues.md. Lead reviews integration. No new reset, cargo sacrifice or vehicle policy authorized. Keep playable 609A02D4 for now.
+
 ## December 14, 5:57 AM Eastern
 
 RecoveryPrototype 609A02D4 includes mapped guidance after grip loss and closer positioning advice during a blocked pull. All eight prior offline feedback mismatches resolved. Environment, highlights and package label passed. Trail HUD visually checked. No live blocked prompt capture yet.

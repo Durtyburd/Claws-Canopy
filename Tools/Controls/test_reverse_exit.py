@@ -16,6 +16,14 @@ else:
 def reverse_source():
     player = read("PrototypePlayer.cs")
     truck = read("../Vehicles/PrototypeTruck.cs")
+    scene = (ROOT / "Assets/Scenes/LoggingForestBlockout.unity").read_text(encoding="utf-8-sig")
+    exit_id, = re.findall(r"^  exitPoint: \{fileID: (\d+)\}", scene, re.M)
+    anchor = scene.split("--- !u!4 &" + exit_id + "\n", 1)[1].split("--- !u!", 1)[0]
+    xyz, = re.findall(r"m_LocalPosition: \{x: ([\d.-]+), y: ([\d.-]+), z: ([\d.-]+)\}", anchor)
+    controller = (ROOT / "Assets/Prefabs/Prototype/Player.prefab").read_text(encoding="utf-8-sig")
+    capsule = controller.split("CharacterController:", 1)[1].split("--- !u!", 1)[0]
+    height, = re.findall(r"m_Height: ([\d.]+)", capsule)
+    radius, = re.findall(r"m_Radius: ([\d.]+)", capsule)
     late = block(player, "private void LateUpdate()")
     fixed = block(player, "private void FixedUpdate()")
     drive = block(truck, "private void FixedUpdate()")
@@ -31,16 +39,35 @@ def reverse_source():
         return source[i:source.index(stop, i)]
 
     # Keep actual camera/seat selection, exit and packets. Omit unrelated
-    # rendering, forces and the held-item commands. Pose in this test is level.
+    # rendering, forces and the held-item commands. Rolled anchor positions
+    # are calculated separately from the level camera stubs.
     return "\n".join([
         "using UnityEngine; using static ClawCanopy.Prototype.FieldMenu;",
+        "class PrototypeDeliveryBay {", line(read("PrototypeDeliveryBay.cs"), r"public static readonly Vector3 Ship[^;]+;"), "}",
+        "class RiverNightView {", block(read("RiverNightView.cs"), "internal static float Submerged("), "}",
         "namespace ClawCanopy.Prototype { partial class PrototypeTruck {",
+        line(truck, r"public bool CanDrive =>[^;]+;"),
+        block(truck, "internal bool TryDriverExit("),
+        *(line(truck, rf"private float {field} = [^;]+;") for field in
+          ("batteryCapacity", "maxHealth", "_charge", "_health")),
+        block(truck, "public void ResetAtBase("),
         line(truck, r"public bool Reversing =>[^;]+;"),
         block(truck, "public void SetDriven("), block(truck, "public void SetDriverInput("),
         "internal void ReverseTick(float signedSpeed) {",
         section(drive, "bool freshInput", "if (HeadlightsOn)"),
         line(drive, r"_reverse=_isDriven[^;]+;"), "} }",
         "partial class PrototypePlayer {",
+        "static Vector3 Anchor => new(" + ",".join(n + "f" for n in xyz) + ");",
+        f"const float Height={height}f, Radius={radius}f;",
+        line(player, r"public bool InShip =>[^;]+;"), line(player, r"public bool IsAtBase =>[^;]+;"),
+        line(player, r"public void ExpireOutsideBase\(\).*"),
+        "void FallCheck() {", line(fixed, r"if \(transform.position.y < [^;]+;"), "}",
+        "void ExitPress(int action=0) {", line(action, r"if \(!IsAlive\) return;"),
+        section(action, "if (action == 8 || Time.time", "if (action == 4)"),
+        line(action, r"if \(action == 0 && _truck != null\).*"), "}",
+        "void Settle(PrototypeTruck truck) {",
+        line(block(player, "public void PrepareForNight("), r"if \(_truck != null\) \{ _truck.SetDriven.*"),
+        line(read("PrototypeSessionManager.cs"), r"truck.ResetAtBase\([^;]+;"), "}",
         *(line(player, rf"public bool {name} =>[^;]+;") for name in ("IsAlive", "IsSpectator", "Seated")),
         block(player, "private PrototypeTruck ViewedTruck"),
         line(player, r"private const float DriverFov[^;]+;"),
@@ -78,10 +105,19 @@ class ReverseExitTests(unittest.TestCase):
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Exit.dll",
                         *(f"/r:{libs / (name + '.dll')}" for name in
                           ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Collections")),
-                        "Exit.cs", HERE / "ReverseExitChecks.cs", SOURCE / "PrototypePlayer.BackupView.cs"],
+                        "Exit.cs", HERE / "ReverseExitChecks.cs", HERE / "TruckRecoveryChecks.cs",
+                        SOURCE / "PrototypePlayer.BackupView.cs"],
                        cwd=cwd, check=True)
 
     def test_reverse_exit(self):
         for case in ("exit", "guest", "menu", "seat", "spectator", "disconnect", "motion"):
             with self.subTest(case=case):
                 subprocess.run([self.dotnet, self.cwd / "Exit.dll", case], cwd=self.cwd, check=True)
+
+    def test_truck_recovery(self):
+        for case in ("side-solid", "side-mesh", "roof", "river", "river-blocked", "retry",
+                     "clearance", "void-base", "void-field", "blocked-death", "settle",
+                     "other-side", "ledge", "ceiling", "rolled-blocked", "steep", "dynamic",
+                     "controller", "vertical", "no-hull", "yaw"):
+            with self.subTest(case=case):
+                subprocess.run([self.dotnet, self.cwd / "Exit.dll", "recovery/" + case], cwd=self.cwd, check=True)

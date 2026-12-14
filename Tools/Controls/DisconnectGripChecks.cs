@@ -97,6 +97,9 @@ partial class PrototypeTruck
     public Transform anchor;
     public Transform WinchPoint => anchor ?? Body;
     public Transform ExitPoint => Body;
+    // This suite exercises forced disconnect cleanup. Placement is covered
+    // by test_reverse_exit using the extracted truck method.
+    internal bool TryDriverExit(out Vector3 exit) { exit=default; return false; }
     bool CanSimulate => true;
     bool _brake,_headlights,_isDriven;
     public bool _reverse;

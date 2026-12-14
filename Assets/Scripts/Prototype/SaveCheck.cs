@@ -23,6 +23,9 @@ namespace ClawCanopy.Prototype
         private int managerId;
         private float deadline;
         private bool finished;
+        private string hudPrefix;
+        private FileStream hudLock;
+        private int pendingExitPixels;
         private PrototypeRun RunState => manager.Run;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -33,6 +36,18 @@ namespace ClawCanopy.Prototype
             if (Application.isBatchMode) { Debug.LogError("Save check requires player input"); Application.Quit(2); return; }
             var check = new GameObject("Isolated host save check").AddComponent<SaveCheck>();
             check.result = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "SaveChecks", "result.txt");
+            // Add both -cs-save-retry and -cs-save-hud-check to the normal isolated check.
+            if (args.Contains("-cs-save-hud-check"))
+            {
+                if (!args.Contains("-cs-save-retry"))
+                {
+                    Debug.LogError("Save HUD check requires -cs-save-retry");
+                    Destroy(check.gameObject);
+                    Application.Quit(2);
+                    return;
+                }
+                check.hudPrefix = DateTime.UtcNow.ToString("yyyy-MM-dd_HH-mm-ss-fff") + "_UTC_save-";
+            }
             check.deadline = Time.realtimeSinceStartup + 100;
             Application.runInBackground = true;
             check.StartCoroutine(check.Guard());
@@ -249,6 +264,81 @@ namespace ClawCanopy.Prototype
             CheckShop(1, day == 3 ? 1 : day+1, 100, day != 3);
         }
 
+        private void CheckExit(FieldMenu menu)
+        {
+            Require(NetworkServer.active && !NetworkServer.listen && NetworkClient.ready &&
+                player && player.isLocalPlayer && player.isServer && player.IsAlive &&
+                NetworkClient.localPlayer == player.netIdentity && player.Menu == menu &&
+                menu.SaveCheckOnExit && RunState.IsNightActive && !player.InShip,
+                "Unexpected leave, page change or host reset during save retry");
+        }
+
+        // HUD coordinates are centered. FieldMenu draws from the left edge even on ultrawide.
+        // Sample the warning and the persistent exit action separately to reject a blank cleared frame.
+        private static int CoralPixels(Texture2D image, bool exit, int x, int y, int width, int height)
+        {
+            float scale = Mathf.Min(image.width/1280f, image.height/720f);
+            int left = Mathf.RoundToInt(exit ? x*scale : image.width*.5f + (x-640)*scale);
+            int bottom = Mathf.RoundToInt(image.height*.5f + (360-y-height)*scale);
+            // Compare in screenshot byte space. Linear rendering maps the UI tint
+            // (249,162,144) to approximately (241,92,71) in the captured image.
+            Color32 tint = QualitySettings.activeColorSpace == ColorSpace.Linear
+                ? FieldMenu.Coral.linear : FieldMenu.Coral;
+            int count = 0;
+            foreach (Color32 c in image.GetPixels(left,bottom,Mathf.RoundToInt(width*scale),Mathf.RoundToInt(height*scale)))
+                if (Math.Abs(c.r-tint.r)<=18 && Math.Abs(c.g-tint.g)<=18 &&
+                    Math.Abs(c.b-tint.b)<=18) count++;
+            return count;
+        }
+
+        private void SaveHudFrame(string stage, int top, bool exit=false, bool pending=true)
+        {
+            Require(player && player.isServer && player.isLocalPlayer && player.IsAlive &&
+                !PrototypeEnvironmentBuildCheck.HideInspectionHud && player.Menu.Open==exit &&
+                manager.SaveCheckRetryPending==pending && !string.IsNullOrEmpty(player.HostSaveWarning)==pending,
+                "Unexpected warning or HUD state at " + stage);
+            var image = ScreenCapture.CaptureScreenshotAsTexture();
+            Require(image, "Failed to read " + stage);
+            try
+            {
+                int pixels = exit ? CoralPixels(image,true,68,top,480,42) : CoralPixels(image,false,354,top,580,33);
+                string name = hudPrefix + stage + ".png";
+                byte[] png = image.EncodeToPNG();
+                Require(png != null && png.Length > 0, "Missing PNG data");
+                using (var output = File.Open(Path.Combine(Path.GetDirectoryName(result),name),FileMode.CreateNew))
+                    output.Write(png,0,png.Length);
+                Note($"{name} {image.width}x{image.height} pending={pending} coralPixels={pixels} {player.HostSaveWarning}");
+                if (exit) Require(CoralPixels(image,true,84,394,335,46)>=20, "Exit action not rendered");
+                if (pending)
+                {
+                    Require(pixels >= 20, "Missing rendered warning at " + stage);
+                    if (exit) pendingExitPixels = pixels;
+                }
+                else Require(pixels*5 < pendingExitPixels, "Exit warning still visible after successful retry");
+            }
+            finally { Destroy(image); }
+        }
+
+        private IEnumerator CaptureRetry(FieldMenu menu)
+        {
+            phase = "render pending checkpoint";
+            var end = new WaitForEndOfFrame();
+            yield return null;
+            yield return end;
+            Require(player.InShip && !RunState.IsNightActive, "Expected shop before deploying");
+            SaveHudFrame("shop-pending",581);
+            manager.BeginOrEndNight(player);
+            yield return Until("pending deployment", () => RunState.IsNightActive && player.IsAlive && !player.InShip);
+            yield return null;
+            yield return end;
+            SaveHudFrame("field-pending",138);
+            player.OpenSaveCheckExit();
+            yield return null;
+            yield return end;
+            CheckExit(menu);
+            SaveHudFrame("exit-pending",330,true);
+        }
+
         private IEnumerator Run()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(result));
@@ -269,19 +359,54 @@ namespace ClawCanopy.Prototype
                 // Windows denies replacement while this temporary file lacks delete sharing.
                 string original = File.ReadAllText(PathFor(1));
                 expectingWriteError = true;
+                FieldMenu exitMenu = null;
+                string snapshot = null;
+                float observed = 0;
                 using (var locked = File.Open(PathFor(1), FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
+                    if (hudPrefix != null) hudLock = locked;
                     yield return Buy();
                     Require(!string.IsNullOrEmpty(manager.SaveError) && File.ReadAllText(PathFor(1)) == original,
                         "Purchase did not hit the intended replacement failure");
                     Note("Temporary slot locked, live purchase committed, original unchanged");
+                    if (hudPrefix != null)
+                    {
+                        observed = Time.realtimeSinceStartup;
+                        exitMenu = player.Menu;
+                        snapshot = File.ReadAllText(PathFor(1)+".tmp");
+                        yield return CaptureRetry(exitMenu);
+                    }
                 }
+                hudLock = null;
                 var began = Time.realtimeSinceStartup;
-                yield return Until("automatic save retry", () => string.IsNullOrEmpty(manager.SaveError));
+                if (hudPrefix == null)
+                    yield return Until("automatic save retry", () => string.IsNullOrEmpty(manager.SaveError));
+                else
+                {
+                    // Slow readback may have caused the first retry to encounter the lock again.
+                    while (!string.IsNullOrEmpty(manager.SaveError))
+                    {
+                        CheckExit(exitMenu);
+                        Require(Time.realtimeSinceStartup-began < 40, "Automatic retry timeout on exit page");
+                        yield return null;
+                    }
+                    float cleared = Time.realtimeSinceStartup;
+                    Note($"Retry cleared {cleared-observed:F3}s after observed failure, {cleared-began:F3}s after unlock");
+                    yield return new WaitForEndOfFrame();
+                    CheckExit(exitMenu);
+                    Require(File.ReadAllText(PathFor(1)) == snapshot, "Retry changed the pending shop snapshot");
+                    SaveHudFrame("exit-cleared",330,true,false);
+                }
                 expectingWriteError = false;
                 Require(File.ReadAllText(PathFor(1)+".bak") == original, "Retry lost original backup");
+                if (hudPrefix != null)
+                {
+                    // Stop directly with the page open. Never click confirmation or close via preferences.
+                    yield return Close();
+                    yield return Open(1,false);
+                }
                 CheckShop(1, 1, 125, true);
-                Note($"Automatic recovery after {Time.realtimeSinceStartup-began:F2}s with one receipt");
+                if (hudPrefix == null) Note($"Automatic recovery after {Time.realtimeSinceStartup-began:F2}s with one receipt");
             }
             else yield return Buy();
             string first = File.ReadAllText(PathFor(1));
@@ -322,6 +447,8 @@ namespace ClawCanopy.Prototype
         {
             if (finished) return;
             finished = true;
+            hudLock?.Dispose();
+            hudLock = null;
             RemoveKeyboard();
             string summary = $"{(pass ? "PASS" : "FAIL")} {phase} {detail}\n" + string.Join("\n", notes);
             try { File.WriteAllText(result, summary); }
@@ -331,8 +458,28 @@ namespace ClawCanopy.Prototype
         }
     }
 
+    internal sealed partial class FieldMenu
+    {
+        internal bool SaveCheckOnExit => Open && _page==4 && !_showKeys && !_confirmLeave;
+        internal void SelectSaveCheckExit() => Select(4);
+    }
+
+    public sealed partial class PrototypePlayer
+    {
+        internal void OpenSaveCheckExit()
+        {
+            if (_menu.Open || _debugMenu) throw new InvalidOperationException("Expected closed menus");
+            _menu.Toggle();
+            _menu.SelectSaveCheckExit();
+            if (!_menu.SaveCheckOnExit) throw new InvalidOperationException("Exit page not open");
+            SetFieldCursor();
+            _sendTimer = 0;
+        }
+    }
+
     public sealed partial class PrototypeSessionManager
     {
+        internal bool SaveCheckRetryPending => _pendingCheckpoint != null;
         internal bool SaveCheckClosed => _slotLock == null && _campPath == null && _loaded == null && _slot == 0;
 
         // Neither the path nor the slot filename can be supplied by a launch argument.

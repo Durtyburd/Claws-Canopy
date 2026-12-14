@@ -33,6 +33,19 @@ namespace ClawCanopy.Prototype
             Label(new Rect(354,y,580,33),text,warning ? Coral : Paper,size);
         }
 
+        // The manager distinguishes a queued retry from a failed snapshot.
+        internal string HostSaveWarning => isServer && Session ? Session.SaveError : null;
+
+        private void DrawSaveWarning()
+        {
+            string warning=HostSaveWarning;
+            if (string.IsNullOrEmpty(warning)) return;
+            // The shop has no winch row. In the field stay below BOARD NOW
+            // and clear of the reversing camera, cargo alerts and seat prompts.
+            int row=IsAlive && InShip && !Seated && truckId==0 ? 581 : _backup && _backup.enabled ? 204 : 138;
+            Prompt(row,warning,true);
+        }
+
         private void DrawFieldHud(PrototypeRun run)
         {
             var matrix=GUI.matrix;
@@ -54,6 +67,7 @@ namespace ClawCanopy.Prototype
                         Prompt(_backup && _backup.enabled ? 162 : 96,$"BOARD NOW   {Mathf.Max(0,Mathf.CeilToInt((float)(run.DepartureTime-NetworkTime.time)))}s   /   Unseated crew will be lost",true);
                     else if (IsAlive && run.RunFailed) Prompt(96,$"Quota failed   /   {KeyName(FieldAction.Deploy)}  Restart from ship",true);
                 }
+                DrawSaveWarning();
                 // A late joiner can watch the same camera but has no body to recover.
                 if (run && run.IsNightActive && RecoverableBody)
                 {
@@ -189,9 +203,6 @@ namespace ClawCanopy.Prototype
             else if (InShip)
             {
                 Prompt(510,$"ORBITAL SHOP    /    Press {KeyName(FieldAction.Deploy)} to land in the forest");
-                // The winch row is free in the shop. A successful save clears the manager's error.
-                if (isServer && Session && !string.IsNullOrEmpty(Session.SaveError))
-                    Prompt(581,Session.SaveError,true);
                 string healthHint=health>=150 ? "Health full" :
                     run && run.Cash<40 ? "Need $40 for health" : $"{KeyName(FieldAction.Buy)}  Buy {Mathf.Min(25,150-health)} health ($40)";
                 Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge    {healthHint}");

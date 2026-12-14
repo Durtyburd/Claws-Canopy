@@ -10,7 +10,7 @@ namespace ClawCanopy.Prototype.SlotFixture
         internal PrototypeSessionManager Session;
         bool _waitingForDeployment;
         public bool IsSpectator => _waitingForDeployment;
-        bool Seated => false;
+        internal bool Seated;
         float _actionTime;
         void CancelDragging(string reason) {}
         void ShowSpectatorState(bool previous,bool waiting) {}

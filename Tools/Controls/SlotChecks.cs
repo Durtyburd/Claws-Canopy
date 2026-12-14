@@ -23,6 +23,7 @@ namespace ClawCanopy.Prototype.SlotFixture
     {
         public static void LogWarning(string message) {}
         public static void LogError(string message) {}
+        public static void LogError(string message,object context) => throw new Exception(message);
         public static void LogException(Exception error, object sender) => throw error;
     }
     enum NetworkManagerMode { Offline, Host }
@@ -48,11 +49,15 @@ namespace ClawCanopy.Prototype.SlotFixture
     }
     partial class Shop
     {
-        static class Mathf { public static int Max(int a,int b) => Math.Max(a,b); }
+        static class Mathf
+        {
+            public static int Max(int a,int b) => Math.Max(a,b);
+            public static float Max(float a,float b) => Math.Max(a,b);
+        }
         const int initialQuota=100, daysPerQuota=3, starterCash=25, quotaIncrease=50;
         bool _settling, isNightActive, runFailed, OfferPaid;
         float secondsRemaining;
-        double DepartureTime, LaunchTime;
+        internal double DepartureTime, LaunchTime;
         int cash, quotaCredit, quotaTarget, day, cycle, SelectedOffer;
         readonly List<int> Offers = new();
         QuotaLedger _ledger;
@@ -83,7 +88,6 @@ namespace ClawCanopy.Prototype.SlotFixture
         uint _sessionGeneration;
         IEnumerator pending;
         int resets;
-        bool TickDeparture() => false;
         void ClearExpeditionCargo() {}
         void ResetActorsAtBase(bool returning)
         {
@@ -111,7 +115,6 @@ namespace ClawCanopy.Prototype.SlotFixture
             SubscribeToRun();
             Join(NetworkServer.localConnection);
         }
-        void StopHost() => StopServer();
         void StopServer()
         {
             PrototypePlayer.Active.Clear();
@@ -238,6 +241,11 @@ namespace ClawCanopy.Prototype.SlotFixture
 
         void Exercise(string scenario)
         {
+            if (scenario.StartsWith("flow-"))
+            {
+                CheckpointFlow(scenario.Substring(5));
+                return;
+            }
             if (scenario.StartsWith("input-"))
             {
                 ShopInput(scenario.Substring(6));

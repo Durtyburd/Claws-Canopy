@@ -38,9 +38,9 @@ def label_code():
     field = block(hud, "private void DrawFieldPrompts(")
     aimed = block(hud, "private string AimedPrompt(")
     methods = [key_name]
-    warning, = re.findall(r"if \((isServer && Session && [^\n]+)\)\s*Prompt\(581,Session.SaveError,true\);", field)
+    warning, = re.findall(r"internal string HostSaveWarning\s*=>\s*([^;]+);", hud)
     methods.append("internal static string ShopWarning(bool isServer, SlotFixture.PrototypeSessionManager Session) => " +
-                   warning.replace("&& Session &&", "&& Session != null &&") + " ? Session.SaveError : null;")
+                   warning.replace("&& Session ?", "&& Session != null ?") + ";")
     hint, = re.findall(r"string healthHint=[^;]+;", field)
     methods.append("internal static string ShopHint(float health, SlotFixture.Shop run) { " +
                    hint + " return healthHint; }")
@@ -322,14 +322,26 @@ def settlement_code():
              "var player = Register(connection);\n" +
              join[join.index("if (waiting) player.WaitForDeployment();"):join.index("NetworkServer.AddPlayerForConnection")] +
              join[join.index("if (!waiting) player.PrepareForNight();"):])
+    # Preserve deployment, departure and expiry ordering. Omit scene spawning
+    # and replace transforms with ship/seat flags in the offline player.
+    deploy = block(manager, "public void BeginOrEndNight(")
+    deploy = deploy[:deploy.index("#if UNITY_STANDALONE")] + deploy[deploy.index("Run.BeginNight();"):]
+    leave = block(read("FieldMenu.cs"), "internal void HandleKeys(")
+    leave_route, = re.findall(r"if \(NetworkServer.active\) manager.StopHost\(\); else manager.StopClient\(\);", leave)
+    mirror = read("../../Mirror/Core/NetworkManager.cs")
     callbacks = ("public override void Update(", "public override void OnStopServer(", "private void SubscribeToRun(",
                  "private void UnsubscribeFromRun(", "private void OnNightExpired(",
+                 "internal void RequestDeparture(", "private bool TickDeparture(",
                  "private IEnumerator ResetCrewAfterSettlement(")
     return ("\nnamespace ClawCanopy.Prototype.SlotFixture {\nusing System.Collections;\n" +
             "partial class PrototypePlayer { " + hp +
-            "\n" + reset[:reset.index("charge = 100;")] + "}\n" + purchase + "\n" + dispatch + "\n}\n" +
+            "\n" + reset[:reset.index("charge = 100;")] + "Seated=false; InShip=!deploy; }\n" + purchase + "\n" + dispatch + "\n}\n" +
             "partial class PrototypeSessionManager {\n" + spawn + "\n" +
+            deploy + "\n" + block(mirror, "public void StopHost()") +
+            "\nvoid ConfirmLeave() { var manager=this; " + leave_route + " }\n" +
             "\n".join(block(manager, m) for m in callbacks) + "\n}\npartial class Shop {\n" +
+            block(run, "public void BeginNight(") + "\n" + block(run, "public bool TryDeliver(") + "\n" +
+            block(run, "private void Update()") + "\n" +
             block(run, "public bool TrySpend(") + "\n" +
             run[run.index("public event Action NightExpired;"):run.index("private void Start()")] +
             run[run.index("public void EndNightEarly()"):run.index("private void Publish()")] +
@@ -385,6 +397,7 @@ class ControlsTests(unittest.TestCase):
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
                         "Production.cs", "Slots.cs", HERE / "SlotChecks.cs", HERE / "GuestChecks.cs",
+                        HERE / "CheckpointFlowChecks.cs",
                         HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
@@ -430,6 +443,12 @@ class ControlsTests(unittest.TestCase):
                      "extract-failure", "switch", "retry"):
             with self.subTest(case=case):
                 self.run_case("slots/settle-" + case)
+
+    def test_checkpoint_session_flow(self):
+        for case in ("guest-rejoin", "host-returns", "host-lost", "leave-pending", "leave-retried",
+                     "expiry-first", "retry-first", "quota-pass", "quota-fail"):
+            with self.subTest(case=case):
+                self.run_case("slots/flow-" + case)
 
     def test_guest_purchase(self):
         for case in ("rejoin", "settlement", "late", "host-away", "host-dead", "transition"):

@@ -248,9 +248,13 @@ namespace ClawCanopy.Prototype
             }
             else if (_page==4)
             {
-                Label(new Rect(68,245,480,80),NetworkServer.active ?
-                    "Ending this session disconnects the crew.\nRun progress will be lost." :
-                    "Disconnect and return to the lobby?",Paper,18,false,_body);
+                string warning=viewer.HostSaveWarning;
+                bool unsaved=!string.IsNullOrEmpty(warning);
+                string message=!NetworkServer.active ? "Disconnect and return to the lobby?" :
+                    unsaved ? "Ending this session disconnects the crew.\nLeaving now discards the unsaved checkpoint." :
+                    "Ending this session disconnects the crew.\nRun progress will be lost.";
+                Label(new Rect(68,245,480,80),message,Paper,18,false,_body);
+                if (unsaved) Label(new Rect(68,330,480,42),warning,Coral,18,false,_body);
                 if(Action(394,NetworkServer.active?"END SESSION FOR EVERYONE":"DISCONNECT",Coral))_confirmLeave=true;
             }
             if(Action(497,"BACK",Amber))_page=0;

@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 4:30 AM Eastern
+
+RecoveryPrototype 9D84246F packaged with host warnings. Build label, environment and highlight checks passed. Preview E8702B7F RaptorAutonomyChecks 092723-491 passed 12 cases and 17,400 ticks. Starting at synthetic .70 thirst with two deterministic streams per approach, all six lowered-rock trials drank after 11.58–12.06 seconds. None drank during 29 seconds on the original layout. Initial goal progress was slightly worse on both #20 approaches. Keep terrain experimental pending natural longer routes.
+
+## December 14, 4:27 AM Eastern
+
+Guest tree cover 2f105065 passed on loopback. The matching Iguanodon walk ended at the recorded mute cursor with 170.67 ms detectable and residual energy 41.73 dB below the predicted remaining tail. Both peers remained quiet through hide expiry. First run ced97c4c stopped at an early guest epoch change. Capture now accepts guest 2→3 within the final 100 ms only alongside the cleared hide flag and no activity. Measured guest clear 25.24 ms early on its buffered clock. No gameplay changes or stale packet claims.
+
+SaveChecks 09:26:41 temporary slot verified shop, deployed host and exit warning, automatic clearance after 4.939 s on the same exit page, slot reopen, original backup and resets. Color comparison uses screenshot bytes in the active color space. Reviewed 720p captures. Forced failure also triggered Unity's development console along the lower edge.
+
+## December 14, 4:17 AM Eastern
+
+Verified checkpoint 04b39ec pushed and identical Assembly-CSharp SHA-256 for CrewPreview F26DE69A and RecoveryPrototype 059A988B. Online and Sound own guest cover staging and PCM collection respectively. Lead owns development step observer routing once the new class exists. Ecosystem owns a matched near-thirst approach experiment with synthetic .70 starting thirst. Animator compares fixed tail support options offline. Controls and HUD independently review save failure behavior and messaging. No package change or user decision pending.
+
 ## December 14, 4:12 AM Eastern
 
 RecoveryPrototype 059A988B passed packaging, build label, environment and highlight checks. Match versions across peers. CrewPreview F26DE69A loopback 5d2f4f26 passed all 22 phases including stale and fresh unhook, secure and unload from an actual guest. Closed evidence reverified. Fixture uses paused host, explicit timer resets, captured arguments and a 1 µs tolerance on measured cooldown change after exact float comparison failed. No physical input or network lag simulation. Held Reel policy unchanged.

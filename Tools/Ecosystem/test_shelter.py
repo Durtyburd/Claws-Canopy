@@ -41,12 +41,12 @@ namespace ClawCanopy.Prototype
                 person.LookDirection=Vector3.forward*(-1);
                 a.transform.rotation=Quaternion.Euler(0,180,0);
                 var eye=person.ViewPosition;
-                float before=ActualFog.Transmission(eye,start+Vector3.up*1.2f);
+                float before=ActualFog.Transmission(eye,start+Vector3.up*a.SightHeight);
                 Check(before>.35f,"expected initial sight");
                 a.Tick();
                 Check(a.Mode=="FogApproach" && a.TreeGoal.HasValue,species+" did not select fog");
                 while(!a.FogHiding && Time.time<9) a.Tick();
-                float after=ActualFog.Transmission(eye,a.transform.position+Vector3.up*1.2f);
+                float after=ActualFog.Transmission(eye,a.transform.position+Vector3.up*a.SightHeight);
                 Check(a.FogHiding && after<=.35f && !a.TreeHiding && a.Concealing,
                     $"{species} did not reach shelter, mode={a.Mode} transmission={after}");
                 Advance(a,.45f);
@@ -55,7 +55,36 @@ namespace ClawCanopy.Prototype
                 Advance(a,4);
                 Check(!a.FogHiding && !a.TreeGoal.HasValue,species+" unbounded shelter");
             }
-            Console.WriteLine($"PASS {runs} production fog trials");
+            // Isolate shelter from Rex close pursuit using the existing non-exposed
+            // player stub. Real bank math, synthetic unblocked support and motor.
+            Time.deltaTime=1f/60;
+            foreach(string species in new[]{"Iguanodon","TRex"})
+            {
+                var a=Leader(species,7);
+                person.EyeHeight=1.65f;
+                person.transform.position=new Vector3(-105,.8261f,94);
+                var eye=person.ViewPosition;
+                var start=new Vector3(-105,.6f,100.8f);
+                a.motor.skinWidth=.05f;
+                Physics.groundPoint=p=>new Vector3(p.x,.55f,p.z);
+                a.transform.position=start;
+                a.transform.rotation=Quaternion.LookRotation(Vector3.forward*(-1));
+                Check(ActualFog.TryShelter(start,eye,a.motor,1.2f,out var oldGoal) &&
+                      MathF.Abs((oldGoal-start).magnitude-3.5f)<.001f,"legacy fog control");
+                float exposed=ActualFog.Transmission(eye,oldGoal+Vector3.up*a.SightHeight);
+                Check(exposed>.35f,"old route already screens "+species);
+                a.Tick();
+                Check(a.Mode=="FogApproach" && a.TreeGoal.HasValue &&
+                      MathF.Abs((a.TreeGoal.Value-start).magnitude-4.5f)<.001f,"wrong fog route "+species);
+                while(!a.FogHiding && Time.time<9) a.Tick();
+                float hidden=ActualFog.Transmission(eye,a.transform.position+Vector3.up*a.SightHeight);
+                Check(a.FogHiding && hidden<=.35f,"arrival exposed "+species);
+                Advance(a,.45f);
+                Check(a.FogHiding,"failed revalidation "+species);
+                Physics.groundPoint=null;
+                Console.WriteLine($"{species} 4.5m fog route {exposed:F4} -> {hidden:F4}");
+            }
+            Console.WriteLine($"PASS {runs} production fog trials + 2 boundary cases");
         }
     }
 }

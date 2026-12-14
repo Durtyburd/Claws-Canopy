@@ -30,7 +30,7 @@ namespace ClawCanopy.Prototype
         Room Session = new();
         FootstepChecks transform => this;
         Vector3 position = new(3,2,7), _stepOrigin;
-        bool _stepping, _jumping, isLocalPlayer = true;
+        bool _runningSteps, _stepping, _jumping, isLocalPlayer = true;
         float _stepElapsed;
         void UpdateBackupView() {}
 
@@ -99,7 +99,7 @@ namespace ClawCanopy.Prototype
                 int count = floor.HasValue ? 1 : 0;
                 if (p.probes-rays != count || audio.samples-samples != count || audio.resets-stops != resets ||
                     (floor.HasValue && (audio.floor != floor.Value || audio.support != support ||
-                                        audio.root != p.position || audio.gait != StepGait.Walk)))
+                                        audio.root != p.position || audio.gait != (p._runningSteps ? StepGait.Sprint : StepGait.Walk))))
                     throw new Exception($"{peer} {state}: probes={p.probes-rays}, ticks={audio.samples-samples}, " +
                                         $"resets={audio.resets-stops}, floor={audio.floor}, gait={audio.gait}");
             }
@@ -108,6 +108,11 @@ namespace ClawCanopy.Prototype
             Frame("remote",null);
             p.isLocalPlayer = true;
             Frame("self plus floor",true,deck);
+            p.position = new Vector3(3,2,7.32f);
+            Frame("fast snapshot while walking",true,deck);
+            p._runningSteps = true;
+            Frame("server sprint",true,deck);
+            p._runningSteps = false;
             p._controller.isGrounded = false;
             p.scene = new[] { hull, new RaycastHit(deck,.561f,Vector3.up) };
             Frame("no support in range",false);

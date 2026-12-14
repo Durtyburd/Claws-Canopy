@@ -2,6 +2,16 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13, 11:54 PM Eastern
+
+RecoveryPrototype D47446AE built 11:52 PM Eastern, environment package passed. The truck exit fix is included. Host vision and tree and fog selection now share fixed species heights from three animated phase medians rounded to 5 cm. Compy 0.40 m, Raptor 1.20, Pachy 1.35, Iguanodon 3.70, Para 3.90 and Rex 4.00. These are rig estimates. Range, hearing and damage rules unchanged. At 18 m with red light the three tallest now miss the synthetic range boundary.
+
+CrewPreview passed paired gait ze81ymtf, ambush g8mhmgl8, fog 044905 and tree 044919. A little of the animal remains visible before the head clears the bark. Controls 38/38, ecosystem 64/64. Listener capture 045004 caught a sprint sound while walking. Selecting gait from replicated server running state fixed the repeat in 045221. Guest hjme_hok passed. Six dirt walks measured median 2.83 dB below canopy and four leaf crouches 7.51 dB below. No gain change. Retest subjective mix on speakers. Use matching builds for co-op due to the new synchronized field.
+
+## December 13, 11:45 PM Eastern
+
+CrewPreview 044519-638 listener mix matched all six timber walk events and the canopy loop at 48 kHz. This checks Unity game output only. The 044400-829 eye sample captured all 18 idle, walk and run windows across six rigs. The 1.2 m proxy differs substantially from the eye joint heights of Compy and large animals. Ecosystem is comparing alternative ray heights offline before any change to detection or concealment.
+
 ## December 13, 11:41 PM Eastern
 
 CrewPreview 04:40:57 UTC passed paired-gait-11yegqra. Host and guest tracked one Iguanodon with advancing walk and leg motion over 1.431 m of common path into fog. This measures rig animation, not rendered pixels. Successful truck exit now normalizes held direction immediately. Controls 38/38 passed, including blocked exits. RecoveryPrototype remains 60C51158 pending next package. Its 04:39:05 UTC menu frames show the expected label in all three lobby views.

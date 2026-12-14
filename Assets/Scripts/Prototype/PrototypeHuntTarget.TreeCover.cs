@@ -52,8 +52,20 @@ namespace ClawCanopy.Prototype
         private float CoverSpeed => _cargo.SpeciesKey == "Raptor" ? StalkSpeed :
             _cargo.SpeciesKey == "Compsognathus" ? 1.65f : 1.2f;
 
-        private static bool FogScreens(Vector3 eye, Vector3 feet) =>
-            ForestFog.Transmission(eye, feet + Vector3.up * 1.2f) <= .35f;
+        // Fixed heights from the median idle, walk and run eye joints.
+        // Keep perception independent of render timing and animation bob.
+        internal float SightHeight => _cargo.SpeciesKey switch
+        {
+            "Compsognathus" => .4f,
+            "Pachycephalosaurus" => 1.35f,
+            "Iguanodon" => 3.7f,
+            "Parasaurolophus" => 3.9f,
+            "TRex" => 4f,
+            _ => 1.2f
+        };
+
+        private bool FogScreens(Vector3 eye, Vector3 feet) =>
+            ForestFog.Transmission(eye, feet + Vector3.up * SightHeight) <= .35f;
 
         private void LeaveTree()
         {
@@ -90,7 +102,7 @@ namespace ClawCanopy.Prototype
             if (!FindTree())
             {
                 Vector3 feet = transform.position;
-                if (!ForestFog.TryShelter(feet, _treeEye, _controller, out var fog)) return;
+                if (!ForestFog.TryShelter(feet, _treeEye, _controller, SightHeight, out var fog)) return;
                 Vector3 delta = Horizontal(fog - feet);
                 bool standing = delta.sqrMagnitude <= .0001f;
                 if (standing) fog = feet;
@@ -171,7 +183,7 @@ namespace ClawCanopy.Prototype
 
         private bool Screened(Collider trunk, Vector3 feet, Vector3 eye, Vector3 chest)
         {
-            Vector3 sight = feet + Vector3.up * 1.2f;
+            Vector3 sight = feet + Vector3.up * SightHeight;
             return Intercepts(trunk, eye, sight) && Intercepts(trunk, chest, sight) &&
                 Intercepts(trunk, eye, feet + Vector3.up * (_controller.height * .5f));
         }

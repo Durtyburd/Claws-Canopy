@@ -43,7 +43,7 @@ namespace ClawCanopy.Prototype
         private bool RaptorNoticed(PrototypePlayer player, Vector3 look)
         {
             Vector3 eye = player.ViewPosition;
-            Vector3 ray = transform.position + Vector3.up * 1.2f - eye;
+            Vector3 ray = transform.position + Vector3.up * SightHeight - eye;
             float length = ray.magnitude;
             if (!(length > .0001f) || !float.IsFinite(length)) return false;
             if (ForestFog.Transmission(eye, eye + ray) <= .35f) return false;

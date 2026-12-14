@@ -208,7 +208,7 @@ namespace ClawCanopy.Prototype
         internal static Vector3? shelter=null;
         internal static int searches;
         internal static float Transmission(Vector3 from,Vector3 to)=>sample?.Invoke(from,to) ?? 1f;
-        internal static bool TryShelter(Vector3 feet,Vector3 observerEye,CharacterController motor,out Vector3 goal)
+        internal static bool TryShelter(Vector3 feet,Vector3 observerEye,CharacterController motor,float sightHeight,out Vector3 goal)
         {
             searches++;
             goal=shelter ?? feet;

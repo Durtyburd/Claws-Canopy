@@ -1,0 +1,36 @@
+20261214-033357-204-UTC 15
+20261214-033916-665-UTC 15
+20261214-034301-643-UTC 15
+20261214-041156-690-UTC 15
+20261214-041216-634-UTC 15
+20261214-041244-128-UTC 15
+20261214-041437-568-UTC 15
+20261214-042502-115-UTC 15
+20261214-034516-222-UTC 15
+20261214-041923-372-UTC 15
+20261214-041942-407-UTC 15
+115 tree capsules 91 active grass boxes
+Raptor 33 nearest lane 42.6 within 33 0
+8 sites 230 grass 19 solid 1 fog 5 off/red/white 207 224 224 sprint radius 230 solid ray current-only/proxy-only -
+15 sites 225 grass 31 solid 27 fog 6 off/red/white 0 167 192 sprint radius 0 solid ray current-only/proxy-only -
+25 sites 213 grass 17 solid 40 fog 7 off/red/white 0 0 155 sprint radius 0 solid ray current-only/proxy-only -
+Iguanodon 11 nearest lane 49.98 within 33 0
+8 sites 78 grass 14 solid 0 fog 0 off/red/white 64 78 78 sprint radius 78 solid ray current-only/proxy-only [1, 0]
+15 sites 76 grass 12 solid 10 fog 1 off/red/white 0 53 65 sprint radius 0 solid ray current-only/proxy-only [2, 0]
+25 sites 69 grass 6 solid 20 fog 2 off/red/white 0 0 44 sprint radius 0 solid ray current-only/proxy-only [4, 0]
+Parasaurolophus 33 nearest lane 55.37 within 33 0
+8 sites 232 grass 17 solid 2 fog 2 off/red/white 212 228 228 sprint radius 232 solid ray current-only/proxy-only -
+15 sites 243 grass 9 solid 24 fog 4 off/red/white 0 210 215 sprint radius 0 solid ray current-only/proxy-only -
+25 sites 231 grass 11 solid 42 fog 10 off/red/white 0 0 169 sprint radius 0 solid ray current-only/proxy-only -
+TRex 11 nearest lane 58.29 within 33 0
+8 sites 77 grass 4 solid 0 fog 3 off/red/white 70 74 74 sprint radius 77 solid ray current-only/proxy-only -
+15 sites 72 grass 10 solid 9 fog 5 off/red/white 0 51 58 sprint radius 0 solid ray current-only/proxy-only -
+25 sites 65 grass 9 solid 16 fog 5 off/red/white 0 0 40 sprint radius 0 solid ray current-only/proxy-only -
+Compsognathus 55 nearest lane 40.28 within 33 0
+8 sites 374 grass 40 solid 13 fog 17 off/red/white 309 344 344 sprint radius 374 solid ray current-only/proxy-only [0, 2]
+15 sites 381 grass 36 solid 56 fog 28 off/red/white 0 267 297 sprint radius 0 solid ray current-only/proxy-only [3, 13]
+25 sites 377 grass 23 solid 102 fog 31 off/red/white 0 0 233 sprint radius 0 solid ray current-only/proxy-only [11, 17]
+Pachycephalosaurus 22 nearest lane 43.14 within 33 0
+8 sites 148 grass 15 solid 0 fog 0 off/red/white 133 148 148 sprint radius 148 solid ray current-only/proxy-only -
+15 sites 164 grass 27 solid 21 fog 0 off/red/white 0 120 143 sprint radius 0 solid ray current-only/proxy-only -
+25 sites 140 grass 14 solid 34 fog 2 off/red/white 0 0 95 sprint radius 0 solid ray current-only/proxy-only -

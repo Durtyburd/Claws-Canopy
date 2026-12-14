@@ -44,7 +44,7 @@ namespace ClawCanopy.Prototype
 
         // Only consider a short, supported approach that improves occlusion.
         // The caller owns search throttling and revalidation against current movement.
-        internal static bool TryShelter(Vector3 feet,Vector3 observerEye,CharacterController motor,out Vector3 goal)
+        internal static bool TryShelter(Vector3 feet,Vector3 observerEye,CharacterController motor,float sightHeight,out Vector3 goal)
         {
             goal=feet;
             if (!motor) return false;
@@ -53,7 +53,7 @@ namespace ClawCanopy.Prototype
                 var toward=(Vector3)b-feet;
                 toward.y=0;
                 if (toward.sqrMagnitude>(b.w+8)*(b.w+8)) continue;
-                Vector3 target=feet+Vector3.up*1.2f;
+                Vector3 target=feet+Vector3.up*sightHeight;
                 float before=Transmission(observerEye,target);
                 if (before<=.35f) return true;
                 foreach (float step in ShelterSteps)
@@ -63,7 +63,7 @@ namespace ClawCanopy.Prototype
                     var direction=Quaternion.AngleAxis(i==0 ? 0 : i==1 ? 32 : -32,Vector3.up)*toward.normalized;
                     var sample=feet+direction*Mathf.Min(step,toward.magnitude);
                     if (Vector3.Dot(sample-feet,observerEye-feet)>0 && (sample-observerEye).sqrMagnitude<25) continue;
-                    if (Transmission(observerEye,sample+Vector3.up*1.2f)>.35f ||
+                    if (Transmission(observerEye,sample+Vector3.up*sightHeight)>.35f ||
                         !ForestHabitat.CanStep(feet,sample,motor)) continue;
                     goal=sample;
                     return true;

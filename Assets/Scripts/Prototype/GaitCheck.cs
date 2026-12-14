@@ -26,6 +26,7 @@ namespace ClawCanopy.Prototype
         private readonly Dictionary<string, PrototypeHuntTarget> _actors = new();
         private readonly WaitForEndOfFrame _rendered = new();
         private string _folder, _result, _trace;
+        private string _eyeFile;
         private float _deadline, _previousDelta;
         private int _passed, _screens;
         private bool _finished;
@@ -77,6 +78,13 @@ namespace ClawCanopy.Prototype
             File.WriteAllText(_result, "RUNNING " + _folder);
             var args = Environment.GetCommandLineArgs();
             bool sweep = Array.IndexOf(args, "-cs-foot-sweep") >= 0;
+            if (Array.IndexOf(args, "-cs-eye-sample") >= 0)
+            {
+                Require(!sweep && Array.IndexOf(args, "-cs-step-audio") < 0 && Array.IndexOf(args, "-cs-field-motion") < 0,
+                    "Eye samples require the regular gait matrix");
+                _eyeFile = Path.Combine(_folder, "eyes.csv");
+                File.WriteAllText(_eyeFile, "species,phase,frame,normalized,clip,kind,path,under_head,active,x_m,y_m,z_m\n");
+            }
             Require(!sweep || (Array.IndexOf(args, "-cs-step-audio") < 0 && Array.IndexOf(args, "-cs-field-motion") < 0),
                 "Foot sweep requires a separate gait check");
             yield return null;
@@ -351,6 +359,41 @@ namespace ClawCanopy.Prototype
             File.AppendAllText(Path.Combine(_folder, "sweep.csv"), row + "\n");
         }
 
+        // Diagnostic pivots only. A rig can have no eye joints, or unused eye
+        // helpers after skin remapping. Keep all named candidates distinguishable.
+        private static Transform[] EyeMarkers(Animator animator, SkinnedMeshRenderer skin)
+        {
+            var rig = animator.GetComponentsInChildren<Transform>(true);
+            var head = Array.Find(skin.bones, b => b && b.name == "Head_M");
+            if (!head) head = Array.Find(rig, b => b.name == "Head_M");
+            Require(head, "Missing Head_M for eye sample");
+            var markers = new List<Transform> { head };
+            foreach (var t in rig)
+                if (t.name.IndexOf("eye", StringComparison.OrdinalIgnoreCase) >= 0) markers.Add(t);
+            return markers.ToArray();
+        }
+
+        private static string CsvField(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+
+        private static void SampleEyes(System.Text.StringBuilder rows, Transform root, Transform[] markers,
+            string species, string phase, float normalized, string clip)
+        {
+            // Rotate the world displacement into the actor's axes without
+            // dividing by root scale. Distances remain world metres.
+            Quaternion inverse = Quaternion.Inverse(root.rotation);
+            foreach (var marker in markers)
+            {
+                Vector3 p = inverse * (marker.position - root.position);
+                Require(float.IsFinite(p.sqrMagnitude), "Nonfinite eye sample");
+                string path = "";
+                for (var t = marker; t && t != root; t = t.parent)
+                    path = "/" + t.name + "[" + t.GetSiblingIndex() + "]" + path;
+                string kind = marker == markers[0] ? "head" : "eye_candidate";
+                rows.Append(FormattableString.Invariant(
+                    $"{species},{phase},{Time.frameCount},{normalized:R},{CsvField(clip)},{kind},{CsvField(path)},{(marker.IsChildOf(markers[0]) ? 1 : 0)},{(marker.gameObject.activeInHierarchy ? 1 : 0)},{p.x:R},{p.y:R},{p.z:R}\n"));
+            }
+        }
+
         private IEnumerator Exercise(string species, string prefix, float walk, float run)
         {
             Require(_actors.TryGetValue(species, out var actor), "Missing living host actor");
@@ -362,6 +405,7 @@ namespace ClawCanopy.Prototype
             // Keep production culling. Measure deformation independently of actor translation.
             var skin = Array.Find(actor.GetComponentsInChildren<SkinnedMeshRenderer>(), s => s.enabled);
             Require(skin && skin.enabled, "Missing rendered skin");
+            var markers = _eyeFile == null ? null : EyeMarkers(animator, skin);
             var baked = new Mesh();
             File.AppendAllText(_trace, $"{species} culling={animator.cullingMode} skin={skin.name}\n");
             var root = actor.transform;
@@ -388,6 +432,7 @@ namespace ClawCanopy.Prototype
                 int lastHash = 0;
                 Vector3[] baseline = null;
                 float maxMotion = 0, firstTime = 0;
+                var eyeRows = markers != null && phase != "Attack" ? new System.Text.StringBuilder() : null;
                 while (elapsed < 5)
                 {
                     // Apply input before LateUpdate, then read the rendered Animator, never its next state.
@@ -413,11 +458,14 @@ namespace ClawCanopy.Prototype
                     if (transition || info.fullPathHash != expected || clip == "<none>") { first = -1; continue; }
                     if (first < 0)
                     {
+                        eyeRows?.Clear();
                         first = info.normalizedTime;
                         firstTime = elapsed;
                         skin.BakeMesh(baked);
                         baseline = baked.vertices;
                     }
+                    if (eyeRows != null && elapsed-firstTime >= .1f && info.normalizedTime > first && skin.isVisible)
+                        SampleEyes(eyeRows, root, markers, species, phase, info.normalizedTime, clip);
                     if (elapsed-firstTime < .22f) continue;
                     if (info.normalizedTime <= first || (phase == "Attack" ? info.normalizedTime < .35f :
                         elapsed < (phase == "Run" ? .85f : .45f))) continue;
@@ -435,6 +483,11 @@ namespace ClawCanopy.Prototype
                     double rms = Math.Sqrt(squareSum/current.Length);
                     File.AppendAllText(_trace,$"{species} {phase} visible={skin.isVisible} rms={rms:F6} peak={maxMotion:F6}\n");
                     Require(rms > .0001 && skin.isVisible, "Frozen or hidden " + sample);
+                    if (eyeRows != null)
+                    {
+                        Require(eyeRows.Length > 0, "Missing settled eye samples " + sample);
+                        File.AppendAllText(_eyeFile, eyeRows.ToString());
+                    }
                     Capture(species + "-" + phase);
                     if (species == "Raptor" || species == "Compsognathus")
                         ExportFootPose(species, phase, actor, -1f);

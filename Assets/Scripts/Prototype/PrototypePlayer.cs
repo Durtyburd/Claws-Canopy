@@ -29,6 +29,7 @@ namespace ClawCanopy.Prototype
         public bool BeamActive => lightPowered && charge > 0 && IsAlive;
         public float FlashlightCharge => charge;
         [SyncVar] private bool low;
+        [SyncVar] private bool _runningSteps;
         [SyncVar] private int grassZones;
         [SyncVar] private uint truckId;
         [SyncVar] private uint winchId;
@@ -64,8 +65,8 @@ namespace ClawCanopy.Prototype
             // host rendering faster than physics use comparable displacement.
             _stepElapsed+=Time.deltaTime;
             if (_stepElapsed<.04f) return;
-            var v=(root-_stepOrigin)/_stepElapsed;
-            var gait=low ? StepGait.Crouch : v.x*v.x+v.z*v.z>22f ? StepGait.Sprint : StepGait.Walk;
+            // Interpolation and uneven physics ticks can make a walk look like a sprint.
+            var gait=low ? StepGait.Crouch : _runningSteps ? StepGait.Sprint : StepGait.Walk;
             // A guest's CharacterController is disabled. Use the same actual
             // support probe on both peers and ignore this player's own hull.
             bool floor=InteractionRay(root+Vector3.up*.32f,Vector3.down,out var hit,.56f,
@@ -486,7 +487,7 @@ namespace ClawCanopy.Prototype
             bool fresh = Time.time - _lastInput < 0.3f;
             bool launch = _jumpRequested;
             _jumpRequested = false;
-            if (!IsAlive || _truck || Seated || debugFlight) _jumping = false;
+            if (!IsAlive || _truck || Seated || debugFlight) { _jumping = false; _runningSteps = false; }
             if (!IsAlive) { CancelDragging("Player died"); LeaveTruck(); return; }
             if (_launchNotice != null && NetworkTime.time > _noticeUntil) _launchNotice = null;
             if (Seated) { TickChair(fresh); return; }
@@ -518,6 +519,7 @@ namespace ClawCanopy.Prototype
                 _controller.height = low ? 0.8f : 1.8f;
                 _controller.center = Vector3.up * (_controller.height / 2);
                 bool running = !CarryingCrew && fresh && _sprint && !low && stamina > 0 && _move.sqrMagnitude > 0 && !IsDragging;
+                _runningSteps = running;
                 stamina = Mathf.Clamp(stamina + Time.fixedDeltaTime * (running ? -18 : 12), 0, 100);
                 var move = Quaternion.Euler(0, _serverYaw, 0) * new Vector3(_move.x, 0, _move.y);
                 if (CarryingCrew) move *= .65f;

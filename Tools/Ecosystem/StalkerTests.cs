@@ -11,7 +11,7 @@ namespace ClawCanopy.Prototype
             a.motor.radius=.4203516f;
             a.motor.height=1.4970057f;
             a.motor.skinWidth=.08f;
-            person.LookDirection=(a.transform.position+Vector3.up*1.2f-person.ViewPosition).normalized;
+            person.LookDirection=(a.transform.position+Vector3.up*a.SightHeight-person.ViewPosition).normalized;
             return a;
         }
 

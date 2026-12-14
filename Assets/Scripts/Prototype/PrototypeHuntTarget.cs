@@ -335,7 +335,7 @@ namespace ClawCanopy.Prototype
 
         private bool HasSight(PrototypePlayer player)
         {
-            return PrototypeSight.CanSee(transform, transform.position + Vector3.up * 1.2f,
+            return PrototypeSight.CanSee(transform, transform.position + Vector3.up * SightHeight,
                 player, sightRange, halfFieldOfView);
         }
     }

@@ -202,7 +202,7 @@ namespace ClawCanopy.Prototype
             // LargeTarget.prefab sightRange and halfFieldOfView, same sensor height as HasSight.
             return animal && animal.isActiveAndEnabled && !animal.IsDead &&
                 Vector3.Distance(animal.transform.position, client.transform.position) <= 2.65f &&
-                PrototypeSight.CanSee(animal.transform, animal.transform.position + Vector3.up * 1.2f,
+                PrototypeSight.CanSee(animal.transform, animal.transform.position + Vector3.up * animal.SightHeight,
                     client, 22, 80);
         }
 

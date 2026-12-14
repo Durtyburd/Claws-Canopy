@@ -89,7 +89,7 @@ namespace ClawCanopy.Prototype
         }
 
         private static float Flat(Vector3 delta) => new Vector2(delta.x, delta.z).magnitude;
-        private Vector3 Sensor => actor.transform.position + Vector3.up * 1.2f;
+        private Vector3 Sensor => actor.transform.position + Vector3.up * actor.SightHeight;
         private Vector3 PlayerChest => player.transform.position + Vector3.up * (.55f * player.EyeHeight);
         private float Transmission => ForestFog.Transmission(player.ViewPosition, Sensor);
         private bool Sight => PrototypeSight.CanSee(actor.transform, Sensor, player, 22, 80);

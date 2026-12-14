@@ -146,7 +146,7 @@ namespace ClawCanopy.Prototype
         }
 
         private bool Seen(PrototypePlayer p) =>
-            PrototypeSight.CanSee(actor.transform, Feet + Vector3.up * 1.2f, p, 22, 80);
+            PrototypeSight.CanSee(actor.transform, Feet + Vector3.up * actor.SightHeight, p, 22, 80);
 
         private void Stage()
         {
@@ -201,7 +201,7 @@ namespace ClawCanopy.Prototype
                 Mathf.Abs(client.transform.position.x + 109) < .1f &&
                 host.ExposedOnFoot && client.ExposedOnFoot, "Observer moved");
             if (!Hosting) return;
-            float margin = Vector3.Distance(Feet + Vector3.up * 1.2f, client.ViewPosition) - 22 * client.Visibility;
+            float margin = Vector3.Distance(Feet + Vector3.up * actor.SightHeight, client.ViewPosition) - 22 * client.Visibility;
             // XZ alone also bounds both chest and head rays from below.
             margin = Mathf.Min(margin, Feet.z - client.transform.position.z - 22 * client.Visibility);
             report.guestRangeMargin = Mathf.Min(report.guestRangeMargin, margin);
@@ -365,7 +365,7 @@ namespace ClawCanopy.Prototype
                 report.hostSeen = Seen(host);
                 Require(report.hostSeen && motor.isGrounded && !actor.Animal.NeedsAttention &&
                     !actor.TreeGoal.HasValue && Vector3.Dot(host.LookDirection,
-                    (Feet + Vector3.up * 1.2f - host.ViewPosition).normalized) > .9f,
+                    (Feet + Vector3.up * actor.SightHeight - host.ViewPosition).normalized) > .9f,
                     "Expected fresh neutral animal with real sight of host");
             }
             yield return Barrier("bound-" + report.actor);

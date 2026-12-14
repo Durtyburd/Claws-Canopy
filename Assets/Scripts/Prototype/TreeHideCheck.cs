@@ -103,7 +103,7 @@ namespace ClawCanopy.Prototype
         }
 
         private bool SeesPlayer() => PrototypeSight.CanSee(actor.transform,
-            actor.transform.position + Vector3.up * 1.2f, player, 22, 80);
+            actor.transform.position + Vector3.up * actor.SightHeight, player, 22, 80);
 
         // Screen the initial poses only. The brain must find its own route and trunk.
         private bool StagePair(int angle, int flank)

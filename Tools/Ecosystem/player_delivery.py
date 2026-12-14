@@ -1,7 +1,8 @@
-"""python -B Tools/Ecosystem/player_delivery.py <PlayerDeliveryChecks/run>
+"""python -B Tools/Ecosystem/player_delivery.py <PlayerDeliveryChecks/run or PlayerLiveDeliveryChecks/run>
 0 one paid mapped launch and an empty retry, 1 adverse trial, 2 invalid capture.
 """
 import csv
+from collections import Counter
 from itertools import groupby
 import json
 import math
@@ -131,14 +132,116 @@ def audit_delivery(r, d, motion, inputs, rows):
     return 0
 
 
+def flag(value):
+    require(value in ("True", "False"), "invalid observation flag")
+    return value == "True"
+
+
+def audit_live(folder, r, motion, inputs, extra):
+    meta = dict(line.split("=", 1) for line in (folder/"wildlife.txt").read_text(encoding="utf-8-sig").splitlines())
+    seed, count = int(meta["seed"]), int(meta["actors"])
+    require("live wildlife" in r["scope"] and meta["outcome"] == r["outcome"] and
+            meta["cargo"] == (r.get("cargoId") or "") and int(meta["net"]) == r["netId"] and not meta["error"],
+            "live outcome or cargo mismatch")
+    with (folder/"exposure.csv").open(encoding="utf-8-sig", newline="") as stream:
+        log = list(csv.DictReader(stream))
+    require(log[0]["sample"] == "initial" and log[-1]["sample"] == "terminal" and
+            finite(log[-1]["health"]) == finite(meta["health"]), "exposure bounds")
+    times = [finite(e["time"]) for e in log]
+    first = {}
+    previous = {}
+    for i, e in enumerate(log):
+        require(int(e["seed"]) == seed and int(e["operator"]) == int(log[0]["operator"]) > 0 and
+                int(e["truck"]) == int(log[0]["truck"]) > 0 and (not i or 0 <= times[i]-times[i-1] < .0202),
+                "exposure continuity")
+        require(0 <= finite(e["truckHealth"]) <= 1 and finite(e["health"]) >= 0 and
+                finite(e["impact"]) >= 0 and int(e["driver"]) in (0, int(e["truck"])), "invalid vitals")
+        for k in ("invulnerable", "exposed", "inShip"):
+            flag(e[k])
+        for k in ("health", "truckHealth", "impact", "invulnerable"):
+            if e[k] != previous.get(k, e[k]):
+                first.setdefault(k, (e["phase"], e["tick"], round(times[i]-times[0], 3), previous[k], e[k]))
+        previous = e
+    print("seed", seed, "outcome", r["outcome"], "first changes (phase, tick, elapsed s, from, to)", first)
+    print("minimum HP", min(finite(e["health"]) for e in log), "minimum truck fraction",
+          min(finite(e["truckHealth"]) for e in log), "peak impact", max(finite(e["impact"]) for e in log),
+          "peak while driving", max((finite(e["impact"]) for e in log if int(e["driver"])), default=0),
+          "invulnerable samples", sum(flag(e["invulnerable"]) for e in log))
+    route = motion + extra
+    crew = inputs + extra
+    samples = [e for e in log if e["sample"] == "roster"]
+    if not route and r["outcome"] == "operator-down":
+        require(finite(meta["health"]) == 0 and int(meta["tick"]) == 0 and not crew, "setup loss")
+        print("Operator down before first route sample")
+        return
+    require(len(samples) == len(route)+1 and len(route) == len(crew) == int(meta["tick"]) and
+            samples[-1]["phase"] == meta["phase"] and count > 0, "wildlife duration")
+    seen, previous_pos, travel, nearest = {}, {}, {}, {}
+    modes = Counter()
+    exposed = 0
+    with (folder/"wildlife.csv").open(encoding="utf-8-sig", newline="") as stream:
+        records = iter(csv.DictReader(stream))
+        for tick, e in enumerate(samples):
+            require(int(e["tick"]) == tick, "observation tick")
+            on_foot = flag(e["exposed"]) and not flag(e["inShip"])
+            if tick:
+                a, b = route[tick-1], crew[tick-1]
+                require(e["phase"] == a["phase"] and abs(finite(e["time"])-a["time"]) < .0001 and
+                        int(e["operator"]) == b["operator"] and int(e["truck"]) == b["truck"] and
+                        int(e["driver"]) == b["driver"], "exposure join")
+                exposed += on_foot
+            ids = set()
+            for _ in range(count):
+                w = next(records, None)
+                require(w and all(w[k] == e[k] for k in ("tick", "time", "phase", "seed", "operator", "health")),
+                        "wildlife row gap or mismatch")
+                net = int(w["net"])
+                require(net > 0 and net not in ids and net not in (r["netId"], int(e["operator"]), int(e["truck"]))
+                        and w["species"] and seen.setdefault(net, w["species"]) == w["species"], "roster identity")
+                ids.add(net)
+                alive, active = flag(w["alive"]), flag(w["active"])
+                if w["mode"] == "Missing":
+                    require(not alive and not active, "missing actor marked active")
+                    continue
+                pos = tuple(finite(w[k]) for k in "xyz")
+                if not alive:
+                    continue
+                require(active and w["mode"], "living wildlife paused or mode absent")
+                if tick:
+                    modes[w["mode"]] += 1
+                    if net in previous_pos:
+                        travel[net] = travel.get(net, 0) + math.dist(pos[::2], previous_pos[net][::2])
+                    for label, source, prefix, key in (("operator", b, "p", "playerRange"), ("truck", a, "", "truckRange")):
+                        distance = finite(w[key])
+                        require(abs(distance-math.dist(pos, [source[prefix+k] for k in "xyz"])) < .002, "range mismatch")
+                        event = (distance, net, w["species"], tick, e["phase"], w["mode"])
+                        nearest[label] = min(nearest.get(label, event), event)
+                        if label == "operator" and on_foot:
+                            nearest["exposed"] = min(nearest.get("exposed", event), event)
+                    previous_pos[net] = pos
+            require(len(seen) == count, "changed roster")
+        require(next(records, None) is None, "extra wildlife rows")
+    print("staged cargo net", r["netId"], "other actors", seen, "live route modes", dict(modes))
+    print("roster", count, "living actors with XZ movement", sum(v > 0 for v in travel.values()),
+          "summed XZ metres", round(sum(travel.values()), 2), "exposed route ticks", exposed,
+          "closest (m, net, species, tick, phase, mode)", nearest)
+    if r["outcome"] == "player-delivered":
+        require(sum(travel.values()) > 0 and any(k != "Inactive" for k in modes), "no measured live movement")
+
+
 def verify(folder):
     r, d = [json.loads((folder / (k+".json")).read_text(encoding="utf-8-sig")) for k in ("result", "delivery")]
     require(r["complete"] and not r["error"] and r["run"] == folder.name and r["outcome"] and
             (folder / "result.txt").read_text(encoding="utf-8-sig").strip() == "PASS capture only " + r["outcome"],
             "incomplete capture or mismatched folder")
     path = folder / "delivery.csv"
-    return audit_delivery(r, d, read_csv(folder / "motion.csv"), read_csv(folder / "input.csv"),
-                          continuation(path) if path.exists() else [])
+    motion, inputs = read_csv(folder / "motion.csv"), read_csv(folder / "input.csv")
+    rows = continuation(path) if path.exists() else []
+    if "live wildlife" in r["scope"] or folder.parent.name == "PlayerLiveDeliveryChecks" or (folder/"wildlife.txt").exists():
+        audit_live(folder, r, motion, inputs, rows)
+        if not motion and not rows and r["outcome"] == "operator-down":
+            return 1
+    return audit_delivery(r, d, motion, inputs, rows)
 
 
 if __name__ == "__main__":

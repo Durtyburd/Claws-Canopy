@@ -1,5 +1,36 @@
 # Raptor bed clearance
 
+## Single-load rotations with three measured BDF1 poses
+
+Run `python -B Tools/Art/BedFit/rotation.py` for the bounded screen and `python -B Tools/Art/BedFit/witness.py` for the specific examples below. The latter is independent of search timing. Only the frozen mesh is transformed. No articulation, capacity, deck envelope or overhang policy changes. A yaw preserves the arriving roll and pitch. Tipping about truck X or Z first changes how the whole body rests. Neither move is performed by the existing slot logic.
+
+The grid includes both envelope endpoints and keeps the full mesh within X ±1.3042, Z −3.10 to 0. Each placement puts the lowest vertex at chassis Y 1.60. The static screen requires at least one lowest vertex over the chassis footprint X ±1.30 and Z ±2.60 and no strict triangle crossing with the truck shell. This is a geometric check only. Motion columns retain static survivors with XZ containment and no detected shell crossing at turn, camp and dock. The final column additionally requires every minimum Y ≥1.60 with no allowance for submillimetre error. Gaps were rounded to 0.0001 mm for the grid comparison. No minimum-height correction is applied while moving.
+
+| Run | Orientation | Tested | Low point off chassis | Static clear | Motion shell clear | Motion shell + top |
+|---|---|---:|---:|---:|---:|---:|
+| 130318-122 | Yaw | 1,002 | 0 | 97 | 63 | 0 |
+| 130501-311 | Yaw | 2,816 | 6 | 64 | 38 | 0 |
+| 130518-711 | Yaw | 2,040 | 0 | 58 | 44 | 0 |
+| 130318-122 | Tipped, partial | 2,078 | 180 | 155 | 124 | 6 |
+| 130501-311 | Tipped, partial | 1,766 | 189 | 130 | 82 | 0 |
+| 130518-711 | Tipped, partial | 2,110 | 329 | 66 | 40 | 6 |
+
+Yaw search completed at 15° increments and ≤120 mm translation steps. Tipped search used 30° yaw steps and ≤180 mm translation steps after X rotations −90°, −45°, +45°, +90°, 180° or Z rotations ±45°, ±90°. Each run and mode was capped at 25 seconds of search or 6,000 placements. Tipped runs reached the time cap during the 38th, 63rd and 67th candidate orientation respectively, so counts depend on machine speed. Untested combinations remain open.
+
+The motion model transforms each replacement orientation by the measured truck-local root rotation delta, then adds the measured COM displacement from secured. Replaying each original mesh this way reproduces all recorded points within 0.1 mm. A second check in witness.py adds (rotation delta minus identity) times the slot displacement from stock, approximating the effect of changing the lever arm. Neither model simulates actual truck response or motion between photos.
+
+| Run | Yaw | Candidate COM (m) | Camp Y below top, fixed / adjusted offset (mm) | Downward shell distance at lowest vertex, secured |
+|---|---:|---|---|---:|
+| 130318-122 | +30° | (−0.17374, 2.53560, −1.32550) | 0.182 / 0.282 | 65 mm |
+| 130501-311 | +75° | (+0.20325, 2.47866, −1.64137) | 0.197 / 0.338 | 61 mm |
+| 130518-711 | +75° | (−0.04574, 2.50713, −1.68297) | 0.137 / 0.213 | 51 mm |
+
+These examples stay inside the envelope with no detected shell crossing under either offset model. They miss the strict top gate and leave a visible surface gap under the measured low point. A single downward ray does not measure minimum distance over the whole body. Raising the body further would remove the initial chassis contact.
+
+Tipping −90° about X then yawing +30° on 130318 cleared the first model, but the adjusted offset crossed truck face 1482 at turn and camp. The −90° X, +90° yaw case on 130518 passed both shell and height checks. Its lowest point began only 0.8 mm inside the rear chassis edge and moved 46–54 mm beyond that edge at turn and camp. Vehicle envelope containment alone misses this loss of support.
+
+For all three meshes at all ten initial tilt choices, witness.py projects the vertices within 1 mm of minimum Y onto the horizontal direction from the recorded cargo root COM to the lowest vertex. Every projection was positive, even including vertices off the chassis. Minimum separation across the 30 cases was 60.69 mm. The yaw-only separations were 350, 191 and 319 mm. Yaw and translation preserve this separation, so no sampled skin contact patch surrounds the anchor projection. This is a balance warning. BDF1 does not establish the complete mass-weighted articulated COM, physical contact manifold or restraint forces. Secured cargo is kinematic and ignores truck contacts. No independently supported in-motion fit was demonstrated. The evidence supports geometric clearance for one body in some rotated poses only.
+
 From the project root run `python -B Tools/Art/BedFit/screen.py`. Uses the current scene, winch slots, truck_sightlines GLB transform and existing CrewPreview captures. Distances are metres in truck axes (+Z toward cab). No scene or game writes.
 
 ## Truck geometry

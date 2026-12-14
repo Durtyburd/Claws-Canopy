@@ -10,7 +10,7 @@ function Get-PodSnippet($source, $pattern) {
     if ($matchesFound.Count -ne 1) { throw "Review pod HUD source for $pattern" }
     $matchesFound[0].Value
 }
-$methods = foreach ($name in 'DrawFieldPrompts','AimedPrompt') {
+$methods = foreach ($name in 'DrawFieldPrompts','AimedPrompt','HookAimHint') {
     Get-PodSnippet $hud "(?s)private \w+ $name\(.*?\n        \}"
 }
 $bay = Get-Content (Join-Path $root 'PrototypeDeliveryBay.cs') -Raw
@@ -21,8 +21,13 @@ if ($bay -notmatch 'if\s*\(run\.LaunchTime\s*>\s*0\s*&&\s*NetworkTime\.time\s*-\
     (Get-Content (Join-Path $root '../Economy/PrototypeRun.cs') -Raw) -notmatch '\[SyncVar\]\s+internal double LaunchTime;') {
     throw 'Review replicated launch timestamp and server lockout.'
 }
-$atBase = Get-PodSnippet (Get-Content (Join-Path $root 'PrototypePlayer.cs') -Raw) 'public bool IsAtBase\s*=>[^;]+;'
-$reach = Get-PodSnippet (Get-Content (Join-Path $root 'PrototypePlayer.Drag.cs') -Raw) 'private const float DragAcquireRange\s*=[^;]+;'
+$player = Get-Content (Join-Path $root 'PrototypePlayer.cs') -Raw
+$drag = Get-Content (Join-Path $root 'PrototypePlayer.Drag.cs') -Raw
+$atBase = Get-PodSnippet $player 'public bool IsAtBase\s*=>[^;]+;'
+$reach = Get-PodSnippet $drag 'private const float DragAcquireRange\s*=[^;]+;'
+$handle = Get-PodSnippet $drag '(?s)private bool HandleBodyUse\(.*?\n        \}'
+$hold = Get-PodSnippet $drag '(?s)private const float HookHoldSeconds\s*=.*?internal float HookHoldProgress\s*=>[^;]+;'
+$dispatch = Get-PodSnippet $player 'if \(!HandleBodyUse\(usePressed, useHeld\) && usePressed\) CmdAction\(0\);'
 
 $source = @"
 using System;
@@ -31,6 +36,11 @@ public class PodHints {
     struct Vector3 {
         public float x,z;
         public Vector3(float x,float y,float z){this.x=x;this.z=z;}
+        public static Vector3 forward=>new Vector3(0,0,1);
+    }
+    struct Quaternion {
+        public static Quaternion Euler(float x,float y,float z)=>default;
+        public static Vector3 operator *(Quaternion q,Vector3 v)=>v;
     }
     class Node {
         public Node transform => this;
@@ -45,9 +55,16 @@ public class PodHints {
     }
     class PrototypeTruck : Node { public bool IsDriven=false; }
     class PrototypeWinch {}
+    class PrototypeHuntTarget { public bool IsDead=>true; }
+    class PrototypeCarcass : Node {
+        public uint netId=>7;
+        public bool isKinematic;
+        public PrototypeCarcass Body=>this;
+        public T GetComponent<T>() where T:class=>new PrototypeHuntTarget() as T;
+    }
     class Collider : Node {
         public string name;
-        public PrototypeDeliveryBay parent;
+        public Node parent;
         public T GetComponentInParent<T>() where T:class => parent as T;
     }
     enum QueryTriggerInteraction { Ignore }
@@ -60,9 +77,12 @@ public class PodHints {
     }
     bool onPad, Seated, CarryingCrew;
     bool OnCargoPad()=>onPad;
-    bool AimedCrewBody()=>false;
+    bool aimedCrew;
+    bool AimedCrewBody()=>aimedCrew;
     bool InShip=>false; bool isServer; bool debugFlight=>false;
-    bool IsDragging, _dragHeld, pending;
+    bool _dragHeld;
+    PrototypeCarcass DraggedCarcass;
+    bool IsDragging=>DraggedCarcass!=null;
     float _gripLostUntil=>0;
     string DragAttemptHint()=>"Attempt";
     int truckId;
@@ -74,7 +94,6 @@ public class PodHints {
     Manager Session=>null;
     PrototypeWinch NearestHudWinch()=>null;
     string RecoveryHint(PrototypeWinch w,bool d)=>null;
-    string HookAimHint(Collider c)=>pending?"Re-aim":null;
     string BodyHint(Collider c,bool near,PrototypeWinch w)=>null;
     enum FieldAction { Use,Brake,Drag,Light,Deploy,Buy,Service,Sprint,Forward }
     string KeyName(FieldAction a)=>"["+a+"]";
@@ -86,10 +105,10 @@ public class PodHints {
         public float y=>0; public Input current=>this;
     }
     Input Keyboard=new Input(), Mouse=new Input();
-    static class Time {public static float unscaledTime=>1;}
+    static class Time {public static float unscaledTime=1;}
     static class Mathf {
         public static float Abs(float f)=>Math.Abs(f);
-        public static float Clamp01(float f)=>f;
+        public static float Clamp01(float f)=>Math.Clamp(f,0,1);
         public static float Min(float a,float b)=>Math.Min(a,b);
     }
     class Rect {public Rect(params float[] values){}}
@@ -98,7 +117,22 @@ public class PodHints {
     void Block(Rect r,Color32 c){}
     $atBase
     $reach
+    $hold
+    $handle
     $($methods -join [Environment]::NewLine)
+
+    // Observe the real local dispatch boundary, not server acceptance. Crew
+    // pickup/drop and station use all share CmdAction(0). No RPC is executed.
+    float _yaw=0, _pitch=0;
+    string sent;
+    void CmdAction(int action)=>sent+="Use"+action;
+    void CmdBodyUse(uint id,bool hook,bool dropping,float yaw,float pitch)=>
+        sent+=(hook?"Hook":dropping?"Drop":"Grip")+id;
+    string InputEdge(bool usePressed,bool useHeld) {
+        sent="";
+        $dispatch
+        return sent;
+    }
 
     Dictionary<int,string> rows=new Dictionary<int,string>();
     void Prompt(int y,string text,bool warning=false)=>rows.Add(y,(warning?"!":"")+text);
@@ -135,29 +169,66 @@ public class PodHints {
             run.LaunchTime=0;
             Frame("OrbitalButton");
             Check(Has(620,"[Use]") && Has(503,"kills"),peer+" initial zero timestamp");
-            foreach (bool raw in new[]{true,false}) {
-                Keyboard.isPressed=raw;
-                _dragHeld=!raw;
+            foreach (var drag in new[]{(raw:true,held:false),(raw:false,held:true),(raw:true,held:true)}) {
+                Keyboard.isPressed=drag.raw;
+                _dragHeld=drag.held;
                 Frame("OrbitalButton");
                 Check(Has(503,"kills") && Has(620,"[Use]  Launch cargo"),peer+" switch while attempting drag");
+                Check(InputEdge(true,true)=="Use0" && _pendingBody==0 && InputEdge(false,false)=="",
+                    peer+" unclaimed drag leaves switch Use available exactly once");
+                Frame();
+                Check(Has(620,"Attempt") && !rows.ContainsKey(503) && !rows.ContainsKey(542),
+                    peer+" looking away restores unclaimed drag attempt");
                 Frame("OrbitalButton",4.01f);
                 Check(Has(620,"Attempt"),peer+" distant switch retains drag attempt");
-                IsDragging=true;
+                var cargo=new PrototypeCarcass{isKinematic=!host};
+                DraggedCarcass=cargo;
                 DragStatus="Holding cargo";
                 Frame("OrbitalButton");
-                Check(Has(620,"Holding cargo"),peer+" held cargo priority");
-                IsDragging=false;
-                pending=true;
+                Check(Has(620,"Holding cargo") && Has(503,"kills") && InputEdge(true,true)=="" &&
+                    _pendingBody==cargo.netId,peer+" held cargo priority");
                 Frame("OrbitalButton");
-                Check(Has(620,"Re-aim"),peer+" pending interaction priority");
-                pending=false;
+                Check(Has(620,"Re-aim at held body") && Has(620,"Release [Use] early to drop") &&
+                    InputEdge(false,false)=="Drop7" && _pendingBody==0,peer+" tap drops claim over switch");
+                DraggedCarcass=null;
+
+                // Press on a simulated limb first. Move aim to the switch during
+                // the same press and ensure neither tap nor hold changes target.
+                foreach(bool hold in new[]{false,true}) {
+                    first=new Collider{name="Limb",parent=cargo};
+                    distance=2;
+                    Check(InputEdge(true,true)=="" && _pendingBody==cargo.netId,peer+" body pinned on press");
+                    Frame("OrbitalButton");
+                    Check(Has(503,"kills") && Has(620,"Release [Use], then re-aim") &&
+                        !Has(620,"Launch cargo"),peer+" pending interaction priority");
+                    if(hold) Time.unscaledTime+=HookHoldSeconds+.01f;
+                    Check(InputEdge(false,hold)==(hold?"Hook7":"Grip7") && _pendingBody==0 &&
+                        InputEdge(false,false)=="",peer+" pending body command never becomes station Use");
+                }
+                CarryingCrew=true;
+                Frame("OrbitalButton");
+                Check(Has(503,"kills") && Has(620,"put down") && Has(659,"Clear pad") &&
+                    InputEdge(true,true)=="Use0" && _pendingBody==0,peer+" crew drop keeps generic Use");
+                CarryingCrew=false;
+                aimedCrew=true;
+                Frame("OrbitalButton");
+                Check(Has(503,"kills") && Has(620,"recover crewmate") &&
+                    InputEdge(true,true)=="Use0" && _pendingBody==0,peer+" crew pickup keeps generic Use");
+                aimedCrew=false;
                 run.LaunchTime=10;
                 NetworkTime.time=11;
                 Frame("OrbitalButton");
-                Check(Has(620,"Launch in progress"),peer+" busy switch during drag attempt");
+                Check(Has(620,"Launch in progress") && Has(503,"kills") && InputEdge(true,true)=="Use0" &&
+                    _pendingBody==0,peer+" busy switch still routes retry through Use");
                 _launchNotice="Launch in progress";
                 Frame("OrbitalButton");
                 Check(Has(542,"Launch in progress") && !rows.ContainsKey(620),peer+" busy shown once");
+                Frame();
+                Check(Has(542,"Launch in progress") && !rows.ContainsKey(503) && Has(620,"Attempt"),
+                    peer+" look away retains only personal busy notice and drag attempt");
+                NetworkTime.time=14;
+                Frame("OrbitalButton");
+                Check(Has(620,"[Use]  Launch cargo") && !rows.ContainsKey(542),peer+" ready again under drag");
                 _launchNotice=null;
                 run.LaunchTime=0;
                 Keyboard.isPressed=_dragHeld=false;

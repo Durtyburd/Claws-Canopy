@@ -87,3 +87,38 @@ The verifier returned 0. This run repeated the mapped pickup, drive, supported e
 The verifier rejected 24 individually altered in-memory copies, including broken tick continuity, wrong identity, missing landing support, wrong first hit, premature retry, missing despawn and duplicate payment. The archived files were unchanged.
 
 This was one focused Windows development run with mapped virtual keys, staged pickup, paused wildlife and a slotless solo host with its listener off. The fixture used ordinary player controls after staging. The run leaves physical keyboard input, remote replication, active wildlife interference, contract bonuses and visible cargo clipping unverified.
+
+## Live wildlife during delivery
+
+The focused solo preview used `-csdev -cs-player-delivery-check -cs-live-wildlife`. The listener stayed off and no save slot was used. The host chose seed `-1190638176`. Replay the recorded evidence from the project root with
+
+```powershell
+python -B Tools/Ecosystem/player_delivery.py Builds/CrewPreview/PlayerLiveDeliveryChecks/20261214-142518-561-UTC
+```
+
+The verifier returned 0. The fixture paused only the selected Raptor **net 4** for pickup staging. Cargo `c77e4ce48ced4844a65ed6bc97ff7176` followed the mapped route to launch, paid $90 once and despawned. The empty retry 4.066 s later gave no additional credit.
+
+### Wildlife activity
+
+The initial observation and 3,266 route ticks each contained the same 14 unrelated actors. The verifier joins the roster to the operator, truck, phase, fixed time and seed, excludes the staged ID, checks living actors remain enabled and recomputes 3D ranges. It requires movement and a recorded active branch for a successful live run. The per-actor audit below excludes the setup-to-pickup interval and sums successive horizontal movements.
+
+| Species | Network IDs | XZ path in metres, in ID order |
+|---|---|---|
+| Raptor | 5, 6 | 61.00, 76.68 |
+| Iguanodon | 7 | 36.74 |
+| Parasaurolophus | 8, 9, 10 | 60.17, 49.95, 57.64 |
+| T. rex | 11 | 61.79 |
+| Compsognathus | 12–16 | 67.99, 57.89, 78.66, 62.23, 62.71 |
+| Pachycephalosaurus | 17, 18 | 65.69, 63.02 |
+
+All 45,724 route observations were alive and enabled. The last recorded AI branch was Ecology in 43,624 observations and Cover in 2,100 (5, 12 and 16). Together the animals travelled 862.15 m. Each reached at least 18.47 m from its first recorded route position. A branch label reports the latest update and cannot establish the number of fresh decisions.
+
+### Exposure and damage
+
+The operator was exposed on foot outside the ship for 1,720 route ticks (34.40 simulated seconds). The closest living animal to the operator was Parasaurolophus 10 at 45.156 m on walk tick 2182. The closest to the truck was Parasaurolophus 8 at 46.414 m on drive tick 827. These are distances between transform positions. They do not establish line of sight or aggression.
+
+From before the 0.65 s setup wait through the terminal sample, recorded HP stayed at 100 and truck health at 100%. Effective invulnerability was off. Sampled impact magnitude stayed zero, including while driving. The verifier reports first changes with phase, tick and elapsed simulation time separately from payment. Sampling can miss transients between records. This seed demonstrates normal delivery alongside moving wildlife. Close interference, damage recovery and remote play remain untested here.
+
+The separate capture `20261214-142626-555-UTC` (seed 62925097) also paid $90 once for staged Raptor 4, cargo `825dd2c90b73405aac2558f37ba1e6a3`. All 14 unrelated actors moved, totalling 979.98 m over 3,265 route ticks. During 1,725 exposed ticks the closest was Compsognathus 16 at 67.666 m. The nearer 60.023 m Raptor observation occurred while driving. No health or impact changes were recorded.
+
+Five in-memory controls on the first capture confirmed rejection of the staged ID in the roster, a disabled living animal, a changed seed, all modes marked inactive and a missing final observation.

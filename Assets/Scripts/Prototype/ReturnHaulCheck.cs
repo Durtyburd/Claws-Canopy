@@ -158,6 +158,7 @@ namespace ClawCanopy.Prototype
             var args=Environment.GetCommandLineArgs();
             bool rex=args.Contains("-cs-rex-return-check");
             bool delivery=args.Contains("-cs-player-delivery-check");
+            int live=args.Count(x=>x=="-cs-live-wildlife");
             bool dock=delivery || args.Contains("-cs-player-dock-check");
             bool player=dock || args.Contains("-cs-player-return-check");
             string flag=delivery ? "-cs-player-delivery-check" : dock ? "-cs-player-dock-check" : player ? "-cs-player-return-check" :
@@ -165,14 +166,15 @@ namespace ClawCanopy.Prototype
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
             int rexBind=args.Count(x=>x=="-cs-rex-bind");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
-                (player && (rex || bedFit!=0 || rexBind!=0)) ||
+                live>(delivery ? 1 : 0) || (player && (rex || bedFit!=0 || rexBind!=0)) ||
                 bedFit>(rex ? 0 : 1) || rexBind>(rex ? 1 : 0) ||
                 args.Count(x=>x=="-csdev")!=1 || args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase)
-                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind")) return;
+                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind" && x!="-cs-live-wildlife")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
             check._playerRoute=player;
             check._playerDock=dock;
             check._playerDelivery=delivery;
+            check._liveWildlife=live==1;
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
@@ -197,7 +199,7 @@ namespace ClawCanopy.Prototype
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
             _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,
-                _playerDelivery ? "PlayerDeliveryChecks" : _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
+                _liveWildlife ? "PlayerLiveDeliveryChecks" : _playerDelivery ? "PlayerDeliveryChecks" : _playerDock ? "PlayerDockChecks" : _playerRoute ? "PlayerReturnChecks" :
                 Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
             while (!_done)
@@ -205,6 +207,12 @@ namespace ClawCanopy.Prototype
                 try
                 {
                     if (_host) Require(_manager && (_manager.SaveCheckClosed && !NetworkServer.listen),"Isolation lost");
+                    if (_liveWildlife && _exposure!=null && _operator && !_operator.IsAlive)
+                    {
+                        Outcome("operator-down","Lost operator after "+_wildPhase);
+                        Finish(null);
+                        yield break;
+                    }
                     if (!work.MoveNext())
                     {
                         Require(!string.IsNullOrEmpty(_report.outcome),"No terminal outcome");
@@ -219,6 +227,11 @@ namespace ClawCanopy.Prototype
 
         private void Update()
         {
+            if (!_done && _liveWildlife && _exposure!=null && _wildTick==0)
+            {
+                try { SampleExposure("setup"); }
+                catch (Exception e) { Finish(e.ToString()); return; }
+            }
             if (!_done && Time.realtimeSinceStartup>_deadline) Finish("180 s capture watchdog");
         }
         private void OnDisable()
@@ -232,6 +245,11 @@ namespace ClawCanopy.Prototype
             _done=true;
             try
             {
+                if (_liveWildlife && _exposure!=null && _operator && _truck)
+                {
+                    try { SampleExposure("terminal"); }
+                    catch (Exception e) { error+=" terminal observation "+e; }
+                }
                 _trace?.Dispose();
                 if (_playerRoute) EndPlayerCapture();
                 else
@@ -259,6 +277,7 @@ namespace ClawCanopy.Prototype
             {
                 _report.error=error??"";
                 _report.complete=error==null;
+                if (_liveWildlife) WriteWildResult();
                 if (_playerDelivery) File.WriteAllText(Path.Combine(_folder,"delivery.json"),JsonUtility.ToJson(_delivery,true));
                 if (Rex) File.WriteAllText(Path.Combine(_folder,"tow.json"),JsonUtility.ToJson(_tow,true));
                 File.WriteAllText(Path.Combine(_folder,"result.json"),JsonUtility.ToJson(_report,true));
@@ -304,18 +323,24 @@ namespace ClawCanopy.Prototype
             _run=_manager.Run;
             Require(_operator && _operator.InShip && _manager.SaveCheckClosed && !NetworkServer.listen,"Initial crew");
             _manager.BeginOrEndNight(_operator);
+            if (_liveWildlife)
+            {
+                _truck=FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None).Single();
+                BeginExposure();
+            }
             yield return new WaitForSeconds(.65f);
             CheckNight();
-            _truck=FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None).Single();
+            if (!_liveWildlife) _truck=FindObjectsByType<PrototypeTruck>(FindObjectsSortMode.None).Single();
             _winch=_truck.GetComponent<PrototypeWinch>();
             _bay=PrototypeDeliveryBay.Current;
             Require(_bay && _winch && !_winch.Target && _winch.SecuredCount==0 && !_truck.IsDriven,"Empty truck");
             _pad=new Vector3(_bay.transform.position.x,.16f,_bay.transform.position.z);
             _report.pad=_pad;
             Require(Vector3.Distance(_pad,new Vector3(11,.16f,0))<.001f,"Pad moved");
-            foreach (var animal in FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None))
+            var roster=FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
+            foreach (var animal in roster)
             {
-                if (animal.enabled) { animal.enabled=false; _paused.Add(animal); }
+                if (!_liveWildlife && animal.enabled) { animal.enabled=false; _paused.Add(animal); }
                 var item=animal.GetComponent<PrototypeCarcass>();
                 if (item && !animal.IsDead && item.SpeciesKey==(Rex ? "TRex" : "Raptor") && (!_cargo || item.netId<_cargo.netId))
                 { _cargo=item; _target=animal; }
@@ -325,6 +350,11 @@ namespace ClawCanopy.Prototype
                 Mathf.Abs(_cargo.FittedDimensionsMetres.z-12)<.01f,"Expected adult T. rex");
             _report.cargoId=_cargo.CargoId;
             _report.netId=_cargo.netId;
+            if (_liveWildlife)
+            {
+                BeginWildCapture(roster);
+                if (_target.enabled) { _target.enabled=false; _paused.Add(_target); }
+            }
             _report.cash=_run.Cash;
             _report.quota=_run.QuotaCredit;
             var yaw=Quaternion.Euler(0,270,0);
@@ -465,6 +495,7 @@ namespace ClawCanopy.Prototype
 
         private void Sample(string phase,int segment,float gas,float steer,bool brake)
         {
+            if (_liveWildlife) SampleWildlife(_report.ticks+1,phase);
             CheckNight();
             Require(_cargo && _cargo.CargoId==_report.cargoId && _cargo.netId==_report.netId &&
                 NetworkServer.spawned.TryGetValue(_report.netId,out var id) && id==_cargo.netIdentity &&

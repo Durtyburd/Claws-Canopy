@@ -20,6 +20,8 @@ namespace ClawCanopy.Prototype
         internal Vector2 ReturnMove => _move;
         internal bool ReturnBrake => _brake;
         internal bool ReturnReel => _reel;
+        internal float ReturnImpact => _impact.magnitude;
+        internal bool ReturnInvulnerable => DevelopmentCheatsEnabled && debugInvulnerable;
     }
 
     // -csdev -cs-player-return-check. No scripted movement ownership. Aim and all
@@ -27,6 +29,69 @@ namespace ClawCanopy.Prototype
     internal sealed partial class ReturnHaulCheck
     {
         private bool _playerRoute, _lostFocus;
+        private bool _liveWildlife;
+        private StreamWriter _wildLog;
+        private PrototypeHuntTarget[] _wildRoster;
+        private uint[] _wildIds;
+        private string[] _wildSpecies;
+        private string _wildPhase="setup";
+        private int _wildSeed, _wildTick;
+        private float _wildHealth;
+        private StreamWriter _exposure;
+
+        private void BeginExposure()
+        {
+            _report.scope="Mapped solo Raptor delivery and empty retry. Staged pickup, live wildlife.";
+            _wildSeed=Wildlife.NightSeed;
+            _exposure=new StreamWriter(Path.Combine(_folder,"exposure.csv"));
+            _exposure.WriteLine("tick,time,phase,sample,seed,operator,truck,health,impact,invulnerable,truckHealth,exposed,driver,inShip");
+            SampleExposure("initial");
+        }
+
+        private void SampleExposure(string sample)
+        {
+            _wildHealth=_operator.RescueHp;
+            _exposure.WriteLine(F($"{_wildTick},{Time.fixedTime:R},{_wildPhase},{sample},{_wildSeed},{_operator.netId},{_truck.netId},{_wildHealth:R},")+
+                F($"{_operator.ReturnImpact:R},{_operator.ReturnInvulnerable},{_truck.HealthFraction:R},{_operator.ExposedOnFoot},{_operator.ReturnDriver},{_operator.InShip}"));
+        }
+
+        private void BeginWildCapture(PrototypeHuntTarget[] roster)
+        {
+            _wildRoster=roster.Where(a=>a!=_target).OrderBy(a=>a.netId).ToArray();
+            _wildIds=_wildRoster.Select(a=>a.netId).ToArray();
+            _wildSpecies=_wildRoster.Select(a=>a.GetComponent<PrototypeCarcass>().SpeciesKey).ToArray();
+            Require(_wildRoster.Any(a=>!a.IsDead && a.isActiveAndEnabled),"No live wildlife at staging");
+            _wildLog=new StreamWriter(Path.Combine(_folder,"wildlife.csv"));
+            _wildLog.WriteLine("tick,time,phase,seed,operator,health,net,species,alive,active,mode,x,y,z,playerRange,truckRange");
+            SampleWildlife(0,"setup");
+        }
+
+        // Fixed initial roster. Retain missing entries without attributing disappearance to a kill.
+        private void SampleWildlife(int tick,string phase)
+        {
+            _wildTick=tick;
+            _wildPhase=phase;
+            Require(_operator && _truck && Wildlife.NightSeed==_wildSeed,"Live observation lost host or seed");
+            SampleExposure("roster");
+            string prefix=F($"{tick},{Time.fixedTime:R},{phase},{_wildSeed},{_operator.netId},{_operator.RescueHp:R},");
+            for (int i=0;i<_wildRoster.Length;i++)
+            {
+                var a=_wildRoster[i];
+                string key=prefix+F($"{_wildIds[i]},{_wildSpecies[i]},");
+                if (!a) { _wildLog.WriteLine(key+"False,False,Missing,,,,,"); continue; }
+                Require(a.netId==_wildIds[i],"Wildlife identity changed");
+                Vector3 p=a.transform.position;
+                _wildLog.WriteLine(key+F($"{!a.IsDead},{a.isActiveAndEnabled},{a.SampleMovementMode},{V(p)},")+
+                    F($"{Vector3.Distance(p,_operator.transform.position):R},{Vector3.Distance(p,_truck.Body.position):R}"));
+            }
+        }
+
+        private void WriteWildResult()
+        {
+            File.WriteAllText(Path.Combine(_folder,"wildlife.txt"),
+                F($"seed={_wildSeed}\nactors={_wildIds?.Length ?? 0}\ntick={_wildTick}\nphase={_wildPhase}\nhealth={_wildHealth:R}\n")+
+                $"cargo={_report.cargoId}\nnet={_report.netId}\noutcome={_report.outcome}\ndetail={Clean(_report.detail)}\nerror={Clean(_report.error)}\n");
+        }
         private Keyboard _keyboard;
         private Mouse _pointer;
         private StreamWriter _inputs;
@@ -43,7 +108,7 @@ namespace ClawCanopy.Prototype
 
         private void BeginPlayerCapture(Vector3 center)
         {
-            _report.scope=_playerDelivery ? "Mapped solo Raptor delivery and empty retry. Staged pickup, paused wildlife." : _playerDock ?
+            _report.scope=_liveWildlife ? _report.scope : _playerDelivery ? "Mapped solo Raptor delivery and empty retry. Staged pickup, paused wildlife." : _playerDock ?
                 "Mapped local Raptor pickup, return, exit and unload. Staged start, paused wildlife, no launch." :
                 "Mapped local Raptor pickup, straight drive and voluntary exit. Staged start, paused wildlife, no delivery.";
             Require(Application.isFocused && _operator.isOwned && _operator.ReturnInputReady &&
@@ -70,6 +135,8 @@ namespace ClawCanopy.Prototype
             if (_pointer!=null && _pointer.added) InputSystem.RemoveDevice(_pointer);
             _inputs?.Dispose();
             _deliveryLog?.Dispose();
+            _wildLog?.Dispose();
+            _exposure?.Dispose();
         }
 
         private void PlayerCommand(NetworkDiagnostics.MessageInfo info)
@@ -502,6 +569,7 @@ namespace ClawCanopy.Prototype
 
         private void RecordDelivery(string phase)
         {
+            if (_liveWildlife) SampleWildlife(_report.ticks+_delivery.samples+1,phase);
             CheckNight();
             Require(!_lostFocus && Application.isFocused && _operator.ReturnInputReady && _operator.isOwned &&
                 _operator.netId==_personId && _truck.netId==_truckId && _winch.netId==_truckId &&

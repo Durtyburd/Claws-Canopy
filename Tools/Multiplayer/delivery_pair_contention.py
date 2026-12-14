@@ -16,7 +16,7 @@ BARRIERS = ("aboard","roster","isolated","live","selected","aimed","armed","both
 PRE_ACK_SPLIT = "2db1164eb030f3936ad05b789b936cbfe8f9c8b07163165d160868f1f308bfc0"
 ACCEPT = "Launched 1 specimen"
 BUSY = "Launch in progress"
-ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:Overflow in memory allocator|Crash(?=!!!)|Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
+ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:A crash has been intercepted by the crash handler|Overflow in memory allocator|Crash(?=!!!)|Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
 
 
 def check(value, message):
@@ -147,6 +147,24 @@ def verify(root):
     return same,f"{status}, {details}, first accepted, second busy, one receipt +${payout} and +{payout} quota"
 
 
+def process_summary(root, role, pid, status):
+    """Read only this trial's retained markers, even when JSON was never produced."""
+    stages = ("isolated","id","roster","aboard","live","selected","aimed","armed","both",
+              "clear","clearConsumed","clean","done","failure")
+    paths = [root/(role+"."+stage) for stage in stages]
+    last = max((path for path in paths if path.is_file()), default=None,
+               key=lambda path:path.stat().st_mtime_ns)
+    result = f"{role} pid={pid} exit={status} last={last.suffix[1:] if last else 'none'}"
+    path = root/(role+".log")
+    if path.is_file():
+        with path.open(encoding="utf-8", errors="replace") as source:
+            for number,line in enumerate(source,1):
+                if ERROR.search(line):
+                    result += f" log line {number} {line.strip()[:160]}"
+                    break
+    return result
+
+
 def launch(build):
     check(sys.platform=="win32","Windows preview required")
     build=build.resolve()
@@ -187,6 +205,7 @@ def launch(build):
                            exit={r:p.returncode for r,p in players.items()}),report)
         return verify(root)
     finally:
+        failed = sys.exc_info()[0] is not None
         if any(c.poll() is None for c in players.values()):
             (root/"abort").write_text(token,encoding="ascii")
             for child in players.values():
@@ -196,3 +215,9 @@ def launch(build):
                     if child.poll() is None:
                         child.terminate()
                         child.wait(timeout=6)
+        if failed:
+            for role, child in players.items():
+                try:
+                    print(process_summary(root, role, child.pid, child.poll()), file=sys.stderr)
+                except OSError as error:
+                    print(f"{role} diagnostics unavailable {error}", file=sys.stderr)

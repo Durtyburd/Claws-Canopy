@@ -72,6 +72,18 @@ class Contention(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unclean b"):
                 self.close(peers)
 
+    def test_early_exit_without_report(self):
+        folder = self.root/"early"
+        folder.mkdir()
+        self.assertEqual(race.process_summary(folder,"b",88,1),"b pid=88 exit=1 last=none")
+        (folder/"b.clearConsumed").write_text(self.token)
+        log = folder/"b.log"
+        log.write_text("D3D12 upload buffer warning\nUnityEngine.Debug:Log (object)\n")
+        self.assertEqual(race.process_summary(folder,"b",88,1),"b pid=88 exit=1 last=clearConsumed")
+        with log.open("a") as f:
+            f.write("[Unity] A crash has been intercepted by the crash handler.\nCrash!!!")
+        self.assertIn("log line 3 [Unity] A crash",race.process_summary(folder,"b",88,1))
+
     def test_orders(self):
         for winner in ("a","b"):
             same,summary = self.close(self.evidence(winner))

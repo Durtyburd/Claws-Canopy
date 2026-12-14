@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:27 AM Eastern
+
+Two Windows solo live wildlife checks passed. 142518-561 and 142626-555 each recovered a staged Raptor with mapped controls and paid $90 once. All 14 other animals moved on each seed. Nearest exposed distances were 45.16 and 67.67 m. No measured health loss, impact or truck damage, so close interference remains untested. Pod checks 183 passed including held Drag and Use dispatch. Seven contention verifier groups passed and read-only replay of failed B identified the allocator marker at line 61 despite missing guest JSON. Rotation screening found some shell clearance but no demonstrated stable support. Online owns the next isolated guest straight drive, staged load and supported exit. Main playable unchanged.
+
+## December 14, 9:23 AM Eastern
+
+2c041fa published. Lead reverified both paused solo receipts and empty retries. Ecosystem owns an opt-in active wildlife delivery comparison with staged pickup and separate evidence. Controls reviews interruption handling. Online plans a short guest drive on Return road. Animator tests single-load rotation against the measured bed envelope offline, HUD checks Use routing while Drag is held, and Sound reviews observed step opportunities. No audio or unload policy change. Awaiting readiness before another serial preview.
+
 ## December 14, 9:14 AM Eastern
 
 Main Windows 87F1C508 passed environment-package. Empty drag attempts no longer hide the cargo switch action. Real grips, pending body gestures and crew retain priority. Extracted pod checks 99, recovery 100 and hook 13 passed. Live held-Drag switch rendering remains unverified.

@@ -2,6 +2,12 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:54 AM Eastern
+
+Three Windows forest runs 125228-117, 125321-582 and 125338-156 each delivered a distinct Raptor from Return road through the turn, unload, truck clearance and pad launch. Cash $100 → $190, credit 0 → 90 once per run. No contract bonus. Empty launch after lockout and duplicate ID attempts gave nothing. Each drive stayed grounded across 1,073 fixed ticks. Direct server controls with other wildlife paused bypassed cab input, operating range after attachment and switch aiming.
+
+Visual quality remains open. All three secured views hide much of the body. Of 1,247 sampled vertices, 474, 400 and 370 respectively touched or entered truck boxes. Intentional bed contact is included. Sampled floor penetration also occurred at pickup and on the pad. Animator reviewing placement. Large tow return remains unverified.
+
 ## December 14, 7:45 AM Eastern
 
 15e7e39a passed the parked guest haul. The server started at 3.878 m. Guest corrected 3.881 m vs raw pivot 3.295 m fell on opposite sides of the 3.5 m gate. Four 960×540 screenshots confirmed loose grip, R to reel, T to secure and one secured with G to unload. After physical crossing and secure, the guest disconnected seated and the host took over and unloaded the same Raptor once. Peak guest bed offset 7.65 mm. No delivery or driving under load in this run. Driver pair tests passed 16 groups and the prior hook image review rejected 20 corrupted examples.

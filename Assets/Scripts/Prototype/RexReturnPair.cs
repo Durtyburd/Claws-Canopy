@@ -11,12 +11,59 @@ namespace ClawCanopy.Prototype
     internal static class RexReturnPair
     {
         internal static bool BindEnabled => Environment.GetCommandLineArgs().Count(a=>a=="-cs-rex-bind")==1;
-        static readonly int[] Witnesses={2819,2984,934,935,1028};
+        static readonly int[] Witnesses={2819,2984,934,935,1028,1927};
 
         internal static void Death(string folder,PrototypeCarcass cargo,ConfigurableJoint[] joints,
             SkinnedMeshRenderer skin)
         {
-            if (BindEnabled) BindRecord(folder,"death",0,cargo,joints,skin,null);
+            if (!BindEnabled) return;
+            BindRecord(folder,"death",0,cargo,joints,skin,null);
+            try { FullRest(folder,cargo,skin); }
+            catch (Exception e) { Debug.LogWarning("Rex full rest unavailable "+e.GetType().Name); }
+        }
+
+        // The fallen renderer has replaced its live bones. Resolve original donor names
+        // from the TRexTarget prefab order, never substituting a copied Skin transform.
+        static void FullRest(string folder,PrototypeCarcass cargo,SkinnedMeshRenderer skin)
+        {
+            var mesh=skin.sharedMesh;
+            var rest=mesh.vertices;
+            Check(rest.Length==4322,"Unexpected full rest mesh");
+            var names=("Root_M Tail0_M Tail1_M Tail2_M Tail3_M Tail4_M Tail5_M Tail6_M "+
+                "Rump_R Hip_R Knee_R Ankle_R Toes_R ToesEnd_R Spine1_M Spine2_M Chest_M "+
+                "Shoulder_R Elbow_R Wrist_R Neck0_M Neck1_M Neck2_M Neck3_M Neck4_M Neck5_M "+
+                "Head_M Eye_R EyeEnd_R Jaw_M JawEnd_M HeadEnd_M Eye_L EyeEnd_L Shoulder_L "+
+                "Elbow_L Wrist_L Rump_L Hip_L Knee_L Ankle_L Toes_L ToesEnd_L joint1 joint2 joint3 joint4 joint5").Split(' ');
+            var transforms=cargo.GetComponentsInChildren<Transform>(true);
+            using (var bytes=new MemoryStream())
+            using (var w=new BinaryWriter(bytes))
+            {
+                void Matrix(Matrix4x4 m)
+                {
+                    for (int i=0;i<16;i++) w.Write(m[i]);
+                }
+                w.Write(Encoding.ASCII.GetBytes("RFR1"));
+                w.Write(cargo.netId);
+                w.Write(mesh.GetInstanceID());
+                w.Write(Time.frameCount);
+                w.Write(rest.Length);
+                Matrix(skin.transform.localToWorldMatrix);
+                foreach (var v in rest) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
+                w.Write(names.Length);
+                foreach (var name in names)
+                {
+                    var matches=transforms.Where(t=>t.name==name).ToArray();
+                    w.Write(name);
+                    w.Write(matches.Length);
+                    if (matches.Length==1) Matrix(matches[0].localToWorldMatrix);
+                }
+                w.Flush();
+                Check(bytes.Length<60000,"Unexpected rest size");
+                using (var hash=System.Security.Cryptography.SHA256.Create())
+                    w.Write(hash.ComputeHash(bytes.ToArray()));
+                w.Flush();
+                File.WriteAllBytes(Path.Combine(folder,"death.rest.bin"),bytes.ToArray());
+            }
         }
 
         // The sole death observation is after TakeDamage returns, before the first settle yield.

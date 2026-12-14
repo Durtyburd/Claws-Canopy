@@ -1,5 +1,46 @@
 # Rex return skin and hull comparison
 
+## Measured full death pose, 20261214-134715-442-UTC
+
+From the repository root rerun the checks with
+
+```powershell
+$run = 'Builds/CrewPreview/RexReturnChecks/20261214-134715-442-UTC'
+python -B Tools/Ecosystem/rex_return.py $run
+python -B Tools/Art/RexReturn/verify_pair.py $run
+python -B Tools/Art/RexReturn/bind.py $run
+python -B Tools/Art/RexReturn/full_rest.py $run
+python -B Tools/Art/RexReturn/crosscheck.py $run
+```
+
+All five checks passed. One delivery credited $240. RFR1 payload SHA-256 was `8c08d7408c9ed896cf51a78247238049ee3557c15d0461e41f2773bb6bfd90c3`. All 48 donor transforms resolved uniquely. World-space replay of authored positions through inverse binds and the measured donor matrices reproduced all 4,322 frozen vertices within 0.00422 mm. A second calculation blending the matrices first and reversing the known staging yaw and translation gave a maximum local residual of 0.00400 mm. These checks share binary decoding and source assets. They validate registration at death without certifying anatomical fit or subsequent motion.
+
+| Sample | Outside by >0.1 mm | >0.5 m | >1 m | Largest gap | Vertex 1927 |
+|---|---:|---:|---:|---:|---:|
+| Authored idle zero | 4,288 | 3,591 | 1,964 | 2.68228 m | 2.07436 m |
+| Captured death | 4,288 | 3,587 | 1,964 | 2.68227 m | 2.07507 m |
+
+Recomputing in cargo coordinates from each capsule midpoint, axial excess and transverse distance confirmed the world-space segment results. Exactly the same 1,964 vertex IDs exceed one metre in both poses. Maximum authored-to-death vertex motion was 105.65 mm. The largest gaps include coincident vertices 2819 and 2986 near Knee_L. Of those over a metre outside, 667 were nearest Head_M and 302 nearest Knee_L. These are nearest geometric regions, not bone ownership or a measure of surface area.
+
+Vertex 1927 was 2.07507 m outside Root_M at death. It was not the pad minimum in this run. Pickup tick 1 vertex 2819 was 1.48213 m below the road on the source skeleton and 1.93400 m below on the copy. Pad tick 1597 vertex 2987 was 2.06356 m below the platform on source and 2.00451 m below on the copy. The lowest sampled hull bottoms went 10.68 mm below support at pickup and 1.59 mm at the pad. These local probes cannot exclude other contacts. The large skin gaps precede the fall and persist across the bind handoff. Prioritize the shape and pose mismatch between the supplied surface and retained donor hulls. The copied pose amplifies the pickup error but reduces it at the pad.
+
+## Full authored coverage and registration
+
+Run `python -B Tools/Art/RexReturn/registration.py Builds/CrewPreview/RexReturnChecks/20261214-133005-439-UTC`. Add `--map` to print every vertex as static, index, nearest shape, signed gap in metres, local XYZ. The reader resolves the actual TRexTarget prefab references, 48 donor bone names, saved inverse binds and 15 collider definitions. It inverts the orthogonal uniformly scaled matrices individually and transforms each primitive from bone space to the supplied mesh frame. Skin-to-cargo local transforms are identity. This reconstructs the derivative builder's idle-zero reference, separate from the later animated death pose.
+
+The builder scales the supplied mesh to a 12 m length and retains the donor hulls. All 4,322 indexed positions match the source trex.glb transformation (−Z, Y, −X) × 12 within 0.0011 mm. Local +Z carries the broad end near Head_M and −Z the narrow end near Tail5_M. The frontmost metre has 438 vertices entirely on negative X (−1.796 to −0.223 m), whereas the head sphere is centered at X 0, Z 4.299 with radius 0.270. The rearmost metre has 27 vertices at X −0.129 to +0.528. The supplied pose has a lateral offset that simple length matching leaves intact.
+
+| Idle-zero authored data | X range | Y range | Z range |
+|---|---|---|---|
+| Mesh | −2.501 to 2.501 | 0 to 5.659 | −6 to 6 |
+| Combined shape bounds | −1.128 to 1.128 | −0.080 to 4.554 | −5.367 to 4.569 |
+
+At this reference 4,288 vertices exceed the nearest shape by over 0.1 mm, 3,591 by over 0.5 m and 1,964 by over 1 m. Maximum gap is 2.68228 m at 2986 near Knee_L. Vertex 1927 lies at (0.15264, 5.63596, −0.78664), 2.07436 m outside Root_M. These are vertex counts, including seam duplicates, without area weighting. Positive distance alone is expected with simplified shapes. The metre-scale distances combined with observed clipping warrant review of regional fit.
+
+The five RB01 death positions in 133005 differ from authored positions by 14.65–17.41 mm. Undoing the staged 270° yaw and root translation reproduces each saved local point within 0.02 mm. Primitive radii differ from authored values by under 0.0004 mm and endpoints by up to 74.6 mm between the two poses. This supports the current scale and axis conversion while showing local shape mismatch. No full death map or death measurement for 1927 exists for that specific run.
+
+For newer runs with the same opt-in flag, `python -B Tools/Art/RexReturn/full_rest.py <run-folder>` reads death.rest.bin. Add `--map` for death, index, nearest shape, signed gap in metres, world XYZ. RFR1 records little-endian net ID, mesh ID, frame, vertex count, column-major skin world matrix, local float32 XYZ vertices, donor count and BinaryWriter names with match counts and unique world matrices. A SHA-256 digest covers the preceding bytes. The reader checks these against RB01 and the prefab, then independently skins the original derivative using its live weights and inverse binds. Missing donor transforms limit the independent replay only. The five-point RB01 reader also accepts the expanded six-point roster.
+
 ## Death bind and follow-up, 20261214-133005-439-UTC
 
 The lead's graphical Windows development run used `-csdev -cs-rex-return-check -cs-rex-bind`. The extra flag adds three bounded RB01 files, 31,685 bytes combined in this run. Death tick 0 is a marker immediately after activation, before the two-second settle. Pickup and pad use the original photos at ticks 1 and 1597. Recheck the existing files from the repository root with

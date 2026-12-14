@@ -2,6 +2,10 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:50 AM Eastern
+
+PlayerReturnChecks 134757-842 and 134859-336 passed with mapped input from staged pickup through braking and supported voluntary exit. Paused wildlife, local host, 5.46 m straight drive, cargo retained and no delivery. Controls 65/65. RexReturnChecks 134715-442 paid $240 once through direct server controls. Two independent reconstructions matched all 4,322 vertices within 0.005 mm. The same 1,964 vertices sit more than 1 m outside the nearest hull in the authored and death poses. No production rig change. Lead removed the registration reader's untracked jaw experiment dependency and reran both full-rest checks.
+
 ## December 14, 8:45 AM Eastern
 
 Lead reverified all eight guest images and 52 negative controls, plus the offline driver step and mapped drive tests. Visual evidence covers the two reviewed 960×540 layouts. Online owns a separate opt-in three-process contention trial with two guests on normal local networking. Require same frame and server timestamp for a simultaneous claim, otherwise record timing as inconclusive. The full Rex rest diagnostic is ready. Hold the next build until the new player route partial is present.

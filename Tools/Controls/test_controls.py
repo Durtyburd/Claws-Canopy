@@ -103,6 +103,27 @@ def drive_code(player):
             block(player, "private void FollowCab(") + "\n}\n")
 
 
+def mapped_drive_code(player):
+    """Actual movement receiver, driver dispatch and voluntary exit on a clear site."""
+    truck = read("../Vehicles/PrototypeTruck.cs")
+    fixed = block(player, "private void FixedUpdate()")
+    action = block(player, "private void CmdAction(")
+    axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
+    fresh, = re.findall(r"bool fresh = Time\.time - _lastInput [^;]+;", fixed)
+    dispatch, = re.findall(r"_truck\.SetDriverInput\([^;]+;", fixed)
+    return "\n".join([
+        "partial class MappedTruck {", block(truck, "public void SetDriven("),
+        block(truck, "public void SetDriverInput("), "}",
+        "partial class MappedDriver {", generation_field(player), axes,
+        block(player, "private void CmdFieldInput("), block(player, "private void ReceiveMovement("),
+        "internal void Tick() {", fresh, "if (_truck != null)", dispatch, "}",
+        "void CmdAction(int action) {",
+        action[action.index("if (action == 8 || Time.time"):action.index("if (action == 4)")],
+        action[action.index("if (action == 0 && TryCrewUse()"):action.index("Vector3 origin =")],
+        "}", block(player, "private void LeaveTruck("), "}",
+    ])
+
+
 def footstep_code(player):
     """Supply controller samples to the live reach and eligibility properties."""
     properties = [block(player, "internal float FootstepReach")]
@@ -380,7 +401,7 @@ def production():
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
             "\n}" + label_code() + seat_gates(development) +
             light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
-            drive_code(read("PrototypePlayer.cs")) + turn_code(read("PrototypePlayer.cs")) + drag_code() +
+            drive_code(player) + mapped_drive_code(player) + turn_code(player) + drag_code() +
             footstep_code(read("PrototypePlayer.cs")) +
             crew_code() + departure_code(read("PrototypePlayer.cs")) + "\n}")
 
@@ -413,6 +434,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
                         HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
+                        HERE / "MappedDriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
                         HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs", HERE / "CrewPriorityChecks.cs",
@@ -617,6 +639,11 @@ class ControlsTests(unittest.TestCase):
 
     def test_driver_and_foot_axes(self):
         self.run_case("drive-axes")
+
+    def test_mapped_drive_exit(self):
+        for case in ("braked", "simultaneous", "remap-braked", "remap-simultaneous"):
+            with self.subTest(case=case):
+                self.run_case("mapped-drive/" + case)
 
     def test_cab_view(self):
         self.run_case("cab-view")

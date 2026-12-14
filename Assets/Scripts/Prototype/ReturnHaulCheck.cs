@@ -17,7 +17,7 @@ namespace ClawCanopy.Prototype
     /// Tests server transport APIs directly, bypassing operator proximity after pickup,
     /// mapped inputs, cab interaction and the launch switch. Never edits the saved world.
     /// </summary>
-    internal sealed class ReturnHaulCheck : MonoBehaviour
+    internal sealed partial class ReturnHaulCheck : MonoBehaviour
     {
         private const float Step=.02f;
         private const QueryTriggerInteraction Ignore=QueryTriggerInteraction.Ignore;
@@ -157,14 +157,17 @@ namespace ClawCanopy.Prototype
         {
             var args=Environment.GetCommandLineArgs();
             bool rex=args.Contains("-cs-rex-return-check");
-            string flag=rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
+            bool player=args.Contains("-cs-player-return-check");
+            string flag=player ? "-cs-player-return-check" : rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
             int rexBind=args.Count(x=>x=="-cs-rex-bind");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
+                (player && (rex || bedFit!=0 || rexBind!=0)) ||
                 bedFit>(rex ? 0 : 1) || rexBind>(rex ? 1 : 0) ||
                 args.Count(x=>x=="-csdev")!=1 || args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase)
                     && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
+            check._playerRoute=player;
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
             check.StartCoroutine(check.Guard());
@@ -188,7 +191,8 @@ namespace ClawCanopy.Prototype
             Time.captureDeltaTime=Step;
             _deadline=Time.realtimeSinceStartup+180;
             _report.run=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-UTC";
-            _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
+            _folder=Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                _playerRoute ? "PlayerReturnChecks" : Rex ? "RexReturnChecks" : "ReturnHaulChecks",_report.run);
             var work=Run();
             while (!_done)
             {
@@ -223,8 +227,12 @@ namespace ClawCanopy.Prototype
             try
             {
                 _trace?.Dispose();
-                if (_winch) _winch.Reel(false);
-                if (_truck) { _truck.SetDriverInput(0,0,true); _truck.SetDriven(false); }
+                if (_playerRoute) EndPlayerCapture();
+                else
+                {
+                    if (_winch) _winch.Reel(false);
+                    if (_truck) { _truck.SetDriverInput(0,0,true); _truck.SetDriven(false); }
+                }
                 if (_ownedInput && _operator) _operator.SetFixtureMovement(false);
                 foreach (var target in _paused) if (target) target.enabled=true;
                 if (_truckHits) Destroy(_truckHits);
@@ -339,11 +347,16 @@ namespace ClawCanopy.Prototype
             yield return new WaitForSeconds(2);
             var center=_cargo.Body.worldCenterOfMass;
             // Last actor placement, before the pickup. Keep the local crew off the cable.
-            Require(_operator.ApplyDevelopmentAction(0),"Stage local observer");
-            _operator.SetFixtureMovement(true);
-            _ownedInput=true;
-            Require(_operator.StageDevelopmentView(Rex ? center+Vector3.forward*3 : new Vector3(center.x,.20f,center.z+2),center),"Actor staging");
+            if (_playerRoute) BeginPlayerCapture(center);
+            else
+            {
+                Require(_operator.ApplyDevelopmentAction(0),"Stage local observer");
+                _operator.SetFixtureMovement(true);
+                _ownedInput=true;
+                Require(_operator.StageDevelopmentView(Rex ? center+Vector3.forward*3 : new Vector3(center.x,.20f,center.z+2),center),"Actor staging");
+            }
             Physics.SyncTransforms();
+            if (_playerRoute) yield return new WaitForSeconds(.5f);
             yield return _end;
             CheckNight();
             _report.observer=_operator.transform.position;
@@ -355,13 +368,19 @@ namespace ClawCanopy.Prototype
             _report.cableClear=!Physics.RaycastAll(_report.pickup,(_truck.WinchPoint.position-_report.pickup).normalized,
                 _report.initialCable,~0,Ignore).Any(h=>!h.collider.transform.IsChildOf(_truck.transform) &&
                     !h.collider.transform.IsChildOf(_cargo.transform));
-            SetupCamera();
+            if (!_playerRoute) SetupCamera();
             _truckHits=_truck.gameObject.AddComponent<ReturnHaulContacts>();
             foreach (var part in _parts)
             {
                 var contact=part.gameObject.AddComponent<ReturnHaulContacts>();
                 if (!_loadHits) _loadHits=contact;
                 contact.group=_loadHits;
+            }
+            if (_playerRoute)
+            {
+                var playerSteps=PlayerGate();
+                while (playerSteps.MoveNext()) yield return playerSteps.Current;
+                yield break;
             }
             if (Rex) CheckPickupHulls();
             Sample("pickup",-1,0,0,true);

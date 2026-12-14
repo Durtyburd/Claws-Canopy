@@ -48,7 +48,7 @@ def read(folder,label,report):
             close(blend(via,key,w),vec(v[key]))
         close(vec(v["reference"]),vec(v["copy"]))
         points[int(v["vertex"])]=(v,via,w)
-    check(set(points)=={2819,2984,934,935,1028},label)
+    check(set(points) in ({2819,2984,934,935,1028},{2819,2984,934,935,1028,1927}),label)
     return head,meta,slots,hulls,points
 
 
@@ -87,7 +87,7 @@ def run(folder):
             close(vec(a["source"]),p)
     for label in ("pickup","pad"):
         head,m,s,h,pts=read(folder,label,report)
-        check(m["mesh"]==meta["mesh"] and [s[k]["name"] for k in range(15)]==names
+        check(set(pts)==set(points) and m["mesh"]==meta["mesh"] and [s[k]["name"] for k in range(15)]==names
               and int(head["frame"])>int(start["frame"]),label)
         lines=(folder/(label+".pair.txt")).read_text(encoding="utf-8-sig").splitlines()
         for j,line in enumerate(lines):

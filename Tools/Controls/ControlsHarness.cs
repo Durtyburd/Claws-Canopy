@@ -155,6 +155,7 @@ namespace ClawCanopy.Prototype
         void CmdAction(int n)
         {
             events.Add("action" + n);
+            mappedDriver?.Action(n);
             priorityActor?.Deliver(n);
             jumpGrip?.Deliver("action" + n);
             recovery?.Deliver(n);
@@ -173,6 +174,7 @@ namespace ClawCanopy.Prototype
             else turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact,generation);
             jumpGrip?.SampleGrip(drag);
             drive?.Receive(move);
+            mappedDriver?.Packet(move,yaw,pitch,sprint,low,reel,drag,brake,interact,generation);
             if (podTest) pendingHold = interact;
             if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
                 events.Add("neutral");
@@ -295,6 +297,11 @@ namespace ClawCanopy.Prototype
             if (test == "drive-axes")
             {
                 CheckDriveAxes();
+                return;
+            }
+            if (test.StartsWith("mapped-drive/"))
+            {
+                CheckMappedDrive(test.Substring("mapped-drive/".Length));
                 return;
             }
             if (test.StartsWith("pod/"))

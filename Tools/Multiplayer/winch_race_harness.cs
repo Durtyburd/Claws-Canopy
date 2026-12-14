@@ -35,6 +35,7 @@ namespace UnityEngine
         public static Vector3 operator *(Quaternion q, Vector3 v) => v;
     }
     public static class Mathf {
+        public static float Abs(float v) => System.Math.Abs(v);
         public static float Clamp(float v,float lo,float hi) => System.Math.Clamp(v,lo,hi);
         public static float Clamp01(float v) => Clamp(v,0,1); public static float Max(float a,float b) => System.Math.Max(a,b); }
     public class Transform
@@ -50,7 +51,8 @@ namespace UnityEngine
         public Vector3 linearVelocity, angularVelocity, position, centerOfMass, worldCenterOfMass;
         public Quaternion rotation;
         public bool isKinematic;
-        public void MovePosition(Vector3 v) {}
+        public Vector3? requestedPosition;
+        public void MovePosition(Vector3 v) => requestedPosition=v;
         public void MoveRotation(Quaternion q) {}
     }
     public class Component : Object
@@ -107,7 +109,7 @@ namespace Mirror
         public virtual void OnStartServer() {}
     }
     public class NetworkIdentity : Component {}
-    public static class NetworkServer
+    public static partial class NetworkServer
     {
         public static bool active = true;
         public static Dictionary<uint, NetworkIdentity> spawned = new Dictionary<uint, NetworkIdentity>();
@@ -136,7 +138,7 @@ namespace ClawCanopy.Prototype
     }
     public class PrototypeHuntTarget : Component { public bool IsDead=true; }
 
-    public class PrototypeCarcass : NetworkBehaviour
+    public partial class PrototypeCarcass : NetworkBehaviour
     {
         public bool delivered, attached, secured, IsLarge;
         private uint ownerId;

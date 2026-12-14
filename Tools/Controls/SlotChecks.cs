@@ -233,6 +233,11 @@ namespace ClawCanopy.Prototype.SlotFixture
 
         void Exercise(string scenario)
         {
+            if (scenario.StartsWith("input-"))
+            {
+                ShopInput(scenario.Substring(6));
+                return;
+            }
             if (scenario.StartsWith("guest-"))
             {
                 GuestPurchase(scenario.Substring(6));

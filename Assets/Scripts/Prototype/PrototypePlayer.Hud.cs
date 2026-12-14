@@ -175,7 +175,7 @@ namespace ClawCanopy.Prototype
                 if (isServer && Session && !string.IsNullOrEmpty(Session.SaveError))
                     Prompt(581,Session.SaveError,true);
                 string healthHint=health>=150 ? "Health full" :
-                    run && run.Cash<40 ? "Need $40 for health" : $"{KeyName(FieldAction.Buy)}  Buy 25 health ($40)";
+                    run && run.Cash<40 ? "Need $40 for health" : $"{KeyName(FieldAction.Buy)}  Buy {Mathf.Min(25,150-health)} health ($40)";
                 Prompt(620,$"{KeyName(FieldAction.Service)}  Recharge    {healthHint}");
             }
             else if (debugFlight) Prompt(620,$"Space  Rise    Left Ctrl  Descend    {KeyName(FieldAction.Sprint)}  Fast");

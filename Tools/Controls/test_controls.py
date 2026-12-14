@@ -38,9 +38,13 @@ def label_code():
     field = block(hud, "private void DrawFieldPrompts(")
     aimed = block(hud, "private string AimedPrompt(")
     methods = [key_name]
+    hint, = re.findall(r"string healthHint=[^;]+;", field)
+    methods.append("internal static string ShopHint(float health, SlotFixture.Shop run) { " +
+                   hint + " return healthHint; }")
+    methods.append("static string Health() => ShopHint(100,null);")
     for name, marker in (("Pod", "to stand"), ("Shop", "to land in the forest"),
                          ("Seat", "Sit in pod"), ("Truck", "Exit truck"),
-                         ("Health", "Buy 25 health"), ("Power", "Recharge    {healthHint}")):
+                         ("Power", "Recharge    {healthHint}")):
         source = aimed if name == "Seat" else field
         matches = [p for p in re.findall(r'\$"[^"\n]*"', source) if marker in p]
         if len(matches) != 1:
@@ -251,6 +255,16 @@ def settlement_code():
     player = read("PrototypePlayer.cs")
     reset = block(player, "public void PrepareForNight(")
     action = block(player, "private void CmdAction(")
+    # Exercise the ownership predicate without running Mirror or its weaver.
+    if not re.search(r"\[Command\]\s+private void CmdAction\(", player):
+        raise ValueError("Review CmdAction authority attributes")
+    attributes = read("../../Mirror/Core/Attributes.cs")
+    authority, = re.findall(r"public bool requiresAuthority = (true|false);",
+                            block(attributes, "public class CommandAttribute", 4))
+    rejected, = re.findall(r"if \((requiresAuthority && identity.connectionToClient != conn)\)",
+                           read("../../Mirror/Core/NetworkServer.cs"))
+    dispatch = ("internal void DispatchBuy(Connection conn) { var identity=this; bool requiresAuthority=" +
+                authority + "; if (" + rejected + ") return; CmdAction(7); }")
     join = block(manager, "public override void OnServerAddPlayer(")
     # Keep purchase guards and the real local-connection checks on both sides
     # of the spawn. Replace scene instantiation and Mirror registration only.
@@ -267,7 +281,7 @@ def settlement_code():
                  "private IEnumerator ResetCrewAfterSettlement(")
     return ("\nnamespace ClawCanopy.Prototype.SlotFixture {\nusing System.Collections;\n" +
             "partial class PrototypePlayer { " + hp +
-            "\n" + reset[:reset.index("charge = 100;")] + "}\n" + purchase + "\n}\n" +
+            "\n" + reset[:reset.index("charge = 100;")] + "}\n" + purchase + "\n" + dispatch + "\n}\n" +
             "partial class PrototypeSessionManager {\n" + spawn + "\n" +
             "\n".join(block(manager, m) for m in callbacks) + "\n}\npartial class Shop {\n" +
             block(run, "public bool TrySpend(") + "\n" +
@@ -330,7 +344,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
-                        HERE / "FieldFocusChecks.cs",
+                        HERE / "FieldFocusChecks.cs", HERE / "ShopInputChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -345,6 +359,12 @@ class ControlsTests(unittest.TestCase):
         for case in ("roundtrip", "corrupt", "duplicates", "failed-read", "failed-write", "gates", "startup"):
             with self.subTest(case=case):
                 self.run_case("slots/" + case)
+
+    def test_shop_input(self):
+        for case in ("repeat", "remap", "held", "full", "partial", "last-point", "poor", "authority",
+                     "shared", "both", "depleted", "blur-held", "blur-edge", "device", "menu"):
+            with self.subTest(case=case):
+                self.run_case("slots/input-" + case)
 
     def test_slot_settlement(self):
         for case in ("wipe", "expiry", "extract", "lost", "failure", "expiry-failure",

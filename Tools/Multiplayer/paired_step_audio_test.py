@@ -24,7 +24,7 @@ class Preview(unittest.TestCase):
                     start=dict(x=-109, y=1, z=100.5), finish=dict(x=-109, y=1, z=103),
                     checks=["isolated", "fog-7", "held", "removed", "rex-8", "complete"])
         self.host = dict(base, role="host", silence=[quiet], stagedGoal=True, goal=dict(x=-109, y=1, z=110),
-                         sends=2, events=[])
+                         sends=2, plays=2, events=[])
         self.client = dict(base, role="client", silence=[dict(quiet)], received=2, plays=2, receipts=[])
         for seq in [1, 2]:
             e = dict(actor=8, sequence=seq, eventTime=10.+seq, species="TRex", contact=seq)
@@ -41,6 +41,30 @@ class Preview(unittest.TestCase):
 
     def test_pair(self):
         self.assertEqual(self.check()["listenerMetres"], [15, 15])
+
+    def test_host_duplicate_or_missing_starts(self):
+        for starts in (3, 4, 1, 0):
+            self.host["plays"] = starts
+            with self.subTest(starts=starts), self.assertRaisesRegex(ValueError, "Host playback mismatch"):
+                self.check()
+
+    def test_missing_or_invalid_host_counter(self):
+        del self.host["plays"]
+        with self.assertRaisesRegex(ValueError, "Invalid uint plays"):
+            self.check()
+        for value in (True, 2.0, -1, "2"):
+            self.host["plays"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "Invalid uint plays"):
+                self.check()
+
+    def test_guest_loss_does_not_reduce_expected_host_count(self):
+        self.host["events"].append(dict(self.host["events"][-1], sequence=3, eventTime=13., contact=1))
+        self.host.update(sends=3, plays=3)
+        result = self.check()
+        self.assertEqual((result["hostPlays"], result["plays"], result["missing"]), (3, 2, [3]))
+        self.host["plays"] = 2
+        with self.assertRaisesRegex(ValueError, "Host playback mismatch"):
+            self.check()
 
     def test_q899hr7b_short_guest_hold(self):
         # Actual client.audio.json times. The guest first saw the flag 34 ms

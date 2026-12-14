@@ -79,11 +79,14 @@ namespace ClawCanopy.Prototype
                 }
                 var texture=original.GetTexture("_BaseMap");
                 if (!texture) continue;
-                var material=new Material(original);
+                // The local beam starts inside this view model. Use the same
+                // camera-space fill as the lamp to keep texture detail intact.
+                var tint=original.HasProperty("_BaseColor") ? original.GetColor("_BaseColor") : Color.white;
+                var material=Finish(tint,.48f,.25f);
+                material.SetTexture("_BaseMap",texture);
+                material.SetTextureScale("_BaseMap",original.GetTextureScale("_BaseMap"));
+                material.SetTextureOffset("_BaseMap",original.GetTextureOffset("_BaseMap"));
                 part.sharedMaterial=Finishes[original]=material;
-                material.EnableKeyword("_EMISSION");
-                material.SetTexture("_EmissionMap",texture);
-                material.SetColor("_EmissionColor",Color.white*.32f);
             }
         }
 

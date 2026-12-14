@@ -41,6 +41,12 @@ def verify(folder, run=None):
     client, _ = report(folder, token, "client")
     require(ids[3] == "TRex" and host.get("stagedGoal") is True, "Expected staged Rex goal")
     require(vector(host, "goal")[2] == 110, "Unexpected staged goal")
+    # This isolated listen server counts local starts over the entire Rex trial.
+    # Compare against all validated sends even when the remote loses a packet.
+    starts = uint(host, "plays")
+    require(starts == result["sent"],
+            f"Host playback mismatch: {starts} starts for {result['sent']} sends")
+    result["hostPlays"] = starts
     fog = None
     for peer in host, client:
         require(peer.get("scenario") == "fog-rex" and peer.get("despawned") is True

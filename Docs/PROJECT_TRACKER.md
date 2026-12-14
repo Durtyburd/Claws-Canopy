@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 1:05 AM Eastern
+
+RecoveryPrototype 73CA3627 built 1:04 AM Eastern. Both shortcuts resolve to that player. Packaged environment and six matched foreground checks passed. Zero clipped white pixels in the measured windows with the camera-space fill. The shop now shows remaining heal up to 25 for $40. All 43 offline Controls groups passed. The build includes the field focus fix. Physical Alt-Tab remains unverified.
+
+CrewPreview only. Listener 060322 matched three T. rex clips at 8.13–11.40 m, +4.33 to +1.73 dB over canopy. The paired verifier now checks host counts too. Keep dinosaur steps opt-in until transition silence is tested. Terrain trial 060336 completed 44 runs with 22 landings, extended search p95 0.551 ms at one location. No default change. In 477 leg comparisons the isolated candidate removed visible hind-foot spikes in inspected runs but retains sharp folds, forelimb distortion and a 6.84–9.78 cm Raptor walk gap. Keep the current rig pending further work.
+
+## December 14, 12:59 AM Eastern
+
+HUD and Controls are correcting and testing the shop’s capped heal display. At 126 HP the $40 purchase grants 24 despite the previous 25 label. HUD also verified the foreground highlight comparison against six archived frames. Lead owns the lighting candidate and serial preview builds. Audio is preparing an isolated listener capture for ordinary Rex steps. Online is reviewing silent transitions and host playback before any default enablement. Animator owns the isolated foot deformation preview and Ecosystem owns the warmed Compy descent timing comparison. Both experiments remain outside normal play.
+
 ## December 14, 12:54 AM Eastern
 
 CrewPreview only. Field controls 42 groups and focused GripCheck passed. Physical OS switching remains untested. Paired step audio 2jm5b9ln recorded both TRex walk events on both peers at guest listener distances 13.94 and 15.58 m. Zero Iguanodon events through fog approach and hold. The guest clock saw the flag 28 ms early, within the preview limit, and recorded through the full replicated four seconds. The first run ended six ms early and remains rejected. This is playback evidence only. Diagnostic flag -cs-dino-steps remains required. Maroon trial 055159 passed nine controls including a single recovered location. Keep the longer descent experimental until cost is measured.

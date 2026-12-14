@@ -31,6 +31,7 @@ namespace ClawCanopy.Prototype
                 normal == up ? new(delta.x,0,delta.z) : throw new Exception("expected horizontal pull");
             public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.x-b.x,a.y-b.y,a.z-b.z);
             public static Vector3 up => new(1, 0);
+            public static Vector3 zero => default;
             public static Vector3 forward => new(0, 1);
             public static Vector3 operator *(Vector3 v, float s) => new(v.x*s,v.y*s,v.z*s);
             public static Vector3 operator *(float s, Vector3 v) => v*s;
@@ -43,6 +44,7 @@ namespace ClawCanopy.Prototype
             public static Quaternion Euler(float x,float y,float z) => new(x,y,z);
             public static Vector3 operator *(Quaternion q, Vector3 v)
             {
+                if (v == Vector3.zero) return Vector3.zero;
                 if (v != Vector3.forward || q.roll != 0) throw new Exception("expected forward look");
                 float p = q.pitch / Mathf.Rad2Deg, a = q.yaw / Mathf.Rad2Deg;
                 return new(MathF.Sin(a)*MathF.Cos(p),-MathF.Sin(p),MathF.Cos(a)*MathF.Cos(p));

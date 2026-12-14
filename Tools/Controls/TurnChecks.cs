@@ -108,7 +108,7 @@ namespace ClawCanopy.Prototype
                     Step(idle,turn,"neutral");
                     Pose(0,0);
                     _cursorLocked = true;
-                    Step(null,turn);
+                    Step(null,turn,"neutral");
                     Pose(0,0);
                     Step(idle,turn,"input");
                     Pose(180,0);

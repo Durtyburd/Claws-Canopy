@@ -154,6 +154,9 @@ namespace ClawCanopy.Prototype
             _lowCover=!dead && !_provoked && !_strikeVictim && !Leaping &&
                 (_raptorAction is RaptorAction.Stalk or RaptorAction.Freeze ||
                  (WaitingInCover && _cargo.SpeciesKey is "Compsognathus" or "Pachycephalosaurus" or "Raptor"));
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            SampleTravelSteps();
+#endif
         }
 
         private void Update()
@@ -284,6 +287,9 @@ namespace ClawCanopy.Prototype
             if ((!_provoked && _cargo.SpeciesKey!="TRex") || _target == null || !_target.IsAlive || !_memory.HasRecentEvidence(Time.time, searchSeconds))
             {
                 RecordMovementMode("Ecology");
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                _ordinaryFrame = Time.frameCount;
+#endif
                 Animal?.Move(Time.deltaTime);
                 _meal = Animal?.Meal ?? Wildlife.Activity.Rest;
                 return;

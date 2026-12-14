@@ -289,20 +289,60 @@ namespace ClawCanopy.Prototype
         }
 
         private float _nextStandRequest;
+        private bool _fieldUnfocused, _inputInterrupted;
+        private bool _waitUseRelease, _waitDragRelease, _waitReelRelease;
+        private float _nextGripNeutral;
+
+        private void OnApplicationFocus(bool focused)
+        {
+            _fieldUnfocused=!focused;
+            // Update may stop entirely while minimized. Cancel before a device
+            // reset can look like a tap, or elapsed time can turn it into a hook.
+            if (!focused && isLocalPlayer && !_inputInterrupted) InterruptFieldInput();
+        }
+
+        private void InterruptFieldInput()
+        {
+            bool first=!_inputInterrupted;
+            _inputInterrupted=true;
+            _pendingBody=0;
+            _waitUseRelease=_waitDragRelease=_waitReelRelease=true;
+            _sentDrag=_sentReel=false;
+            _sendTimer=0;
+            if (!IsAlive || !NetworkClient.isConnected || !NetworkClient.ready) return;
+            // Only a confirmed toggle grip needs continuing samples. A stopped
+            // client still loses its claim through the server's normal timeout.
+            if (!first && (!GripLatched || Time.unscaledTime<_nextGripNeutral)) return;
+            _nextGripNeutral=Time.unscaledTime+.05f;
+            CmdInput(Vector2.zero,_yaw,_pitch,false,false,false,false,true,false);
+            if (DevelopmentCheatsEnabled && debugFlight && !Seated) CmdDebugLift(0);
+        }
 
         private void Update()
         {
             if (!isLocalPlayer) return;
             bool wasFlying = debugFlight;
             var kb = Keyboard.current; var mouse = Mouse.current;
-            if (kb == null || !_cursorLocked || !IsAlive || Seated || truckId!=0 || debugFlight)
-                _pendingBody = 0;
-            if (kb == null)
+            bool focused=!_fieldUnfocused && Application.isFocused;
+            if (!focused || kb==null || !kb.enabled)
             {
-                // Only spectator cycling is mouse-only. SpectatorInput checks menus and night state.
-                if (!IsAlive) SpectatorInput(mouse);
+                InterruptFieldInput();
+                if (focused && !IsAlive && NetworkClient.isConnected && NetworkClient.ready) SpectatorInput(mouse);
                 return;
             }
+            if (!NetworkClient.isConnected || !NetworkClient.ready) return;
+            if (!_cursorLocked || !IsAlive || Seated || truckId!=0 || debugFlight) _pendingBody=0;
+            bool Held(FieldAction action) => kb[FieldKeys.For(action)].isPressed;
+            bool Pressed(FieldAction action) => kb[FieldKeys.For(action)].wasPressedThisFrame;
+            // The first sample after a device reset can be transiently empty.
+            // Rearm each mapped hold separately on a later neutral sample.
+            if (!_inputInterrupted)
+            {
+                if (_waitUseRelease && !Held(FieldAction.Use) && !Pressed(FieldAction.Use)) _waitUseRelease=false;
+                if (_waitDragRelease && !Held(FieldAction.Drag)) _waitDragRelease=false;
+                if (_waitReelRelease && !Held(FieldAction.Reel)) _waitReelRelease=false;
+            }
+            _inputInterrupted=false;
             if (_menu.Open)
             {
                 _menu.HandleKeys(kb,Session);
@@ -326,13 +366,11 @@ namespace ClawCanopy.Prototype
                 Vector2 look = mouse.delta.ReadValue() * _menu.Sensitivity;
                 _yaw += look.x; _pitch = Mathf.Clamp(_pitch - look.y, -80, 80);
             }
-            bool Held(FieldAction action) => kb[FieldKeys.For(action)].isPressed;
-            bool Pressed(FieldAction action) => kb[FieldKeys.For(action)].wasPressedThisFrame;
-
             // Release the hand claim before a same-frame Use can try to hook it.
             // Opening either menu already forces this packet with both holds false.
-            bool drag = _cursorLocked && Held(FieldAction.Drag);
-            bool reel = _cursorLocked && Held(FieldAction.Reel);
+            bool drag = _cursorLocked && !_waitDragRelease && Held(FieldAction.Drag);
+            bool reel = _cursorLocked && !_waitReelRelease && Held(FieldAction.Reel);
+            bool useHeld = _cursorLocked && !_waitUseRelease && Held(FieldAction.Use);
             bool releasedRecovery = (_sentDrag && !drag) || (_sentReel && !reel);
             _sendTimer -= Time.deltaTime;
             if (_sendTimer <= 0 || releasedRecovery)
@@ -345,7 +383,7 @@ namespace ClawCanopy.Prototype
                     (Held(FieldAction.Forward) ? 1 : 0) - (Held(FieldAction.Back) ? 1 : 0)) : Vector2.zero;
                 CmdInput(movement, _yaw, _pitch, _cursorLocked && Held(FieldAction.Sprint),
                     _cursorLocked && Held(FieldAction.Crouch), reel, drag,
-                    !_cursorLocked || Held(FieldAction.Brake), _cursorLocked && Held(FieldAction.Use));
+                    !_cursorLocked || Held(FieldAction.Brake), useHeld);
                 if (DevelopmentCheatsEnabled && debugFlight && !Seated)
                     CmdDebugLift(_cursorLocked ? (kb.spaceKey.isPressed ? 1 : 0) - (kb.leftCtrlKey.isPressed ? 1 : 0) : 0);
             }
@@ -360,8 +398,8 @@ namespace ClawCanopy.Prototype
                 }
                 return;
             }
-            bool usePressed = Pressed(FieldAction.Use);
-            if (!HandleBodyUse(usePressed, Held(FieldAction.Use)) && usePressed) CmdAction(0);
+            bool usePressed = !_waitUseRelease && Pressed(FieldAction.Use);
+            if (!HandleBodyUse(usePressed, useHeld) && usePressed) CmdAction(0);
             if (!usePressed && truckId==0 && !wasFlying && !debugFlight && Pressed(FieldAction.Brake)) CmdAction(9);
             if (Pressed(FieldAction.Secure)) CmdAction(1);
             if (Pressed(FieldAction.Release)) CmdAction(2);

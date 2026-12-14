@@ -31,6 +31,7 @@ namespace UnityEngine
 
     record struct Vector2(float x, float y)
     {
+        public float sqrMagnitude => x*x+y*y;
         public static Vector2 zero => default;
         public static Vector2 ClampMagnitude(Vector2 v, float limit)
         {
@@ -69,6 +70,7 @@ namespace UnityEngine.InputSystem
     }
     class Keyboard
     {
+        public bool enabled=true;
         public static Keyboard current;
         public Button[] allKeys;
         public Keyboard(params Key[] keys) => allKeys = keys.Select(k => new Button(k,true,true)).ToArray();
@@ -161,7 +163,9 @@ namespace ClawCanopy.Prototype
                       bool reel, bool drag, bool brake, bool interact)
         {
             recovery?.Receive(reel,drag);
-            turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact);
+            if (delayFieldPacket)
+                delayed.Enqueue(() => turnHost.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact));
+            else turnHost?.LookPacket(move,yaw,pitch,sprint,low,reel,drag,brake,interact);
             jumpGrip?.SampleGrip(drag);
             drive?.Receive(move);
             if (podTest) pendingHold = interact;
@@ -218,6 +222,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("field-focus/"))
+            {
+                CheckFieldFocus(test.Substring("field-focus/".Length));
+                return;
+            }
             if (test.StartsWith("slots/"))
             {
                 SlotFixture.PrototypeSessionManager.CheckSlots(test.Substring(6));
@@ -334,9 +343,10 @@ namespace ClawCanopy.Prototype
                     break;
                 case "devices":
                     Frame(keys,null,"forward","action0");
-                    Frame(null,busy);
+                    Frame(null,busy,"neutral");
                     Check(FieldKeys.Label(FieldAction.Use)=="E", "missing keyboard label");
-                    Frame(keys,null,"forward","action0");
+                    Frame(keys,null,"forward");
+                    Frame(new Keyboard(),null,"input");
                     isLocalPlayer = false;
                     Frame(keys,busy);
                     isLocalPlayer = true;
@@ -359,7 +369,7 @@ namespace ClawCanopy.Prototype
                     Frame(keys,null,"forward","lamp");
                     break;
                 case "mouse-only":
-                    Frame(null,busy);
+                    Frame(null,busy,"neutral");
                     IsSpectator = true;
                     Frame(null,busy,"cycle1");
                     Frame(null,new Mouse {rightButton=click},"cycle-1");

@@ -155,7 +155,14 @@ namespace ClawCanopy.Prototype
                     Frame(new Keyboard(Key.Escape),null,"neutral");
                     Check(pendingHold==false,"menu failed to send neutral");
                 }
-                if (mode == "missing-keyboard") Frame(null,null);
+                if (mode == "missing-keyboard")
+                {
+                    Frame(null,null,"neutral");
+                    DeliverHold(false);
+                    PhysicsStep();
+                    Check(_boarding==0 && Session.DepartureTime==0,"keyboard loss did not cancel pod hold");
+                    return;
+                }
                 PhysicsStep();
                 double deadline = Session.DepartureTime;
                 Check(deadline==NetworkTime.time+30,"expected first request on tick 101");

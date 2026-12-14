@@ -111,6 +111,7 @@ def turn_code(player):
     """Follow the command through the actual on-foot pose and pull calls."""
     fixed = block(player, "private void FixedUpdate()")
     fresh, = re.findall(r"bool fresh = Time\.time - _lastInput [^;]+;", fixed)
+    motion = fixed[fixed.index("if (stamina <= 0)"):fixed.index("if (launch &&")]
     rotation, = re.findall(r"transform.rotation = Quaternion.Euler\([^;]+;",
                            fixed[fixed.index("ApplyDragForce(fresh);"):])
     axes, = re.findall(r"static Vector2 DriveAxes\([^)]+\)\s*=>[^;]+;", player)
@@ -126,6 +127,8 @@ def turn_code(player):
             block(player, "internal void ClearRear(") + "\n" +
             block(player, "private void CmdInput(") + "\n" +
             block(player, "private void ReceiveMovement(") + "\n" +
+            "internal bool FreshForFocus { get { " + fresh + " return fresh; } }\n" +
+            "internal float FocusMotion() { " + fresh + "\n" + motion + "return move.z; }\n" +
             "internal void TurnStep() {\n" + fresh + "\nFootStep(fresh);\n" +
             "ApplyDragForce(fresh);\n" + rotation + "\n}\n}\n")
 
@@ -285,6 +288,8 @@ def production():
             "\n}\nnamespace ClawCanopy.Prototype {\npartial class FieldMenu {\n" +
             block(read("FieldMenu.cs"), "internal void HandleKeys(") +
             "\n}\npartial class PrototypePlayer {\n" +
+            read("PrototypePlayer.cs").split("private float _nextStandRequest;",1)[1].split(
+                "private void Update()",1)[0] +
             block(read("PrototypePlayer.cs"), "private void Update()") + "\n" +
             block(development, "private bool UpdateDevelopmentControls()") + "\n" +
             block(development, "private void SetDebugMenu(") + "\n" +
@@ -325,6 +330,7 @@ class ControlsTests(unittest.TestCase):
                         HERE / "DepartureChecks.cs", HERE / "DragChecks.cs", HERE / "DriveChecks.cs",
                         HERE / "JumpChecks.cs", HERE / "BodyChecks.cs", HERE / "CrewChecks.cs",
                         HERE / "TurnChecks.cs", HERE / "FootstepChecks.cs", HERE / "LocalStepChecks.cs",
+                        HERE / "FieldFocusChecks.cs",
                         HERE / "QuotaChecks.cs", SOURCE.parent / "Economy/QuotaLedger.cs"],
                        cwd=cwd, check=True)
 
@@ -386,6 +392,15 @@ class ControlsTests(unittest.TestCase):
 
     def test_device_loss_and_reconnect(self):
         self.run_case("devices")
+
+    def test_field_focus_gap(self):
+        for case in ("missing", "idle", "held", "disabled", "drag", "reel", "body-null", "body-reset",
+                     "body-gap", "body-drop", "pod-short", "pod-long", "pod-near", "pod-reset",
+                     "pod-delay", "pod-late", "latched", "paused", "disconnect", "independent",
+                     "guest", "guest-grip", "guest-drag", "device-grip", "not-ready",
+                     "nonlocal", "spectator", "flight"):
+            with self.subTest(case=case):
+                self.run_case("field-focus/" + case)
 
     def test_binding_capture_and_escape(self):
         self.run_case("capture")

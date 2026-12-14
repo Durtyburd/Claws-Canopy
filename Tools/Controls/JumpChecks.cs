@@ -198,7 +198,7 @@ namespace ClawCanopy.Prototype
                     Frame(idle,null,"input","zero-lift");
                     break;
                 case "blocked":
-                    Frame(null,null);
+                    Frame(null,null,"neutral");
                     isLocalPlayer = false;
                     Frame(press,null);
                     isLocalPlayer = true;

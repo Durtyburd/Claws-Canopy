@@ -2,6 +2,18 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 12:54 AM Eastern
+
+CrewPreview only. Field controls 42 groups and focused GripCheck passed. Physical OS switching remains untested. Paired step audio 2jm5b9ln recorded both TRex walk events on both peers at guest listener distances 13.94 and 15.58 m. Zero Iguanodon events through fog approach and hold. The guest clock saw the flag 28 ms early, within the preview limit, and recorded through the full replicated four seconds. The first run ended six ms early and remains rejected. This is playback evidence only. Diagnostic flag -cs-dino-steps remains required. Maroon trial 055159 passed nine controls including a single recovered location. Keep the longer descent experimental until cost is measured.
+
+## December 14, 12:46 AM Eastern
+
+Opt-in dinosaur footstep preview 054412 recorded 46 server events across five species and a spatial Compy source start. All six moved. No Rex contact or audible mix claim yet. Live MaroonChecks 054533 observed all eight starts and two landings. Await origin-by-origin review. Online owns receipt verification, Controls owns focus neutralization, and no playback or recovery behavior is approved for the play package yet. CEE2A62A unchanged.
+
+## December 14, 12:38 AM Eastern
+
+West-north deep box experiment reached the other bank once, with 5 load rail hits and 435 of 519 deck frames below the surface. Peak visible depth 1.035 m while source-only reconstruction had no below-deck vertices at that frame. Reject for play. Review whole sweep before attribution. The original road and saved scene remain unchanged.
+
 ## December 14, 12:32 AM Eastern
 
 CrewPreview captured 477 paired leg views over two cycles per gait and both leaps through landing, followed by staged recovery. The west-north experimental tow stalled again. The full trace retained 18,487 callbacks and 52,412 contact points on 15 bodies for offline review. Controls 41/41 and six slot layouts passed after focus handling changes. Physical keyboard focus timing remains unverified. Play build CEE2A62A unchanged.

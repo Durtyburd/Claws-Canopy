@@ -45,7 +45,7 @@ class DriverEvidence(unittest.TestCase):
                                     neutral=int(host), steering=int(host), denials=0 if host else 2, samples=rows)
         self.seal()
 
-    def seal(self, arm=None, pose=False, hook=False):
+    def seal(self, arm=None, pose=False, hook=False, haul=False):
         for role, peer in self.peers.items():
             (self.root / (role + ".json")).write_text(json.dumps(peer))
         meta = dict(run=self.token, pids=dict(host=10, guest=11), exit=dict(host=0, guest=0),
@@ -56,6 +56,8 @@ class DriverEvidence(unittest.TestCase):
             meta["pose"] = True
         if hook:
             meta["hook"] = True
+        if haul:
+            meta["haul"] = True
         (self.root / "report.json").write_text(json.dumps(meta))
 
     def test_ok(self):
@@ -381,6 +383,79 @@ class DriverEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"incomplete"):
             pair.verify(self.root)
 
+    def haul_records(self):
+        from PIL import Image
+        self.load("small")
+        for key in pair.HAUL_SIGNALS:
+            (self.root/key).write_text(self.token)
+        origin = dict(x=0,y=0,z=0)
+        plan = dict(run=self.token, body=61, receipt="a"*32, limb="hip", point=origin, revision="13")
+        (self.root/"hook.json").write_text(json.dumps(plan))
+        for name in pair.HAUL_SHOTS:
+            im = Image.new("RGB", (20,20))
+            im.putpixel((0,0),(255,255,255))
+            im.save(self.root/("guest."+name+".png"))
+        for role,p in self.peers.items():
+            for key in pair.HAUL_BARRIERS:
+                (self.root/(role+"."+key)).write_text(self.token)
+            host = role=="host"
+            p["haulMode"] = True
+            for s in p["samples"][5:]:
+                s["frame"] += 50
+            for s in p["loads"]:
+                s["frame"] += 50
+            h = p["hook"] = dict(plan=plan, frames=[], cash=100, credit=0, species="Raptor", generation=1,
+                                 removed=False, releases=0, releaseEdge=False)
+            if host:
+                h.update(uses=1, securePackets=1, secureTruck=5, secureRevision="14", expected=61,
+                         commandLimb="hip", commandRange=3, reelPackets=2, neutralPackets=2, ticks=[])
+                for i in range(5):
+                    gap = 4 if i<2 else 3
+                    h["ticks"].append(dict(time=i, positive=min(i,2), neutral=max(0,i-2), generation=1,
+                        held=i in (1,2), active=1<=i<=3, refreshAge=.6 if i==4 else 0, speed=1, gap=gap,
+                        center=dict(origin,x=gap), mount=origin, operatorCenter=dict(origin,z=2),
+                        status="Reeling" if i==1 else "Ready to secure", clearance=1.5, radius=.5))
+            else:
+                h.update(use="E",secure="T",reel="R",drag="V",duration=.48,progress=.97,holdFrames=12,
+                         useEdge=True,secureEdge=True,reelEdge=True,reelUp=True)
+            for i,phase in enumerate(("loose","hooked","pull","ready","bed")):
+                for j in range(5 if host else 3):
+                    gap = 4 if i<2 or (i==2 and j==0) else 3
+                    pos = dict(origin,x=gap)
+                    hook = 1<=i<=3
+                    h["frames"].append(dict(phase=phase, timeline=i*10+j+int(not host), frame=51+i*5+j,
+                        body=61, receipt=plan["receipt"], limb="hip", revision=str(13 if i==0 else 16 if i==4 else 14),
+                        target=61 if hook else 0, enabled=hook, claimed=i>0, attached=i>0, dragging=False,
+                        delivered=False, secured=i==4, count=int(i==4), credit=0, cash=100, frozen=i==4 or not host,
+                        anchor=pos, raw=pos if host else origin, capsule=pos, before=pos, mount=origin, bed=pos,
+                        start=origin, end=pos, range=2, reach=3, operatorRange=4, gap=gap, rawGap=gap if host else 0,
+                        motion=int(i==2 and j==1), lateShift=0, startError=0, cableError=0, status="Ready to secure",
+                        prompt="E grip / hook" if not i else ""))
+
+    def test_haul_route(self):
+        self.haul_records()
+        self.seal("small",haul=True)
+        self.assertIn("haul state verified",pair.verify(self.root,require_haul=True))
+        for role,group,index,change in [
+            ("host","ticks",0,dict(gap=3,center=dict(x=3,y=0,z=0))),
+            ("host","ticks",2,dict(held=False)), ("host","ticks",3,dict(held=True)),
+            ("host","ticks",2,dict(generation=2)), ("host","ticks",4,dict(active=True)),
+            ("host","ticks",1,dict(operatorCenter=dict(x=1,y=0,z=0))),
+            ("host",None,0,dict(reelPackets=1)), ("host",None,0,dict(secureRevision="13")),
+            ("host",None,0,dict(securePackets=2)), ("host",None,0,dict(neutralPackets=0)),
+            ("guest",None,0,dict(reelUp=False)), ("guest",None,0,dict(secureEdge=False)),
+            ("guest","frames",7,dict(enabled=False)), ("host","frames",22,dict(bed=dict(x=3.011,y=0,z=0))),
+            ("guest","frames",14,dict(bed=dict(x=3.051,y=0,z=0))), ("guest","frames",14,dict(target=61)),
+            ("guest","frames",14,dict(receipt="b"*32)), ("guest","frames",14,dict(credit=1))]:
+            with self.subTest(change=change):
+                saved=copy.deepcopy(self.peers[role]["hook"])
+                h=self.peers[role]["hook"]
+                (h[group][index] if group else h).update(change)
+                self.seal("small",haul=True)
+                with self.assertRaisesRegex(ValueError,"driver hook"):
+                    pair.verify(self.root)
+                self.peers[role]["hook"]=saved
+
     def test_old_build_rejected_before_start(self):
         build = self.root
         (build / "ClawCanopyPrototype.exe").touch()
@@ -392,6 +467,8 @@ class DriverEvidence(unittest.TestCase):
                 pair.launch(build, "large")
             with self.assertRaisesRegex(ValueError, "hook requires"):
                 pair.launch(build, hook=True)
+            with self.assertRaisesRegex(ValueError, "haul requires"):
+                pair.launch(build, haul=True)
             popen.assert_not_called()
 
     def test_false_success(self):

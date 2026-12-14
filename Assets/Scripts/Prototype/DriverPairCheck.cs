@@ -50,7 +50,7 @@ namespace ClawCanopy.Prototype
             public int releaseRequests;
             public int poseRows;
             public string poseFormat;
-            public bool hookMode;
+            public bool hookMode, haulMode;
             public HookEvidence hook;
             public List<CargoSample> loads = new List<CargoSample>();
         }
@@ -109,6 +109,13 @@ namespace ClawCanopy.Prototype
                     flags = flags.Concat(new[] { poseFlag }).ToArray();
                 }
                 const string hookFlag = "-cs-driver-hook";
+                const string haulFlag = "-cs-driver-haul";
+                if (args.Contains(haulFlag))
+                {
+                    Check(arm == "" && !args.Contains(hookFlag), "Haul must run alone");
+                    flags = flags.Concat(new[] { haulFlag }).ToArray();
+                    arm = "small";
+                }
                 if (args.Contains(hookFlag))
                 {
                     Check(arm == "", "Hook requires empty driver route");
@@ -133,7 +140,8 @@ namespace ClawCanopy.Prototype
                 test.report.arm = arm;
                 test.poseRequested = args.Contains(poseFlag);
                 test.report.hookMode = args.Contains(hookFlag);
-                if (test.report.hookMode) test.report.hook = new HookEvidence();
+                test.report.haulMode = args.Contains(haulFlag);
+                if (test.report.hookMode || test.report.haulMode) test.report.hook = new HookEvidence();
                 if (arm != "") test.report.cargoStage = "setup";
                 test.report.pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline = Now + 150;
@@ -191,7 +199,8 @@ namespace ClawCanopy.Prototype
                         host.netId == report.host && host.IsAlive && !host.DriverNotice && host.DriverUntil == 0, "Hunt or host changed");
                     if (Hosting && guest) Check(!guest.DriverNotice && guest.DriverUntil == 0, "Host received guest notice");
                     if (trackingHook) Check(!guest.IsDragging && !guest.GripLatched &&
-                        !cargo.IsSecured && !cargo.IsDelivered && (!cargo.IsAttached || cargo.IsClaimedBy(truck.netId)),
+                        (report.haulMode || !cargo.IsSecured) && !cargo.IsDelivered &&
+                        (!cargo.IsAttached || cargo.IsClaimedBy(truck.netId)),
                         "Unexpected hand or load state");
                     if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
                     wait = stack.Peek().Current;
@@ -314,7 +323,7 @@ namespace ClawCanopy.Prototype
 
         private void Stage()
         {
-            if (!report.hookMode) BuildDeck();
+            if (!report.hookMode && !report.haulMode) BuildDeck();
             var body = truck.Body;
             body.interpolation = RigidbodyInterpolation.None;
             body.isKinematic = true;
@@ -885,6 +894,11 @@ namespace ClawCanopy.Prototype
             public float duration, progress, commandRange;
             public uint expected, releaseTruck;
             public bool useEdge, releaseEdge, removed;
+            public bool reelEdge, reelUp, secureEdge;
+            public int reelPackets, neutralPackets, securePackets;
+            public uint generation, secureTruck;
+            public string secureRevision;
+            public List<HaulTick> ticks = new List<HaulTick>();
             public string species;
             public List<HookFrame> frames = new List<HookFrame>();
         }
@@ -899,6 +913,8 @@ namespace ClawCanopy.Prototype
             public int cash, credit, count;
             public float range, reach, operatorRange, gap, rawGap, motion, lateShift, cableError, startError;
             public Vector3 start, end, mount, anchor, raw, capsule, before;
+            public Vector3 bed;
+            public bool frozen;
         }
 
         private bool trackingHook;
@@ -953,6 +969,8 @@ namespace ClawCanopy.Prototype
             var method = Mirror.RemoteCalls.RemoteProcedureCalls.GetDelegate(msg.functionHash)?.Method;
             if (method == null || method.DeclaringType != typeof(PrototypePlayer)) return;
             var name = method.Name;
+            if (report.haulMode && name.StartsWith("InvokeUserCode_CmdFieldInput__",StringComparison.Ordinal))
+                HaulInput(msg,channel);
             if (name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal))
                 Check(new NetworkReader(msg.payload).ReadVarInt()!=0,"Use fell through to interaction");
             if (name.StartsWith("InvokeUserCode_CmdBodyUse__",StringComparison.Ordinal))
@@ -972,6 +990,18 @@ namespace ClawCanopy.Prototype
             if (name.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal))
             {
                 var r = new NetworkReader(msg.payload);
+                if (report.haulMode)
+                {
+                    Hook.secureTruck=r.ReadVarUInt();
+                    byte action=r.ReadByte();
+                    ulong seen=r.ReadVarULong();
+                    Hook.secureRevision=seen.ToString();
+                    Check(channel==Channels.Reliable && Hook.uses==1 && ++Hook.securePackets==1 &&
+                        Hook.secureTruck==truck.netId && action==(byte)PrototypeWinch.Intent.Secure &&
+                        seen==loadedRevision+1 && r.Remaining==0 && secureAllowed && Hook.neutralPackets>0,
+                        "Unexpected secure command");
+                    return;
+                }
                 Hook.releaseTruck = r.ReadVarUInt();
                 byte intent = r.ReadByte();
                 ulong revision = r.ReadVarULong();
@@ -985,9 +1015,11 @@ namespace ClawCanopy.Prototype
         private bool HookState(int step)
         {
             bool hooked = step==1;
+            bool claimed = hooked || step==3;
             return winch.OperationRevision==loadedRevision+(ulong)step && winch.HasHookTargetId==hooked &&
-                winch.Target==(hooked ? cargo : null) && cargo.IsAttached==hooked &&
-                cargo.IsClaimedBy(truck.netId)==hooked && (!hooked || guest.GripWinchId==truck.netId);
+                winch.Target==(hooked ? cargo : null) && cargo.IsAttached==claimed &&
+                cargo.IsClaimedBy(truck.netId)==claimed && (!hooked || guest.GripWinchId==truck.netId) &&
+                cargo.IsSecured==(step==3) && winch.SecuredCount==(step==3 ? 1 : 0);
         }
 
         private HookFrame ReadHook(string phase,int step,Vector3 before)
@@ -995,19 +1027,22 @@ namespace ClawCanopy.Prototype
             var plan = Hook.plan;
             Check(State(false) && guest.IsAlive && !guest.InShip && cargo.netId==plan.body &&
                 cargo.CargoId==plan.receipt && !cargo.isOwned && !truck.isOwned && cargo.isServer==Hosting &&
-                cargo.Body.isKinematic==!Hosting && cargo.GetComponent<PrototypeHuntTarget>().IsDead &&
-                winch.netId==report.truck && HookState(step) && winch.SecuredCount==0 &&
+                cargo.Body.isKinematic==(!Hosting || step==3) && cargo.GetComponent<PrototypeHuntTarget>().IsDead &&
+                winch.netId==report.truck && HookState(step) &&
                 Run.Cash==Hook.cash && Run.QuotaCredit==Hook.credit && !winch.MotionBlocked &&
                 (!Hosting || guest.GripGrounded),"Hook state or economy changed");
             Vector3 origin = Hosting ? guest.ViewPosition : view.transform.position;
             Vector3 dir = Hosting ? plan.point-origin : view.transform.forward;
-            Check(TraceLimb(origin,dir,out var hit) && Limb(hit)==plan.limb,"Aim lost in " + phase);
+            bool aim=!report.haulMode || phase=="loose" || phase=="hooked";
+            RaycastHit hit=default;
+            if (aim) Check(TraceLimb(origin,dir,out hit) && Limb(hit)==plan.limb,"Aim lost in " + phase);
             Check(rootCapsule.enabled && rootCapsule.attachedRigidbody==cargo.Body &&
                 cable.gameObject.activeInHierarchy && cable.useWorldSpace && cable.positionCount==2,
                 "Root shape or cable unavailable");
             var f = new HookFrame {
                 phase=phase, frame=Time.frameCount, timeline=NetworkTime.time, body=cargo.netId,
-                receipt=cargo.CargoId, limb=Limb(hit), range=hit.distance,
+                receipt=cargo.CargoId, limb=aim ? Limb(hit) : "", range=hit.distance,
+                bed=truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f)), frozen=cargo.Body.isKinematic,
                 revision=winch.OperationRevision.ToString(), target=winch.Target ? winch.Target.netId : 0,
                 dragging=guest.IsDragging || guest.GripLatched, secured=cargo.IsSecured,
                 delivered=cargo.IsDelivered, cash=Run.Cash, credit=Run.QuotaCredit, count=winch.SecuredCount,
@@ -1028,12 +1063,19 @@ namespace ClawCanopy.Prototype
             if (!Hosting)
             {
                 Check(Application.isFocused && Keyboard.current==keys,"Guest focus or keyboard lost");
-                f.prompt=guest.DriverPrompt(hit.collider) ?? "";
+                f.prompt=aim ? guest.DriverPrompt(hit.collider) ?? "" : "";
             }
             Hook.frames.Add(f);
-            Check(f.enabled==(step==1) && f.operatorRange<5 && f.reach<=4 && f.gap<=30 &&
+            Check(f.enabled==(step==1) && f.operatorRange<5 && (!aim || f.reach<=4) && f.gap<=30 &&
                 Vector3.Distance(f.anchor,Hosting ? f.raw : f.capsule)<=.0001f,
                 "Hook visibility, reach or recovery reference " + phase);
+            if (report.haulMode)
+            {
+                if (aim) Check(f.gap>3.5f,"Already in secure range before Reel");
+                if (phase=="ready") Check(f.gap<=3.5f && f.status=="Ready to secure","Lost secure readiness");
+                if (phase=="bed") Check(Vector3.Distance(f.anchor,f.bed)<(Hosting ? .01f : .05f),
+                    "Bed offset " + Vector3.Distance(f.anchor,f.bed));
+            }
             return f;
         }
 
@@ -1104,11 +1146,201 @@ namespace ClawCanopy.Prototype
                 Check(Hook.duration>=PrototypePlayer.GripHoldSeconds && keys[key].isPressed &&
                     Hook.progress>0,"Incomplete Use hold");
             }
+            else if (action==FieldAction.Secure) Hook.secureEdge=true;
             else Hook.releaseEdge=true;
             InputSystem.QueueStateEvent(keys,new KeyboardState());
             yield return null;
             yield return rendered;
             Check(!keys[key].isPressed && keys[key].wasReleasedThisFrame,"Missing key up");
+        }
+
+        [Serializable] private sealed class HaulTick
+        {
+            public double time;
+            public uint generation;
+            public int positive, neutral;
+            public float gap, clearance, speed, refreshAge;
+            public bool active, held;
+            public Vector3 center, mount, operatorCenter;
+            public float radius;
+            public string status;
+        }
+
+        private bool reelAllowed, crossed, secureAllowed;
+
+        private void HaulInput(CommandMessage msg,int channel)
+        {
+            var r=new NetworkReader(msg.payload);
+            var move=r.ReadVector2();
+            float yaw=r.ReadFloat(), pitch=r.ReadFloat();
+            bool sprint=r.ReadBool(), crouch=r.ReadBool(), reel=r.ReadBool(), drag=r.ReadBool();
+            bool brake=r.ReadBool(), interact=r.ReadBool();
+            uint generation=r.ReadVarUInt();
+            Check(channel==Channels.Reliable && r.Remaining==0 && generation==Hook.generation &&
+                generation==guest.RescueGeneration && float.IsFinite(yaw) && float.IsFinite(pitch) &&
+                move==Vector2.zero && !sprint && !crouch && !drag && !brake,
+                "Unexpected field input during haul");
+            if (reel)
+            {
+                Check(reelAllowed && Hook.neutralPackets==0 && Hook.uses==1 && !interact && HookState(1),
+                    "Unexpected Reel input");
+                if (Hook.reelPackets++==0)
+                    Check(Vector3.Distance(cargo.Body.worldCenterOfMass,truck.WinchPoint.position)>3.5f,
+                        "Passive crossing before Reel receipt");
+            }
+            else if (Hook.reelPackets>0)
+            {
+                Check(crossed && !interact,"Reel released before authoritative crossing");
+                Hook.neutralPackets++;
+            }
+        }
+
+        // Sample after the previous physics step. Read production refresh state separately
+        // from the player's held bit. A neutral packet does not immediately remove tension.
+        private void FixedUpdate()
+        {
+            if (!trackingHook || !Hosting || !report.haulMode || failure!=null) return;
+            try
+            {
+                if (cargo.IsSecured) { Check(secureAllowed,"Unexpected secure"); return; }
+                var cc=guest.GetComponent<CharacterController>();
+                var scale=cc.transform.lossyScale;
+                var t=new HaulTick {
+                    time=Time.fixedTimeAsDouble, generation=guest.RescueGeneration,
+                    positive=Hook.reelPackets, neutral=Hook.neutralPackets, status=winch.Status,
+                    center=cargo.Body.worldCenterOfMass, mount=truck.WinchPoint.position,
+                    speed=cargo.Body.linearVelocity.magnitude,
+                    operatorCenter=cc.transform.TransformPoint(cc.center),
+                    radius=cc.radius*Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.z)),
+                    held=ReadField<bool>(guest,"_reel"),
+                    refreshAge=Time.time-ReadField<float>(winch,"_lastReelRequest")
+                };
+                t.active=ReadField<bool>(winch,"_reeling") && t.refreshAge<.5f;
+                Vector3 axis=t.mount-t.center;
+                t.gap=axis.magnitude;
+                axis.y=0;
+                var op=t.operatorCenter-t.center;
+                op.y=0;
+                t.clearance=(op-axis*Mathf.Clamp01(Vector3.Dot(op,axis)/Mathf.Max(1e-8f,axis.sqrMagnitude))).magnitude-t.radius;
+                Check(Hook.ticks.Count<1500,"Fixed haul limit");
+                Hook.ticks.Add(t);
+                Check(t.clearance>0 && cc.enabled && !cc.Raycast(new Ray(t.center,t.mount-t.center),out _,t.gap)
+                    && guest.GripGrounded && !truck.IsDriven && truck.Body.isKinematic &&
+                    !cargo.Body.isKinematic && !winch.MotionBlocked && Run.Cash==Hook.cash &&
+                    Run.QuotaCredit==Hook.credit && t.generation==Hook.generation &&
+                    Vector3.Distance(guest.transform.position,truck.transform.position)<5,
+                    "Operator overlaps cable or invalid haul state");
+                if (t.gap<=3.5f && !crossed)
+                {
+                    Check(t.positive>0 && t.held && t.active && HookState(1),"Passive secure crossing");
+                    crossed=true;
+                }
+            }
+            catch (Exception e) { failure=e.ToString(); }
+        }
+
+        private IEnumerator HaulTrial()
+        {
+            report.cargoStage="mapped reel";
+            reelAllowed=true;
+            yield return Barrier("reelArmed");
+            var key=FieldKeys.For(FieldAction.Reel);
+            if (!Hosting)
+            {
+                Check(!keys[key].isPressed && Keyboard.current==keys && Application.isFocused,"Reel not neutral");
+                InputSystem.QueueStateEvent(keys,new KeyboardState(key));
+            }
+            int count=0;
+            previousAnchor=cargo.RecoveryCenter;
+            bool notified=false;
+            double timeout=Now+10;
+            while (true)
+            {
+                yield return null;
+                Vector3 before=cargo.RecoveryCenter;
+                yield return rendered;
+                var f=ReadHook("pull",1,before);
+                Check(++count<3000 && Now<timeout,"No sustained Reel crossing or neutral");
+                if (f.motion<=.0001f && f.lateShift<=.0001f)
+                    Check(f.startError<=.0001f && f.cableError<=.0001f,"Stationary cable error during Reel");
+                if (Hosting)
+                {
+                    if (!notified && crossed && Hook.reelPackets>=2 && f.gap<=3.5f)
+                    {
+                        Mark("crossed");
+                        notified=true;
+                    }
+                    var last=Hook.ticks[Hook.ticks.Count-1];
+                    if (last.neutral>0 && !last.held && !last.active && last.refreshAge>=.5f &&
+                        f.gap<=3.5f && winch.Status=="Ready to secure")
+                    {
+                        Mark("expired");
+                        break;
+                    }
+                }
+                else
+                {
+                    if (count==1)
+                    {
+                        Check(keys[key].wasPressedThisFrame,"Missing Reel edge");
+                        Hook.reelEdge=true;
+                    }
+                    if (!notified)
+                    {
+                        Check(keys[key].isPressed,"Reel lost");
+                        if (f.gap<=3.5f && Seen("crossed"))
+                        {
+                            InputSystem.QueueStateEvent(keys,new KeyboardState());
+                            notified=true;
+                        }
+                    }
+                    else
+                    {
+                        if (!Hook.reelUp)
+                        {
+                            Check(keys[key].wasReleasedThisFrame && !keys[key].isPressed,"Missing Reel neutral");
+                            Hook.reelUp=true;
+                        }
+                        if (Seen("expired") && f.gap<=3.5f && winch.Status=="Ready to secure") break;
+                    }
+                }
+            }
+            reelAllowed=false;
+            report.cargoStage="in range";
+            if (!Hosting) guest.DriverAim(cargo.RecoveryCenter-guest.ViewPosition);
+            yield return ObserveHook("ready",1);
+            if (Hosting) yield return Until("server secure cooldown",()=>guest.DriverActionReady);
+            Check(HookState(1) && winch.Status=="Ready to secure" &&
+                Vector3.Distance(cargo.RecoveryCenter,truck.WinchPoint.position)<=3.5f,"Readiness lost");
+            secureAllowed=true;
+            yield return Barrier("secureReady");
+            report.cargoStage="mapped secure";
+            if (!Hosting) yield return MappedEdge(FieldAction.Secure);
+            yield return Until("secured on bed",()=>HookState(3) && (!Hosting || Hook.securePackets==1));
+            if (Hosting)
+            {
+                for (int i=0;i<25;i++) yield return new WaitForFixedUpdate();
+                Mark("loaded");
+            }
+            else
+            {
+                yield return Until("host retention",()=>Seen("loaded"));
+                guest.DriverAim(truck.transform.TransformPoint(new Vector3(-.65f,1.1f,-1.25f))-guest.ViewPosition);
+                yield return new WaitForSecondsRealtime(.35f);
+            }
+            yield return ObserveHook("bed",3);
+            Check(HookState(3) && !cable.enabled && Hook.releases==0,"Missing retained bed state");
+            trackingHook=false;
+            RemoveKeys();
+            report.cargoStage="retention";
+            loadedRevision=winch.OperationRevision;
+            yield return null;
+            LoadSample("loaded",0);
+            yield return Barrier("loaded");
+            if (Hosting) guest.RescuePlace(report.exit);
+            yield return Until("return to truck",()=>State(false) && Vector3.Distance(guest.transform.position,report.exit)<.25f);
+            yield return new WaitForSecondsRealtime(.35f);
+            yield return Barrier("haulClean");
         }
 
         private IEnumerator HookTrial()
@@ -1120,7 +1352,12 @@ namespace ClawCanopy.Prototype
             Hook.credit=Run.QuotaCredit;
             Check(winch && !winch.HasHookTargetId && !winch.Target && winch.SecuredCount==0 &&
                 !cable.enabled && !truck.IsDriven,"Expected free parked truck");
-            var spot=new Vector3(2.45f,Deck+.1f,-3.7f);
+            var spot=report.haulMode ? new Vector3(.35f,Deck+.1f,-4.45f) : new Vector3(2.45f,Deck+.1f,-3.7f);
+            if (report.haulMode)
+            {
+                Hook.generation=guest.RescueGeneration;
+                yield return Barrier("empty");
+            }
             if (Hosting)
             {
                 var prefab=manager.spawnPrefabs.Single(p=>p && p.TryGetComponent<PrototypeCarcass>(out var b)
@@ -1133,7 +1370,7 @@ namespace ClawCanopy.Prototype
                 obj.GetComponent<PrototypeHuntTarget>().TakeDamage(10000);
                 Check(rig && rig.IsActive && !cargo.IsLarge,"Raptor handoff failed");
                 yield return new WaitForSeconds(2);
-                var goal=truck.WinchPoint.position+Vector3.back*2.8f;
+                var goal=truck.WinchPoint.position+(report.haulMode ? new Vector3(-2.35f,0,-3) : Vector3.back*2.8f);
                 goal.y=cargo.Body.worldCenterOfMass.y;
                 rig.Relocate(cargo.Body.position+(goal-cargo.Body.worldCenterOfMass),cargo.Body.rotation);
                 guest.RescuePlace(spot);
@@ -1174,6 +1411,11 @@ namespace ClawCanopy.Prototype
             yield return ObserveHook("loose",0);
             if (!Hosting) yield return MappedEdge(FieldAction.Use);
             yield return ObserveHook("hooked",1);
+            if (report.haulMode)
+            {
+                yield return HaulTrial();
+                yield break;
+            }
             if (Hosting) yield return Until("server cooldown",()=>guest.DriverActionReady);
             yield return Barrier("releaseReady");
             if (!Hosting) yield return MappedEdge(FieldAction.Release);
@@ -1238,7 +1480,7 @@ namespace ClawCanopy.Prototype
             yield return Until("deployment",Deployed);
             watchHunt = true;
             yield return Barrier("deployed");
-            if (report.hookMode)
+            if (report.hookMode || report.haulMode)
             {
                 BuildDeck();
                 yield return Barrier("sharedDeck");
@@ -1252,7 +1494,8 @@ namespace ClawCanopy.Prototype
             if (report.hookMode) yield return HookTrial();
             yield return Enter(1);
             yield return Walk();
-            if (Loaded) yield return SecureCargo();
+            if (report.haulMode) yield return HookTrial();
+            else if (Loaded) yield return SecureCargo();
             yield return Enter(2);
             yield return Disconnect();
         }

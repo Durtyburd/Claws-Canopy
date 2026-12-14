@@ -1,5 +1,15 @@
 # Paired truck exit and seated disconnect
 
+## Optional guest haul check
+
+Use `python -B Tools/Multiplayer/driver_pair.py --build <preview-folder> --haul` alone with a Windows development preview. Verify a closed folder with `python -B Tools/Multiplayer/driver_pair.py --verify <driver-pair-folder> --haul`. This arm uses the small cargo route after the first exit and walk. Both peers create the shared deck. The guest needs focus for virtual mapped Use, Reel and Secure input. The only unload is the host's existing takeover action after seated guest disconnect.
+
+The host stages the body on the rear diagonal while the guest stands within 5 m of the truck. The real host COM and guest presentation anchor must begin beyond 3.5 m. The reported `straddle` indicates whether the guest raw pivot would already be inside during all hooked observations. Either outcome is valid. Review the four guest PNGs separately for the loose grip hint, hooked Reel hint, in-range Secure hint, secured load and cable disappearance.
+
+The host records fixed-step COM, controller clearance to the horizontal cable segment, input generation, held and neutral packet counts, refresh age and speed. The first physical crossing must follow Reel input. Neutral stops player refreshes while the winch may continue applying force for up to 0.5 s. Speed after expiry can also reflect collisions or other forces. Movement and LateUpdate differences are reported separately from the 0.1 mm settled endpoint checks.
+
+Expected revision advances are +1 on attach, +2 on Secure (publish the bed count and clear the hook), then +1 on host unload. The same receipt must survive throughout. The bed check requires three consecutive stable observations, with host COM within 1 cm and guest RecoveryCenter within 5 cm of the first small slot. The unattended verifier checks image integrity and state. Actual prompt visibility still requires inspection.
+
 ## Optional guest hook check
 
 `driver_pair.py --build <preview-folder> --hook` runs the loose Raptor sequence before the empty driver route. This option is exclusive with `--pose` and `--cargo`. The guest starts last and needs focus for its virtual mapped Use and Release keys. The launcher never forces focus. Both peers create the same empty deck. The host stages a settled carcass and selects a reachable articulated collider. A staging failure gives no verdict on hook behavior.
@@ -89,3 +99,44 @@ python -B Tools/Multiplayer/driver_pair.py --build Builds/CrewPreview
 - The server staged a kinematic upright truck, a flat elevated box deck at Y 150 and a removable obstruction. This checks real guest command handling, supported exit and control cleanup. Dynamic steering, braking deceleration, sloped terrain, rollover, collision damage and lost transport remain untested.
 - Input was programmatic. The notice property and recipient were checked. HUD pixel visibility, physical key bindings, spectator following, concurrent guests and Steam routing remain outside this run.
 - Both local canopy sources reported playing and both local step counters stayed zero at all samples. These diagnostics establish neither audible output nor a walking audio regression.
+
+## Closed haul run 15e7e39a
+
+**State and guest visual review passed, including the 3.5 m threshold test.** Offline `--verify` with `--haul` accepted `%TEMP%/driver-pair-15e7e39a0b1246769e27cbbfa41f9125`. Independent hashing matched all 84 manifest entries. Host 3 and guest 4 used separate empty save scopes and loopback ports 17985 and 64617. Both exited with code 0.
+
+### Guest view
+
+The four 960 × 540 guest PNGs show the following. Gaps are measured to the truck winch mount in metres at the captured frame.
+
+| PNG and frame | RecoveryCenter | Raw pivot | Visible HUD and cable |
+| --- | ---: | ---: | --- |
+| loose 1783 | 3.879 | 3.295 | E tap grip or hold 0.45 s to hook, V drag. No line. |
+| hooked 2027 | 3.881 | 3.295 | Hooked, Hold R Reel when stopped, G Release hook. Gold line reaches the Raptor. |
+| ready 2764 | 1.324 | 1.738 | Ready to secure, T Secure when stopped, G Release hook. Line still visible. |
+| bed 3124 | 1.996 | 1.074 | E Drive truck, 1 secured, G Unload one. No line. |
+
+All three hooked guest samples put the raw pivot inside the threshold and the corrected anchor outside. Host COM was 3.877 m from the mount. The visible Reel choice agrees with the host and distinguishes the two guest calculations. The bed image looks into the rear of the truck, which obscures most of the load. Bed placement is established by the pose records.
+
+### Host input, crossing and expiry
+
+The guest held mapped E for 0.45125 s. One hook command hit Raptor 20's right hip capsule at 2.883 m. The host decoded ten Reel-positive field inputs at generation 0. Across the 217 host fixed observations, the minimum horizontal clearance between the operator capsule and cable segment was 0.781 m. No pre-Reel observation crossed the threshold (minimum gap 3.8771 m). Times below are host fixed seconds.
+
+| Time | Gap (m) | Root speed (m/s) | Observed state |
+| ---: | ---: | ---: | --- |
+| 14.30 | 3.877 | 0.000 | First positive input observed |
+| 14.72 | 3.523 | 1.554 | Still outside, held and refreshed |
+| 14.74 | 3.491 | 1.690 | First inside sample, nine positive inputs, still held |
+| 14.80 | 3.387 | 1.918 | First neutral, held false, refresh age 0.02 s |
+| 15.22 | 2.205 | 3.914 | Peak speed during remaining refresh window |
+| 15.26 | 2.072 | 3.807 | Last active sample, refresh age 0.48 s |
+| 15.28 | 2.007 | 3.773 | First expired sample, refresh age 0.50 s |
+| 15.70 | 1.297 | 0.928 | Held and refresh still false |
+| 16.92 | 1.323 | 0.014 | Final pre-secure fixed observation |
+
+`maxSpeedAfterExpiry` includes the very first inactive sample. The 3.773 m/s maximum occurred at that boundary while speed was already falling. There were 24 neutral ticks with an active refresh and 83 inactive ticks thereafter. No further positive input or refresh appeared. The fixed history ends with 42 neutral packets observed, while the longer command monitor recorded 66 through retention. The velocity samples do not isolate inertia, contacts or individual forces. They provide no evidence of a renewed Reel request.
+
+### Retention and limits
+
+The receipt `d6fad2b18a4447e09728f3375cf971bb` remained on body 20. Loose revision 1 advanced to 2 on hook. One mapped T requested Secure on truck 1 at revision 2. The hook ID cleared, one kinematic load remained claimed at revision 4, and the guest issued no G release. The first-slot anchor gap peaked at 0.00027 mm host and 7.641 mm guest over 97 and 3 bed rows respectively. The same load survived guest disconnect and host takeover. One host unload advanced to revision 5 and empty capacity. Cash remained $100 and quota credit $0.
+
+All 1,576 recorded local anchors matched their references and all 1,390 enabled cable samples matched both endpoints at recorded precision. This includes 271 host and 302 guest moving observations. The trial used a parked kinematic truck, virtual keys and a shared flat deck. It does not test moving-truck recovery, natural terrain obstructions, simultaneous operators or transport loss.

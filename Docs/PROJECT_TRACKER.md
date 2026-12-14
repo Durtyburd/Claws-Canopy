@@ -2,6 +2,16 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 7:45 AM Eastern
+
+15e7e39a passed the parked guest haul. The server started at 3.878 m. Guest corrected 3.881 m vs raw pivot 3.295 m fell on opposite sides of the 3.5 m gate. Four 960×540 screenshots confirmed loose grip, R to reel, T to secure and one secured with G to unload. After physical crossing and secure, the guest disconnected seated and the host took over and unloaded the same Raptor once. Peak guest bed offset 7.65 mm. No delivery or driving under load in this run. Driver pair tests passed 16 groups and the prior hook image review rejected 20 corrupted examples.
+
+Ecosystem owns the next ReturnHaulCheck and offline verifier. It will exercise the forest road, camp turn, unload, pad clearance and payout with a single Raptor using direct server controls. Cab approach, player proximity and switch aiming are outside that test.
+
+## December 14, 7:38 AM Eastern
+
+426c60d published the paired hook test. Closed replay 6dcb86a8 passed again. The next check follows a hooked body through actual reeling and securing. Online proposes the paired trial, Controls reviews input and revision timing, Animator checks reachable staging, HUD tests the frame checks against the previous captures, Ecosystem maps remaining haul route coverage and Sound reviews stationary step evidence. Lead retains serial build ownership. The same pointed Raptor silhouette was observed before death, with no hook-specific deformation established.
+
 ## December 14, 7:31 AM Eastern
 
 Crew preview 6dcb86a8 passed the paired guest hook, release and driver sequence. On a shared test deck the guest aimed at the same Raptor hip, held mapped Use for 0.451 s and released the hook with G. The cable matched its local anchors with zero reported endpoint error. Guest and host recovery centers differed by up to 5.19 mm. All three 960×540 guest frames reviewed. Loose and released showed tap grip, hold hook and drag. Hooked showed the cable, Ready to secure, T and G. One stationary small body at 2.957 m from the winch does not establish boundary behavior or moving tow alignment. Animator is checking the tail silhouette. The playable remains 0B24FBD1.

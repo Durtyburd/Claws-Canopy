@@ -3,6 +3,7 @@ Use --build <preview folder> or --verify <closed driver-pair-UUID folder>.
 --cargo small|large adds one secured load and host takeover after guest departure.
 --pose additionally requires matched fixed/render cargo diagnostics.
 --hook adds guest mapped Use/Release, cable and PNG evidence before the empty route.
+--haul uses guest mapped Use/Reel/Secure for the small load after walking.
 No user slot selection, host replacement or physical key injection.
 """
 import argparse
@@ -26,6 +27,11 @@ HOST_PHASES = ("departed", "takeover", "hostFoot", "released", "stable")
 CARGO_FLAG = "-cs-driver-cargo"
 POSE_FLAG = "-cs-driver-pose"
 HOOK_FLAG = "-cs-driver-hook"
+HAUL_FLAG = "-cs-driver-haul"
+HAUL_SHOTS = ("loose", "hooked", "ready", "bed")
+HAUL_SIGNALS = ("hookPlan", "crossed", "expired", *(s+"Start" for s in HAUL_SHOTS))
+HAUL_BARRIERS = ("sharedDeck", "reelArmed", "secureReady", "haulClean",
+                 *HAUL_SHOTS, *(s+"Ready" for s in HAUL_SHOTS))
 HOOK_PHASES = ("loose", "hooked", "unhooked")
 HOOK_SIGNALS = ("hookPlan", *(s+"Start" for s in HOOK_PHASES))
 HOOK_BARRIERS = ("sharedDeck", "releaseReady", "hookEnd", "hookClean",
@@ -153,7 +159,7 @@ def cargo_evidence(peer, arm):
     return tuple(old[k] for k in ("body", "receipt", "revision", "cash", "credit", "parts"))
 
 
-def verify(root, required_arm=None, require_pose=False, require_hook=False):
+def verify(root, required_arm=None, require_pose=False, require_hook=False, require_haul=False):
     meta = json.loads((root / "report.json").read_bytes())
     arm = meta.get("arm", "")
     check(arm in ("", "small", "large") and required_arm in (None, arm), "cargo arm mismatch")
@@ -161,6 +167,12 @@ def verify(root, required_arm=None, require_pose=False, require_hook=False):
     barriers = BARRIERS + (("empty", "loaded", "departed") if arm else ())
     pose = meta.get("pose", False)
     hook = meta.get("hook", False)
+    haul = meta.get("haul", False)
+    check(type(haul) is bool and (not require_haul or haul) and
+          (not haul or (arm == "small" and not hook and not pose and required_arm is None)), "haul mode")
+    if haul:
+        signals += HAUL_SIGNALS
+        barriers += HAUL_BARRIERS
     check(type(hook) is bool and (not require_hook or hook) and not (hook and (arm or pose)), "hook mode")
     if hook:
         signals += HOOK_SIGNALS
@@ -173,9 +185,9 @@ def verify(root, required_arm=None, require_pose=False, require_hook=False):
     check(uuid.UUID(token).hex == token and uuid.UUID(token).version == 4 and
           root.name == "driver-pair-" + token, "wrong folder")
     expected = set(signals)
-    if hook:
+    if hook or haul:
         expected.add("hook.json")
-        expected.update("guest."+s+".png" for s in HOOK_PHASES)
+        expected.update("guest."+s+".png" for s in (HAUL_SHOTS if haul else HOOK_PHASES))
     for role in ROLES:
         expected.update(role + "." + key for key in (*barriers, "log", "json"))
         if pose:
@@ -190,6 +202,7 @@ def verify(root, required_arm=None, require_pose=False, require_hook=False):
               meta["pids"][role] > 0, "unclean " + role)
         peer = json.loads((root / (role + ".json")).read_bytes())
         check(peer.get("hookMode", False) is hook, "hook option mismatch")
+        check(peer.get("haulMode", False) is haul, "haul option mismatch")
         check(pose or not peer.get("poseRows"), "pose sidecar missing")
         peers[role] = peer
         refs.append((*validate(peer, token, role, meta["pids"][role]), cargo_evidence(peer, arm)))
@@ -198,6 +211,10 @@ def verify(root, required_arm=None, require_pose=False, require_hook=False):
     check(all((root / key).read_text() == token for key in signals), "stale marker")
     check(refs[0] == refs[1] and len(scopes) == 2, "peer mismatch")
     extra = f", {arm} body {refs[0][2][0]}, host takeover and one release" if arm else ""
+    if haul:
+        from driver_pair_haul import compare
+        extra += ", haul state verified, PNG text pending visual review\n" + json.dumps(
+            compare(root, peers, HAUL_SHOTS), indent=2, allow_nan=False)
     if hook:
         from driver_pair_hook import compare
         extra += ", hook state verified, PNG text pending visual review\n" + json.dumps(
@@ -208,7 +225,7 @@ def verify(root, required_arm=None, require_pose=False, require_hook=False):
     return f"PASS driver pair, host/guest/truck {refs[0][0]}, two guest-only denials, walk and seated disconnect{extra}"
 
 
-def launch(build, arm=None, pose=False, hook=False):
+def launch(build, arm=None, pose=False, hook=False, haul=False):
     check(sys.platform == "win32", "Windows development player required")
     build = build.resolve()
     exe = build / "ClawCanopyPrototype.exe"
@@ -218,6 +235,11 @@ def launch(build, arm=None, pose=False, hook=False):
     check(arm in (None, "small", "large") and (not arm or CARGO_FLAG.encode("utf-16le") in binary),
           "missing driver cargo fixture")
     flags = [CARGO_FLAG, arm] if arm else []
+    if haul:
+        check(not arm and not pose and not hook and HAUL_FLAG.encode("utf-16le") in binary,
+              "haul requires matching fixture and no cargo/pose/hook")
+        from PIL import Image
+        flags.append(HAUL_FLAG)
     if hook:
         check(not arm and not pose and HOOK_FLAG.encode("utf-16le") in binary,
               "hook requires matching fixture and no cargo/pose")
@@ -255,10 +277,11 @@ def launch(build, arm=None, pose=False, hook=False):
                 check((root / "listening").read_text() == token and players[role].poll() is None, "host lost")
         wait(lambda: all(p.poll() is not None for p in players.values()), 165)
         with (root / "report.json").open("x", encoding="ascii") as report:
-            json.dump(dict(run=token, arm=arm or "", pose=pose, **({"hook": True} if hook else {}),
+            json.dump(dict(run=token, arm="small" if haul else arm or "", pose=pose,
+                           **({"hook": True} if hook else {"haul": True} if haul else {}),
                            files=hashes(root), pids={r: p.pid for r, p in players.items()},
                            exit={r: p.returncode for r, p in players.items()}), report)
-        return verify(root, arm, pose, hook)
+        return verify(root, arm, pose, hook, haul)
     finally:
         if any(p.poll() is None for p in players.values()):
             (root / "abort").write_text(token, encoding="ascii")
@@ -272,9 +295,10 @@ if __name__ == "__main__":
     parser.add_argument("--cargo", choices=("small", "large"))
     parser.add_argument("--pose", action="store_true")
     parser.add_argument("--hook", action="store_true")
+    parser.add_argument("--haul", action="store_true")
     args = parser.parse_args()
     try:
-        print(verify(args.verify, args.cargo, args.pose, args.hook) if args.verify else
-              launch(args.build, args.cargo, args.pose, args.hook))
+        print(verify(args.verify, args.cargo, args.pose, args.hook, args.haul) if args.verify else
+              launch(args.build, args.cargo, args.pose, args.hook, args.haul))
     except Exception as error:
         sys.exit("FAIL " + str(error))

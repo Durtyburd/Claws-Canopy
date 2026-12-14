@@ -32,38 +32,51 @@ def image_size(path):
         return im.size
 
 
-def frames(peer, phases, plan):
+def frames(peer, phases, plan, haul=False):
     h = peer["hook"]
     host = peer["role"] == "host"
-    check(h["plan"] == plan and h["species"] == "Raptor" and h["removed"] is True, "identity or cleanup")
+    check(h["plan"] == plan and h["species"] == "Raptor" and h["removed"] is (not haul), "identity or cleanup")
     rows = h["frames"]
-    check(9 <= len(rows) <= 1800, "sample count")
-    frame = peer["samples"][0]["frame"]
+    check(9 <= len(rows) <= (5400 if haul else 1800), "sample count")
+    frame = peer["samples"][4 if haul else 0]["frame"]
+    end = peer["loads"][0]["frame"] if haul else peer["samples"][1]["frame"]
     timeline = -math.inf
     groups = {}
     for i, phase in enumerate(phases):
-        hooked = i == 1
+        hooked = i == 1 or (haul and phase in ("pull","ready"))
+        bed = haul and phase == "bed"
+        aim = not haul or phase in ("loose","hooked")
+        moving = haul and phase == "pull"
+        revision = (3 if bed else int(hooked)) if haul else i
         group = groups[phase] = [r for r in rows if r["phase"] == phase]
-        check(3 <= len(group) <= 600, "phase count " + phase)
+        check((1 <= len(group) < 3000 if moving else 3 <= len(group) <= 600), "phase count " + phase)
         last = None
         stable = 0
         for r in group:
             finite(*(r[k] for k in ("timeline", "range", "reach", "operatorRange", "gap", "rawGap",
                                     "lateShift", "motion", "startError", "cableError")))
-            check(type(r["frame"]) is int and frame < r["frame"] < peer["samples"][1]["frame"] and
+            check(type(r["frame"]) is int and frame < r["frame"] < end and
                   timeline <= r["timeline"], "stale sample")
             frame, timeline = r["frame"], r["timeline"]
-            check(all(r[k] == plan[k] for k in ("body", "limb", "receipt")) and
-                  r["revision"] == str(int(plan["revision"])+i) and
+            check(all(r[k] == plan[k] for k in ("body", "receipt")) and (not aim or r["limb"] == plan["limb"]) and
+                  r["revision"] == str(int(plan["revision"])+revision) and
                   r["target"] == (plan["body"] if hooked else 0) and
-                  all(r[k] is hooked for k in ("enabled", "claimed", "attached")) and
-                  all(r[k] is False for k in ("dragging", "delivered", "secured")) and r["count"] == 0 and
+                  r["enabled"] is hooked and all(r[k] is (hooked or bed) for k in ("claimed", "attached")) and
+                  r["dragging"] is False and r["delivered"] is False and r["secured"] is bed and r["count"] == int(bed) and
                   all(r[k] == h[k] for k in ("cash", "credit")), "claim, cable, revision or payout")
-            check(0 < r["range"] <= 4 and 0 <= r["reach"] <= 4 and 0 <= r["operatorRange"] < 5 and
+            check((not aim or (0 < r["range"] <= 4 and 0 <= r["reach"] <= 4)) and 0 <= r["operatorRange"] < 5 and
                   0 < r["gap"] <= 30 and r["motion"] >= 0, "operator geometry")
             anchor = vec(r["anchor"])
             raw, capsule, mount = map(vec, (r["raw"], r["capsule"], r["mount"]))
             check(math.dist(anchor, raw if host else capsule) <= EPS, "local anchor")
+            if haul:
+                check(r["frozen"] is (bed or not host), "host dynamics")
+                if aim:
+                    check(r["gap"] > 3.5, "already within secure range")
+                if phase == "ready":
+                    check(r["gap"] <= 3.5 and r["status"] == "Ready to secure", "secure readiness")
+                if bed:
+                    check(math.dist(anchor, vec(r["bed"])) < (.01 if host else .05), "bed offset")
             metrics = dict(gap=math.dist(anchor, mount), rawGap=math.dist(raw, mount),
                            startError=math.dist(vec(r["start"]), mount), cableError=math.dist(vec(r["end"]), anchor),
                            lateShift=math.dist(vec(r["before"]), anchor))
@@ -78,8 +91,8 @@ def frames(peer, phases, plan):
                 stable += 1
             else:
                 stable = 0
-        check(stable >= 3, "missing settled tail")
-        if not host:
+        check(moving or stable >= 3, "missing settled tail")
+        if not host and aim:
             prompt = group[-1]["prompt"]
             check(prompt == "" if hooked else ("grip" in prompt.lower() and "hook" in prompt.lower() and
                   h["use"] in prompt), "guest aimed prompt")

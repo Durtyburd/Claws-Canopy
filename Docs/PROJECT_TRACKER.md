@@ -2,6 +2,20 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 8:33 AM Eastern
+
+Main RecoveryPrototype F08A42F6 passed environment-package. CrewPreview guest switch 05cbae7f contract and aeec3f50 base paid $112 and $90 once respectively. Both success images read “Launched 1 specimen”. The mixed rescue message uses the same singular form. Controls 64/64, nine paired verifier groups and five haul text checks passed.
+
+Rex 133005-439 paid $240 once. Death, pickup and pad RB01 and both RP01 comparisons verified. Vertex 2819 was already 2.682 m outside the nearest shape at death. All four individual source bone predictions for that point were below the road by pickup. The pad minimum was a different vertex outside the five tracked at death. Next investigate mesh registration and full rest coverage. No solver or rig changes.
+
+## December 14, 8:29 AM Eastern
+
+Lead reran 16 delivery attempts and 75 HUD checks successfully. Ecosystem owns the optional -cs-rex-bind branch and one death call in ReturnHaulCheck. Animator owns its implementation in RexReturnPair and the offline verifier. Await both before the next serial preview. Prior 33f5039 evidence remains separate from new receipt text.
+
+## December 14, 8:28 AM Eastern
+
+33f5039 published the Rex diagnostic. M2 lead owns the singular delivery message and serial preview. HUD and Controls own receipt and pad regression checks, Online and Ecosystem own fresh versus historical delivery and transport evidence respectively. Sound reviews mapped walking surfaces. Animator owns Rex bind analysis and RexReturnPair only. No changes to payment, pad eligibility, dedicated audio or unload policy.
+
 ## December 14, 8:22 AM Eastern
 
 Lead verified RexReturnChecks 131841-863 and 132059-900, including all four RP01 comparisons. Each direct server route paid $240 once. In the first check the hidden player stayed open after writing results and was stopped manually. Keeping background execution on through Quit in the standalone fixture let the second process exit 0. Both runs already had visible road clipping before attachment. The lowest rendered pickup point was 1.97 and 1.94 m below the road, including 1.52 and 1.47 m in the reconstructed source pose. The pad minima were 1.12 and 1.11 m below the platform. Review fallen bind weights and collision coverage before tuning render follow. No production edits.

@@ -1,5 +1,33 @@
 # Rex return skin and hull comparison
 
+## Death bind and follow-up, 20261214-133005-439-UTC
+
+The lead's graphical Windows development run used `-csdev -cs-rex-return-check -cs-rex-bind`. The extra flag adds three bounded RB01 files, 31,685 bytes combined in this run. Death tick 0 is a marker immediately after activation, before the two-second settle. Pickup and pad use the original photos at ticks 1 and 1597. Recheck the existing files from the repository root with
+
+```powershell
+$run = 'Builds/CrewPreview/RexReturnChecks/20261214-133005-439-UTC'
+python -B Tools/Ecosystem/rex_return.py $run
+python -B Tools/Art/RexReturn/verify_pair.py $run
+python -B Tools/Art/RexReturn/bind.py $run
+```
+
+All passed. The single $240 delivery establishes transport success only. RP01 recorded the worst full-mesh Y and stride depth at each photo. RB01 followed five fixed vertex indices from the earlier run, including coincident 934 and 1028. Death reference points are frozen rest vertices transformed to world space. Later references come from the existing bakes. Each via row evaluates one bone at full weight without touching the rig.
+
+The replay used the measured root COM and 14 copied joint positions. Inverse-bind pivots agreed with copied positions within 0.009 mm. Root COM was within 0.002 mm of the root capsule midpoint. For the four nearest sites the algorithm uses the fifth squared distance minus each squared distance, divided by that site's squared distance plus 0.0036 times squared body length, then normalizes. Maximum absolute weight error was 0.00000219. The script checks rest and mesh identity, all 15 death predictions per point, the two blended reconstructions at each stage and matching RP01 records where present.
+
+| Vertex | Nearest death site | Distance to site (m) | Nearest death shape | Outside shape (m) |
+|---|---|---:|---|---:|
+| 2819 | Knee_L | 2.95563 | Knee_L | 2.68227 |
+| 2984 | Knee_L | 2.86599 | Knee_L | 2.59599 |
+| 934 and 1028 | Spine1_M | 1.78429 | Spine1_M | 1.32529 |
+| 935 | Spine1_M | 1.72391 | Root_M | 1.13248 |
+
+At pickup vertex 2819 was 1.52033 m below the road on source joints and 1.97441 m below on the copy. The copied left ankle contributed 0.33013 m of the additional 0.45408 m descent. Even the highest of the four individual source predictions was Y −0.68182 m, below the observed road Y 0.1156 m. Every convex blend of those four predictions remains below that plane. Renormalizing the two left influences alone would raise the copy by 0.07487 m to Y −1.78394 m. This is a single-point sensitivity test. It does not assess adjacent triangles or sample new ground coordinates.
+
+At the pad the pose changed. Baked Y was 0.26752 m at 934/1028 and 0.15925 m at 935. These are world coordinates, with no independent local ground ray at those fixed points. The new minimum was vertex 1927, outside the five selected indices. Its Tail1_M, root, Spine1_M and Tail3_M blend was 2.04028 m below the processing platform on source and 2.02747 m below on the copy. No death clearance was captured for 1927.
+
+The measured skin already extends far beyond its nearest supports at death. The weighting formula reproduced the recorded influences, but proximity alone does not establish anatomical correctness. Before choosing any correction, compare the entire death mesh to physical supports and check model-to-rig registration. The five points cannot establish whether missing shape coverage, misaligned pivots or the live geometry account for the rest of the silhouette.
+
 ## Verified 12 m Rex return, 20261214-131841-863-UTC
 
 From the repository root run `python -B Tools/Art/RexReturn/verify_pair.py Builds/CrewPreview/RexReturnChecks/20261214-131841-863-UTC`. Both summaries passed, as did the existing single-delivery verifier. This reader expects the measured 15 sphere/capsule shapes and supported witnesses. It checks trace identity and timing, pivots, hull bottoms and bounds, surface clearance arithmetic, four-weight totals, paired displacement and stride depth. For each retained vertex it projects onto every recorded axis segment and subtracts radius, checking the minimum against signed distance and live ClosestPoint within 0.02 mm.

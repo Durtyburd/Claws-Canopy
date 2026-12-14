@@ -22,7 +22,9 @@ Both players deploy together. The host removes competing animals, spawns one rea
 - Guest captures cover before, success, cleared and empty1. Check the actual switch prompt, operator notice, totals, warning and legibility visually. A readable nonuniform PNG alone does not establish any displayed text. Canopy source state is diagnostic only.
 - The fixture checks guest return to lobby, old view removal and host balances after departure. It does not exercise player saves, late join, settlement, simultaneous launch or Steam connectivity.
 
-## Closed contract and base runs
+## Legacy contract and base runs
+
+Fresh captures require the exact notice `Launched 1 specimen` on both peers. For the two historical folders below, replay with `--verify <closed-folder> --legacy`, adding `--base` for the base run. This offline option requires the previous plural wording and unversioned peer reports. All original accounting checks still apply. Legacy captures cannot verify the singular wording.
 
 **Both arms paid exactly once.** Offline replay passed setup, accounting and capture validation for both folders. Independent recomputation matched 46 SHA-256 entries per folder. Both processes in each run exited with code 0. The four temporary save scopes were distinct. Folder names below omit the common `%TEMP%/delivery-pair-` prefix.
 

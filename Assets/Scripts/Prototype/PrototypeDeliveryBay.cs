@@ -96,9 +96,9 @@ namespace ClawCanopy.Prototype
             run.LaunchTime = NetworkTime.time;
             foreach (var player in PrototypePlayer.Active)
                 if (player && player.IsAlive && OnPad(player.transform.position)) player.LostOnExpedition();
-            if (rescued == 0) return $"Launched {count} specimens";
-            return count == 0 ? $"Crew revived at pod ({rescued})" :
-                $"Launched {count} specimens. Crew revived at pod ({rescued})";
+            if (count == 0) return $"Crew revived at pod ({rescued})";
+            string cargoNotice = count == 1 ? "Launched 1 specimen" : $"Launched {count} specimens";
+            return rescued == 0 ? cargoNotice : $"{cargoNotice}. Crew revived at pod ({rescued})";
         }
     }
 }

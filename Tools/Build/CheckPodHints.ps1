@@ -165,9 +165,19 @@ public class PodHints {
             PrototypeDeliveryBay.Current=current;
         }
         NetworkTime.time=run.LaunchTime+1;
-        _launchNotice="Launched 1 specimens";
-        Frame("OrbitalButton");
-        Check(Has(542,_launchNotice) && Has(620,"Launch in progress"),"success remains during launch");
+        foreach (bool host in new[]{true,false}) {
+            isServer=host;
+            foreach (string result in new[]{
+                "Launched 1 specimen", "Launched 2 specimens",
+                "Launched 1 specimen. Crew revived at pod (1)",
+                "Launched 3 specimens. Crew revived at pod (2)",
+                "Crew revived at pod (1)"}) {
+                _launchNotice=result;
+                Frame("OrbitalButton");
+                Check(Has(503,"kills") && rows.TryGetValue(542,out var notice) && notice==result &&
+                    Has(620,"Launch in progress"),"exact launch result host="+host+" "+result);
+            }
+        }
         foreach (var rejection in new[] { $emptyPad, $truckOnPad }) {
             isServer=false;
             _launchNotice=rejection;

@@ -22,7 +22,9 @@ PHASES = (*SHOTS, "rearmed", "empty2", "final")
 ATTEMPTS = (0, 1, 1, 2, 2, 3, 3)
 BARRIERS = ("aboard", "isolated", "live", "selected", "settled", "before", "arm1", "success",
             "cleared", "arm2", "empty1", "rearmed", "arm3", "empty2", "duplicate", "accounted", "clean", "done")
-ACCEPTED = "Launched 1 specimens"
+NOTICE_FORMAT = "delivery-singular-1"
+ACCEPTED = "Launched 1 specimen"
+LEGACY_ACCEPTED = "Launched 1 specimens"
 EMPTY = "Place a loose carcass or fallen crewmate on the pad"
 NOTICES = ("", ACCEPTED, "", EMPTY, "", EMPTY, EMPTY)
 ERROR = re.compile(r"^\s*(?:\[[^\]]+\]\s*)*(?:Unhandled Exception|[\w.]*Exception|Assertion failed)\b", re.I | re.M)
@@ -73,7 +75,7 @@ def setup(meta, peers):
                                   "credit","value","percent","payout")), "peer disagreement")
 
 
-def account(peers):
+def account(peers, legacy=False):
     host = peers["host"]
     contract = host["arm"] == "contract"
     check(all(type(host[k]) is int and host[k] >= 0 for k in ("cash","credit","value","percent","day","cycle"))
@@ -105,7 +107,8 @@ def account(peers):
                   0 < r["aim"] <= 4 and (last is None or all(r[k]>last[k] for k in ("frame","realtime","timeline"))),
                   "clock or aim")
             last = r
-            check(r["attempts"] == ATTEMPTS[i] and r["notice"] == NOTICES[i] and not r["hostNotice"] and
+            expected_notice = LEGACY_ACCEPTED if legacy and i == 1 else NOTICES[i]
+            check(r["attempts"] == ATTEMPTS[i] and r["notice"] == expected_notice and not r["hostNotice"] and
                   r["listeners"] == 1 and all(r[k] is True for k in ("alive","offPad","night")) and
                   not on_pad(r["feet"],p["pad"]) and math.dist(point(r["feet"]),(5.30,.35,-6)) < .55,
                   "crew, console or notice")
@@ -142,7 +145,7 @@ def render(root, peers):
     return sizes.pop()
 
 
-def verify(root, arm=None):
+def verify(root, arm=None, *, legacy=False):
     meta=json.loads((root/"report.json").read_bytes())
     token=meta["run"]
     check(uuid.UUID(token).hex==token and uuid.UUID(token).version==4 and root.name=="delivery-pair-"+token
@@ -157,12 +160,18 @@ def verify(root, arm=None):
         log=(root/(role+".log")).read_text(encoding="utf-8",errors="replace")
         check(log.strip() and not ERROR.search(log),"unclean "+role)
         peers[role]=json.loads((root/(role+".json")).read_bytes())
+        if legacy:
+            check("noticeFormat" not in peers[role], "legacy replay requires historical evidence")
+        else:
+            check(peers[role].get("noticeFormat")==NOTICE_FORMAT,
+                  "missing singular notice format (use --legacy only for historical replay)")
     setup(meta,peers)
     try:
-        payout,bonus=account(peers)
+        payout,bonus=account(peers,legacy)
     except Exception as e:
         raise ValueError("setup PASS, accounting FAIL "+str(e)) from e
-    result=f"setup PASS, accounting PASS {meta['arm']} +${payout} and +{payout} quota (bonus ${bonus})"
+    label="LEGACY replay (singular notice unverified)" if legacy else "singular notice"
+    result=f"{label}, setup PASS, accounting PASS {meta['arm']} +${payout} and +{payout} quota (bonus ${bonus})"
     try:
         size=render(root,peers)
     except Exception as e:
@@ -175,7 +184,9 @@ def launch(build, arm):
     build=build.resolve()
     exe=build/"ClawCanopyPrototype.exe"
     dll=build/"ClawCanopyPrototype_Data/Managed/Assembly-CSharp.dll"
-    check(exe.is_file() and "-cs-delivery-pair".encode("utf-16le") in dll.read_bytes(),"missing delivery fixture")
+    binary=dll.read_bytes()
+    check(exe.is_file() and all(s.encode("utf-16le") in binary for s in ("-cs-delivery-pair",NOTICE_FORMAT)),
+          "missing delivery fixture with singular notice")
     token=uuid.uuid4().hex
     root=Path(tempfile.gettempdir())/("delivery-pair-"+token)
     root.mkdir()
@@ -226,9 +237,12 @@ if __name__=="__main__":
     source.add_argument("--build",type=Path)
     source.add_argument("--verify",type=Path)
     parser.add_argument("--base",action="store_true",help="no contract selection")
+    parser.add_argument("--legacy",action="store_true",help="verify historical plural notices only")
     args=parser.parse_args()
+    if args.legacy and not args.verify:
+        parser.error("--legacy is for --verify only")
     try:
         arm="base" if args.base else "contract"
-        print(verify(args.verify,arm) if args.verify else launch(args.build,arm))
+        print(verify(args.verify,arm,legacy=args.legacy) if args.verify else launch(args.build,arm))
     except Exception as e:
         sys.exit("FAIL "+str(e))

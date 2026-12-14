@@ -52,6 +52,7 @@ namespace ClawCanopy.Prototype
 
         [Serializable] private sealed class Report
         {
+            public int launchTextVersion=2;
             public string run, outcome, error, detail, cargoId, first, second;
             public string scope="Direct host transport only. No mapped input, cab, operating range after pickup, or switch ray.";
             public bool complete, setup, hooked, hookClear, cableClear, secured, unloaded, loose, clear,
@@ -158,10 +159,11 @@ namespace ClawCanopy.Prototype
             bool rex=args.Contains("-cs-rex-return-check");
             string flag=rex ? "-cs-rex-return-check" : "-cs-return-haul-check";
             int bedFit=args.Count(x=>x=="-cs-bed-fit");
+            int rexBind=args.Count(x=>x=="-cs-rex-bind");
             if (!Debug.isDebugBuild || Application.isBatchMode || args.Count(x=>x==flag)!=1 ||
-                bedFit>(rex ? 0 : 1) ||
+                bedFit>(rex ? 0 : 1) || rexBind>(rex ? 1 : 0) ||
                 args.Count(x=>x=="-csdev")!=1 || args.Any(x=>x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase)
-                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit")) return;
+                    && x!=flag && x!="-csdev" && x!="-cs-bed-fit" && x!="-cs-rex-bind")) return;
             var check=new GameObject("Return haul capture").AddComponent<ReturnHaulCheck>();
             check._bedFit=bedFit==1;
             if (rex) check._tow=new TowReport();
@@ -333,6 +335,7 @@ namespace ClawCanopy.Prototype
                 _skin.sharedMesh.name.StartsWith("Fallen ") && _boxes.Length==2,"Unexpected cargo or truck rig");
             _report.joints=_joints.Length;
             _report.parts=_parts.Length;
+            if (Rex && RexReturnPair.BindEnabled) RexReturnPair.Death(_folder,_cargo,_joints,_skin);
             yield return new WaitForSeconds(2);
             var center=_cargo.Body.worldCenterOfMass;
             // Last actor placement, before the pickup. Keep the local crew off the cable.
@@ -609,7 +612,7 @@ namespace ClawCanopy.Prototype
             yield return _end;
             CheckNight();
             r.destroyed=!_cargo && !NetworkServer.spawned.ContainsKey(r.netId);
-            if (r.first!="Launched 1 specimens" || r.firstLock<=0 || !r.destroyed)
+            if (r.first!="Launched 1 specimen" || r.firstLock<=0 || !r.destroyed)
             { Outcome("first-launch",r.first); yield break; }
             while (Time.realtimeSinceStartupAsDouble-start<4.05 || NetworkTime.time-r.firstLock<4.05)
             {

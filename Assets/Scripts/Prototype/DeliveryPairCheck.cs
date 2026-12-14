@@ -15,7 +15,7 @@ namespace ClawCanopy.Prototype
     // Terminal two-player preview. No shop selection or checkpoint writes.
     public sealed class DeliveryPairCheck : MonoBehaviour
     {
-        private const string Accepted="Launched 1 specimens";
+        private const string Accepted="Launched 1 specimen";
         private const string Empty="Place a loose carcass or fallen crewmate on the pad";
         private static readonly Vector3 ConsoleSpot=new Vector3(5.30f,.35f,-6);
         [Serializable] private sealed class Row
@@ -31,6 +31,7 @@ namespace ClawCanopy.Prototype
 
         [Serializable] private sealed class Evidence
         {
+            public string noticeFormat="delivery-singular-1";
             public string token, role, arm, phase, error="", scope, endpoint, receipt, species, offer, binding;
             public string renderError="";
             public int pid, day, cycle, value, percent, payout, cash, credit, picks, presses, commands;

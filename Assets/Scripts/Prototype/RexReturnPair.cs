@@ -10,6 +10,105 @@ namespace ClawCanopy.Prototype
     // Snapshot only. Never feed diagnostic validity back into haul outcomes.
     internal static class RexReturnPair
     {
+        internal static bool BindEnabled => Environment.GetCommandLineArgs().Count(a=>a=="-cs-rex-bind")==1;
+        static readonly int[] Witnesses={2819,2984,934,935,1028};
+
+        internal static void Death(string folder,PrototypeCarcass cargo,ConfigurableJoint[] joints,
+            SkinnedMeshRenderer skin)
+        {
+            if (BindEnabled) BindRecord(folder,"death",0,cargo,joints,skin,null);
+        }
+
+        // The sole death observation is after TakeDamage returns, before the first settle yield.
+        // Inverse binds recover original pivots. Site zero uses measured COM, never root position.
+        static void BindRecord(string folder,string label,int tick,PrototypeCarcass cargo,
+            ConfigurableJoint[] joints,SkinnedMeshRenderer skin,Vector3[] baked)
+        {
+            try
+            {
+                string text;
+                try
+                {
+                    text=BindSummary(cargo,joints,skin,baked);
+                    Check(Encoding.UTF8.GetByteCount(text)<64000,"Bind summary too large");
+                }
+                catch (Exception e)
+                {
+                    string reason=Name(e.Message);
+                    text="INVALID "+reason.Substring(0,Math.Min(256,reason.Length));
+                }
+                File.WriteAllText(Path.Combine(folder,label+".bind.txt"),
+                    F($"RB01 label={label} tick={tick} net={cargo.netId} frame={Time.frameCount} fixed={Time.fixedTime:R}\n")+text);
+            }
+            catch (Exception e) { Debug.LogWarning("Rex bind unavailable "+e.GetType().Name); }
+        }
+
+        static string BindSummary(PrototypeCarcass cargo,ConfigurableJoint[] joints,
+            SkinnedMeshRenderer skin,Vector3[] baked)
+        {
+            var mesh=skin.sharedMesh;
+            var rest=mesh.vertices;
+            var bind=mesh.bindposes;
+            var weights=mesh.boneWeights;
+            var copies=skin.bones;
+            var world=skin.transform.localToWorldMatrix;
+            bool death=baked==null;
+            Check(rest.Length==4322 && weights.Length==rest.Length && bind.Length==15 &&
+                copies.Length==15 && copies[0]==cargo.transform && joints.Length==14 &&
+                (death || baked.Length==rest.Length),"Unexpected bind roster");
+            var sources=new Rigidbody[15];
+            var src=new Matrix4x4[15];
+            var vis=new Matrix4x4[15];
+            var sb=new StringBuilder();
+            sb.AppendLine(F($"mesh={mesh.GetInstanceID()} vertices={rest.Length} length={cargo.BodyLengthMetres:R} com={V(cargo.Body.worldCenterOfMass)}"));
+            for (int i=0;i<15;i++)
+            {
+                var r=copies[i];
+                var s=i==0 ? cargo.transform : joints.Single(j=>r.name=="Skin "+j.name).transform;
+                sources[i]=s.GetComponent<Rigidbody>();
+                Check(sources[i]!=null,"Missing body");
+                src[i]=s.localToWorldMatrix*bind[i];
+                vis[i]=r.localToWorldMatrix*bind[i];
+                var site=i==0 ? cargo.Body.worldCenterOfMass : r.position;
+                sb.Append(F($"slot={i} name={Name(s.name)} source={V(s.position)} copy={V(r.position)} site={V(site)}"));
+                if (death)
+                {
+                    var pivot=world.MultiplyPoint3x4(bind[i].inverse.MultiplyPoint3x4(Vector3.zero));
+                    sb.Append(F($" inversePivot={V(pivot)}"));
+                }
+                sb.AppendLine();
+            }
+            Check(sources.Distinct().Count()==15,"Duplicate site");
+            if (death)
+            {
+                var active=cargo.GetComponentsInChildren<Collider>().Where(h=>h.enabled && !h.isTrigger &&
+                    h.attachedRigidbody && !(h is CharacterController)).ToArray();
+                Check(active.Length==15 && sources.All(b=>active.Count(h=>h.attachedRigidbody==b)==1),"Death hull roster");
+                foreach (var h in active)
+                {
+                    var shape=new Shape(h);
+                    sb.AppendLine(F($"shape={Array.IndexOf(sources,h.attachedRigidbody)} name={Name(h.name)} A={V(shape.A)} B={V(shape.B)} radius={shape.Radius:R}"));
+                }
+            }
+            foreach (int i in Witnesses)
+            {
+                var w=weights[i];
+                Vector3 v=rest[i];
+                var reference=world.MultiplyPoint3x4(death ? v : baked[i]);
+                var source=Apply(src,v,w);
+                var copy=Apply(vis,v,w);
+                Check(Vector3.Distance(copy,reference)<=.0001f,"Witness reconstruction");
+                sb.AppendLine(F($"vertex={i} rest={V(v)} reference={V(reference)} source={V(source)} copy={V(copy)} weights={w.boneIndex0}:{w.weight0:R},{w.boneIndex1}:{w.weight1:R},{w.boneIndex2}:{w.weight2:R},{w.boneIndex3}:{w.weight3:R}"));
+                for (int k=0;k<15;k++)
+                {
+                    var a=src[k].MultiplyPoint3x4(v);
+                    var b=vis[k].MultiplyPoint3x4(v);
+                    sb.AppendLine(F($"via={k} source={V(a)} copy={V(b)}"));
+                }
+            }
+            return "VALID\n"+sb;
+        }
+
         static string F(FormattableString value) => FormattableString.Invariant(value);
         static string V(Vector3 p) => F($"({p.x:R},{p.y:R},{p.z:R})");
         static string Name(string s) => s.Replace('\n',' ').Replace('\r',' ').Replace(' ','_');
@@ -22,6 +121,8 @@ namespace ClawCanopy.Prototype
         internal static void Write(string folder,string label,int tick,PrototypeCarcass cargo,
             ConfigurableJoint[] joints,Collider[] hulls,SkinnedMeshRenderer skin,Vector3[] vertices,int strideWorst)
         {
+            if (BindEnabled && (label=="pickup" || label=="pad"))
+                BindRecord(folder,label,tick,cargo,joints,skin,vertices);
             try
             {
                 string text;

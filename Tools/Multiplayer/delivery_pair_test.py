@@ -34,7 +34,7 @@ class DeliveryEvidence(unittest.TestCase):
             host=role=="host"
             (self.root/(role+".log")).write_text("synthetic")
             pad=dict(x=11,y=.16,z=0)
-            p=dict(role=role,token=self.token,arm=arm,scope="crew-save-"+uuid.uuid4().hex,
+            p=dict(role=role,token=self.token,arm=arm,noticeFormat=d.NOTICE_FORMAT,scope="crew-save-"+uuid.uuid4().hex,
                    endpoint="127.0.0.1:"+("17985" if host else "53266"),pid=11 if host else 12,
                    slotless=True,cleaned=True,setup=True,complete=True,error="",accounting=True,
                    livingAtSelection=True,suspended=host,restored=host,species="Raptor",offer="Raptor|Area",
@@ -67,6 +67,48 @@ class DeliveryEvidence(unittest.TestCase):
         self.assertIn("+$90",d.verify(self.root,"base"))
         with self.assertRaises(ValueError):
             d.verify(self.root,"contract")
+
+    def test_notice_versions(self):
+        for arm in ("contract","base"):
+            self.make(arm)
+            self.assertIn("singular notice",d.verify(self.root,arm))
+            with self.assertRaisesRegex(ValueError,"historical evidence"):
+                d.verify(self.root,arm,legacy=True)
+            for p in self.peers.values():
+                p["rows"][1]["notice"]="Launched 1 specimens"
+            self.seal()
+            with self.assertRaisesRegex(ValueError,"notice"):
+                d.verify(self.root,arm)
+            del self.peers["host"]["noticeFormat"]
+            self.seal()
+            for legacy in (False,True):
+                with self.assertRaises(ValueError):
+                    d.verify(self.root,arm,legacy=legacy)
+            del self.peers["guest"]["noticeFormat"]
+            self.seal()
+            with self.assertRaisesRegex(ValueError,"--legacy"):
+                d.verify(self.root,arm)
+            self.assertIn("LEGACY replay",d.verify(self.root,arm,legacy=True))
+            self.peers["host"]["rows"][1]["receipts"]=[]
+            self.seal()
+            with self.assertRaisesRegex(ValueError,"receipt history"):
+                d.verify(self.root,arm,legacy=True)
+
+    def test_exact_notice_on_both_peers(self):
+        for legacy in (False,True):
+            expected="Launched 1 specimens" if legacy else "Launched 1 specimen"
+            for p in self.peers.values():
+                p["rows"][1]["notice"]=expected
+            d.account(self.peers,legacy)
+            for role in d.ROLES:
+                row=self.peers[role]["rows"][1]
+                for wrong in ("", "Launched 2 specimens", "Launched 1 specimen.", expected+" ",
+                              expected.lower(), "Launched 1 specimen" if legacy else "Launched 1 specimens"):
+                    with self.subTest(legacy=legacy,role=role,wrong=wrong):
+                        row["notice"]=wrong
+                        with self.assertRaisesRegex(ValueError,"notice"):
+                            d.account(self.peers,legacy)
+                        row["notice"]=expected
 
     def test_expiry_rounding(self):
         cmd = 14.0224339994331
@@ -150,6 +192,9 @@ class DeliveryEvidence(unittest.TestCase):
         with patch.object(d.sys,"platform","win32"), patch.object(d.subprocess,"Popen") as popen:
             with self.assertRaisesRegex(ValueError,"missing delivery"):
                 d.launch(self.root,"base")
+            (managed/"Assembly-CSharp.dll").write_bytes("-cs-delivery-pair".encode("utf-16le"))
+            with self.assertRaisesRegex(ValueError,"singular notice"):
+                d.launch(self.root,"contract")
             popen.assert_not_called()
 
 

@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 import sys
 
-from return_haul import finite, require
+from return_haul import check_launch_text, finite, require
 
 
 def point(v):
@@ -116,7 +116,8 @@ def verify(folder):
     require([p["label"] for p in r["photos"]] == ["pickup", "secured", "turn", "camp", "dock", "release", "pad"],
             "missing inspection")
     amount = r["value"] + (r["value"] * r["bonusPercent"] // 100 if r["contract"] else 0)
-    require(amount == r["expected"] > 0 and r["first"] == "Launched 1 specimens" and
+    check_launch_text(r)
+    require(amount == r["expected"] > 0 and
             r["second"] == "Place a loose carcass or fallen crewmate on the pad" and
             r["duplicateAccepted"] is False, "credit or repeat")
     require(0 < finite(r["firstLock"]) == finite(r["secondLock"]) and

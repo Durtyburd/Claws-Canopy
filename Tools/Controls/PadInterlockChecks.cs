@@ -280,7 +280,10 @@ partial class PrototypePlayer
                 var hatch=guest.transform.position;
                 guest.ReviveAtPod();
                 host.Use(10.25);
+                Require(host._launchNotice=="Launch in progress","mixed launch early retry");
                 host.Use(14.02);
+                Require(host._launchNotice=="Place a loose carcass or fallen crewmate on the pad",
+                        "mixed launch empty retry");
                 Require(guest.revivals==1 && guest._revivalGeneration==1 && guest.transform.position==hatch && guest.health==1 &&
                         NetworkServer.destroys==1 && run.Cash==cash+10 && run.LaunchTime==10.01,
                         "repeat rescue, placement or credit");
@@ -321,11 +324,12 @@ partial class PrototypePlayer
                 Add("one"); // duplicate receipt on another root
                 var next=Add("two");
                 last.Use(10);
-                Require(first._launchNotice=="Launched 1 specimens" && last._launchNotice==busy,"same-frame results");
+                Require(first._launchNotice=="Launched 1 specimen" && last._launchNotice==busy,"same-frame results");
                 first.Use(13.999);
                 Require(first._launchNotice==busy && !next.delivered && run.LaunchTime==10,"early cooldown");
                 last.Use(14);
-                Require(next.delivered && run.LaunchTime==14,"exact cooldown");
+                Require(next.delivered && run.LaunchTime==14 && last._launchNotice=="Launched 1 specimen",
+                        "exact cooldown or duplicate receipt counted in retry");
                 Credits(2);
                 break;
             case "truck":
@@ -341,7 +345,7 @@ partial class PrototypePlayer
                 guest.Use(10.119);
                 Require(run.LaunchTime==0,"per-player cooldown bypass");
                 host.Use(10.119);
-                Require(casualty.health==1 && !occupant.IsAlive && host._launchNotice=="Launched 1 specimens. Crew revived at pod (1)",
+                Require(casualty.health==1 && !occupant.IsAlive && host._launchNotice=="Launched 1 specimen. Crew revived at pod (1)",
                     "guest rejection blocked host or wrong combined result");
                 Credits(1);
                 break;
@@ -354,6 +358,7 @@ partial class PrototypePlayer
                 Add("hook").attached=true;
                 Add("bed").secured=true;
                 guest.Use(10);
+                Require(guest._launchNotice=="Launched 2 specimens","multiple specimens should remain plural");
                 Credits(2);
                 break;
             case "pickup":
@@ -462,7 +467,7 @@ partial class PrototypePlayer
                 var result=bay.Launch(run);
                 Add("two");
                 var repeat=bay.Launch(run);
-                Require(result=="Launched 1 specimens","initial launch failed");
+                Require(result=="Launched 1 specimen","initial launch failed");
                 if (scenario=="positive")
                 {
                     Require(repeat==busy,"positive clock repeated launch");

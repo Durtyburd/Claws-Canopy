@@ -21,6 +21,17 @@ def finite(value):
     return value
 
 
+def check_launch_text(report):
+    """Only pre-versioned archives used the plural for a single specimen."""
+    if "launchTextVersion" not in report:
+        require(report["first"] == "Launched 1 specimens", "invalid legacy launch text")
+        print("Legacy replay: unversioned singular-count receipt used plural wording.")
+        return
+    version = report["launchTextVersion"]
+    require(type(version) is int and version == 2, "invalid launchTextVersion")
+    require(report["first"] == "Launched 1 specimen", "invalid single-specimen launch text")
+
+
 def verify(folder):
     r = json.loads((folder / "result.json").read_text(encoding="utf-8-sig"))
     outcome = r["outcome"]
@@ -102,7 +113,8 @@ def verify(folder):
     require(abs(last["rootX"]-11) <= 5 and abs(last["rootZ"]) <= 5 and
             -.5 <= last["rootY"]-.16 < 5, "root outside pad")
     amount = r["value"] + (r["value"] * r["bonusPercent"] // 100 if r["contract"] else 0)
-    require(amount == r["expected"] > 0 and r["first"] == "Launched 1 specimens" and
+    check_launch_text(r)
+    require(amount == r["expected"] > 0 and
             r["second"] == "Place a loose carcass or fallen crewmate on the pad" and
             r["duplicateAccepted"] is False, "credit or repeat")
     require(0 < finite(r["firstLock"]) == finite(r["secondLock"]) and

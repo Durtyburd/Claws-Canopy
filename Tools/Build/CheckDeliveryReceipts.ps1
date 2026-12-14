@@ -145,7 +145,7 @@ $(Get-DeliveryMethod $bay 'public string Launch')
 
             PrototypePlayer.Active=Array.Empty<PrototypePlayer>();
             bay.cargo=new[]{Body("prior",40,"Iguanodon")};
-            Attempt(10,"Launched 1 specimens",40,0,false,"prior");
+            Attempt(10,"Launched 1 specimen",40,0,false,"prior");
 
             // A different root reuses a paid ID. Its matching species cannot consume the offer.
             var duplicate=Body("prior",999);
@@ -165,7 +165,13 @@ $(Get-DeliveryMethod $bay 'public string Launch')
             PrototypePlayer.Active=Array.Empty<PrototypePlayer>();
             bay.cargo=new[]{Body("next",80)};
             Attempt(18.2,"Launch in progress",0,0,true);
-            Attempt(22,"Launched 1 specimens",80,0,true,"next");
+            Attempt(22,"Launched 1 specimen",80,0,true,"next");
+
+            bay.cargo=new[]{Body("pair1",30),Body("pair2",40)};
+            Attempt(26,"Launched 2 specimens",70,0,true,"pair1","pair2");
+            PrototypePlayer.Active=new[]{new PrototypePlayer()};
+            bay.cargo=new[]{duplicate,Body("solo",60)};
+            Attempt(30,"Launched 1 specimen. Crew revived at pod (1)",60,1,true,"solo");
         }
     }
 }
@@ -173,5 +179,5 @@ $(Get-DeliveryMethod $bay 'public string Launch')
 Add-Type -TypeDefinition $source
 foreach ($reverse in $false,$true) {
     [ClawCanopy.Prototype.DeliveryReceiptCheck]::Verify($reverse)
-    Write-Output "PASS 6 launch attempts, first matching value $(if ($reverse) {120} else {83}), mixed credit $(if ($reverse) {273} else {263})"
+    Write-Output "PASS 8 launch attempts, first matching value $(if ($reverse) {120} else {83}), mixed credit $(if ($reverse) {273} else {263})"
 }

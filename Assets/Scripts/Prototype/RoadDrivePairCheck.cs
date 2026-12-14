@@ -27,6 +27,8 @@ namespace ClawCanopy.Prototype
             public int keyAxis;
             public string revision;
             public uint winch;
+            public Vector3 eye,direction,point;
+            public string hit;
             public bool brake,use;
         }
 
@@ -49,7 +51,11 @@ namespace ClawCanopy.Prototype
             public int pid,day,cash,credit,owner,parts,paused;
             public bool slotless,cleaned,complete,retained;
             public Vector3 exit,pad,beforeRoot,beforeRb;
-            public bool dock;
+            public bool dock,delivery;
+            public int value,destroys,recipients;
+            public Vector3 clearExit;
+            public List<Packet> after=new List<Packet>();
+            public List<FinishRow> finish=new List<FinishRow>();
             public int unloads,dispatchTick;
             public List<Drop> drops=new List<Drop>();
             public List<Row> rows=new List<Row>();
@@ -94,9 +100,11 @@ namespace ClawCanopy.Prototype
             try
             {
                 string[] flags={"-csdev","-cs-road-drive-pair","-cs-road-role","-cs-road-drive-run"};
+                bool delivery=args.Contains("-cs-road-delivery");
+                if (delivery) flags=flags.Concat(new[]{"-cs-road-delivery"}).ToArray();
                 bool dock=args.Contains("-cs-road-dock");
                 if (dock) flags=flags.Concat(new[]{"-cs-road-dock"}).ToArray();
-                Require(!Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
+                Require(!(delivery && dock) && !Application.isBatchMode && flags.All(f=>args.Count(x=>x==f)==1) &&
                     args.All(x=>!x.StartsWith("-cs",StringComparison.OrdinalIgnoreCase) || flags.Contains(x)),
                     "Dedicated road-drive launcher required");
                 string role=args[Array.IndexOf(args,flags[2])+1], token=args[Array.IndexOf(args,flags[3])+1];
@@ -111,7 +119,8 @@ namespace ClawCanopy.Prototype
                 test.folder=dir;
                 test.data.token=token;
                 test.data.role=role;
-                test.data.dock=dock;
+                test.data.dock=dock || delivery;
+                test.data.delivery=delivery;
                 test.data.pid=System.Diagnostics.Process.GetCurrentProcess().Id;
                 test.deadline=Now+150;
                 test.StartCoroutine(test.Guard());
@@ -191,7 +200,7 @@ namespace ClawCanopy.Prototype
                     if (watching) Require(Run.IsNightActive && Run.Day==data.day && !Run.BoardingWarning &&
                         host && guest && host.IsAlive && guest.IsAlive && local.PodRoster.Count==2 &&
                         !guest.DriverNotice && !host.DriverNotice && !guest.Jumping &&
-                        (!testing || (data.unloads==0 ? Retained() : SameCargo())) && (keys==null || (Application.isFocused &&
+                        (!testing || finishing || (data.unloads==0 ? Retained() : SameCargo())) && (keys==null || (Application.isFocused &&
                         keys==Keyboard.current && guest.ReturnInputReady)) && manager.SaveCheckPinned(scope) &&
                         manager.SaveCheckClosed,"Lost fresh night, isolation or crew");
                     if (!stack.Peek().MoveNext()) { stack.Pop(); continue; }
@@ -307,7 +316,19 @@ namespace ClawCanopy.Prototype
             data.parts=parts.Length;
             Require(Guid.TryParseExact(data.receipt,"N",out _) && winch.OperationRevision>0 &&
                 Retained() && !truck.IsDriven,"Initial ownership or capacity");
-            if (!Hosting) guest.DriverAim(truck.transform.position+Vector3.up*.55f-guest.ViewPosition);
+            if (!Hosting && data.delivery)
+            {
+                var aim=truck.transform.position+Vector3.up*.55f-guest.ViewPosition;
+                double end=Now+8;
+                while (Vector3.Angle(aim,view.transform.forward)>.3f)
+                {
+                    Require(Now<end,"Initial entry aim timeout");
+                    Look(aim);
+                    yield return null;
+                    yield return rendered;
+                }
+            }
+            else if (!Hosting) guest.DriverAim(truck.transform.position+Vector3.up*.55f-guest.ViewPosition);
             yield return new WaitForSecondsRealtime(.25f);
             yield return Barrier("ready");
         }
@@ -318,10 +339,12 @@ namespace ClawCanopy.Prototype
         private void Incoming(NetworkDiagnostics.MessageInfo info)
         {
             if (Hosting) Observe(info);
+            else Destroyed(info);
         }
         private void Outgoing(NetworkDiagnostics.MessageInfo info)
         {
             if (!Hosting) Observe(info);
+            else Destroyed(info);
         }
 
         private void Observe(NetworkDiagnostics.MessageInfo info)
@@ -349,7 +372,7 @@ namespace ClawCanopy.Prototype
                     p.brake=r.ReadBool(); p.use=r.ReadBool();
                     Require(r.ReadVarUInt()==data.generation && r.Remaining==0 && !sprint && !low && !reel &&
                         !drag && float.IsFinite(p.yaw) && float.IsFinite(p.pitch) &&
-                        (move.x==0 || (data.dock && Mathf.Abs(move.x)==1 && actions==1 && !p.use)) &&
+                        (move.x==0 || (data.dock && Mathf.Abs(move.x)==1 && (actions==1 || actions==3) && !p.use)) &&
                         (move.y==0 || (move.y==1 && !p.brake && !p.use)),"Unexpected field input");
                     p.axis=move.x;
                     if (data.dock && !Hosting)
@@ -360,6 +383,14 @@ namespace ClawCanopy.Prototype
                     p.kind=move.y==1?"forward":p.brake?"brake":"neutral";
                     if (!Hosting) Require(keys[forward].isPressed==(move.y==1) && keys[brake].isPressed==p.brake &&
                         keys[use].isPressed==p.use,"Mapped key mismatch");
+                    if (finishing)
+                    {
+                        Require(move.y==0 || actions==3 || actions==4,"Unexpected movement in delivery");
+                        if (actions==4 && move.y==1) p.kind="walk";
+                        previous=p;
+                        data.after.Add(p);
+                        return;
+                    }
                     if (move.y==1)
                     {
                         Require(actions==1 && truck.IsDriven && guest.DriverId==data.truck && (data.dock || !braking),
@@ -373,6 +404,13 @@ namespace ClawCanopy.Prototype
                         brakePackets++;
                     }
                     previous=p;
+                }
+                else if (finishing)
+                {
+                    Require(method.Name.StartsWith("InvokeUserCode_CmdAction__",StringComparison.Ordinal) &&
+                        r.ReadVarInt()==0 && r.Remaining==0,"Unexpected delivery command "+method.Name);
+                    FinishUse(p);
+                    return;
                 }
                 else if (data.dock && method.Name.StartsWith("InvokeUserCode_CmdWinchAction__",StringComparison.Ordinal))
                 {
@@ -478,6 +516,11 @@ namespace ClawCanopy.Prototype
             try
             {
                 tick++;
+                if (finishing)
+                {
+                    Record(data.phase,true);
+                    return;
+                }
                 if (data.unloads>0)
                 {
                     if (data.drops.Count<100) MeasureDrop();
@@ -530,10 +573,11 @@ namespace ClawCanopy.Prototype
         {
             if (Hosting) yield break;
             Require(!keys[use].isPressed && keys[brake].isPressed==leave,"Wrong Use precondition");
+            int expected=actions+1;
             if (leave) Queue(brake,use); else Queue(use);
             yield return null;
             yield return rendered;
-            Require(actions==(leave?2:1) && keys[use].wasPressedThisFrame,"No mapped Use command");
+            Require(actions==expected && keys[use].wasPressedThisFrame,"No mapped Use command");
             if (leave) Queue(brake); else Queue();
             yield return null;
             yield return rendered;
@@ -576,7 +620,7 @@ namespace ClawCanopy.Prototype
         private bool AtDock() => Flat(truck.transform.position-Route[End]).magnitude<=1 &&
             Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,90))<=15;
 
-        private void Steer(Row row)
+        private void Steer(Row row,bool departure=false)
         {
             // Estimate motion over recent playback, smoothing centimetre-quantized samples.
             while (history.Count>1 && row.time-history.Peek().time>.11) history.Dequeue();
@@ -593,7 +637,7 @@ namespace ClawCanopy.Prototype
             history.Enqueue(row);
             float speed=row.estimate;
             // Include the ordinary 50 ms field input cadence and playback delay in the stop lead.
-            float leftX=Route[End].x-row.pos.x;
+            float leftX=(departure?ClearGoal.x:Route[End].x)-row.pos.x;
             float horizon=.10f+Mathf.Clamp((float)NetworkTime.rtt,0,.15f);
             row.stopLead=Mathf.Max(.2f+speed*horizon+speed*speed/32.4f,1.5f*speed*speed/12.25f);
             if (row.leg==End && leftX<=row.stopLead) finalBrake=true;
@@ -700,6 +744,328 @@ namespace ClawCanopy.Prototype
             yield return Barrier("loose");
         }
 
+        // The dock-only trace ends at the acknowledged loose load. This continuation owns
+        // separate packet and pose streams so the original observations stay verifiable.
+        private const string Accepted="Launched 1 specimen";
+        private const string Empty="Place a loose carcass or fallen crewmate on the pad";
+        private static readonly Vector3 ClearGoal=new Vector3(21,0,3.5f);
+        private static readonly Vector3[] WalkTo={new Vector3(4,0,7),new Vector3(4,0,-6),new Vector3(5.3f,0,-6)};
+        private bool finishing;
+        private Collider button;
+        private int stopTicks,landTicks;
+        private double launch;
+        [Serializable] private sealed class FinishRow
+        {
+            public int frame,tick,actions,cash,credit;
+            public string phase,notice,hostNotice;
+            public double time,real,stamp,expiry;
+            public float speed,yaw,inputAge,gas,turn,wheel;
+            public Vector3 truck,feet,root;
+            public bool clear,offPad,driven,ground,brake,support,loose,absent;
+            public string[] receipts;
+        }
+
+        private bool ClearPad() => !Physics.OverlapBox(data.pad+Vector3.up*2.5f,new Vector3(5,2.6f,5),
+            Quaternion.identity,~0,QueryTriggerInteraction.Ignore).Any(c=>c.GetComponentInParent<PrototypeTruck>());
+        private bool SafeFeet() => !OnPad(host.transform.position) && !OnPad(guest.transform.position);
+        private bool Missing() => !NetworkClient.spawned.ContainsKey(data.body) &&
+            (!Hosting || !NetworkServer.spawned.ContainsKey(data.body));
+        private bool Credited() => Missing() && data.destroys==1 && Run.LaunchTime>0 &&
+            Run.Cash==data.cash+data.value && Run.QuotaCredit==data.credit+data.value &&
+            Run.SelectedOffer<0 && !Run.OfferPaid && (launch==0 || Run.LaunchTime==launch);
+        private bool ClearStop() => Flat(truck.transform.position-ClearGoal).magnitude<=1 &&
+            Mathf.Abs(Mathf.DeltaAngle(truck.transform.eulerAngles.y,90))<=15 && ClearPad();
+
+        private void Destroyed(NetworkDiagnostics.MessageInfo info)
+        {
+            if (!finishing || failure!=null || !(info.message is ObjectDestroyMessage msg) ||
+                msg.netId!=data.body) return;
+            data.destroys++;
+            data.recipients=info.count;
+            if (actions!=5 || data.destroys!=1 || info.channel!=Channels.Reliable ||
+                info.count!=(Hosting?2:1)) failure="Unexpected delivery destruction";
+        }
+
+        private string[] Receipts(bool paid)
+        {
+            if (!Hosting) return Array.Empty<string>();
+            var field=typeof(PrototypeRun).GetField("_ledger",BindingFlags.Instance|BindingFlags.NonPublic);
+            var ledger=((QuotaLedger)field.GetValue(Run)).Capture();
+            var ids=ledger.DeliveryReceipts;
+            Require(ledger.Cash==Run.Cash && ledger.QuotaCredit==Run.QuotaCredit &&
+                ledger.PurchaseReceipts.Length==0 && (paid?ids.Length==1 && ids[0]==data.receipt:ids.Length==0),
+                "Unexpected delivery receipt");
+            return ids;
+        }
+
+        private FinishRow Record(string label,bool physics=false,bool checkpoint=false)
+        {
+            var row=new FinishRow {
+                frame=Time.frameCount,tick=physics?tick:0,time=NetworkTime.time,real=Now,phase=label,
+                actions=actions,truck=physics?truck.Body.position:truck.transform.position,
+                yaw=truck.transform.eulerAngles.y,feet=guest.transform.position,
+                root=cargo?cargo.transform.position:Vector3.zero,
+                notice=guest.DeliveryNotice,hostNotice=host.DeliveryNotice,expiry=Hosting?guest.DeliveryExpiry:0,
+                stamp=Run.LaunchTime,cash=Run.Cash,credit=Run.QuotaCredit,driven=truck.IsDriven,
+                offPad=SafeFeet(),clear=ClearPad(),absent=Missing(),loose=cargo && Loose() && OnPad(cargo.transform.position)
+            };
+            data.finish.Add(row);
+            Require(data.finish.Count<18000 && host.DeliveryNotice=="" && Run.SelectedOffer<0 && !Run.OfferPaid &&
+                winch.OperationRevision==ulong.Parse(data.revision)+1 && !winch.Target && !winch.HasHookTargetId &&
+                winch.SecuredCount==0 && !truck.isOwned && host.DriverId==0,"Delivery state changed");
+            if (actions<5) Require(row.loose && Run.LaunchTime==0,"Lost loose cargo before launch");
+            else if (Hosting || launch!=0) Require(Credited(),"Lost delivery");
+            if ((actions==2 || actions>=4) && (Hosting || !row.driven))
+                Require(row.offPad && (actions==2 || row.clear),"Crew or vehicle on pad");
+            if (checkpoint)
+            {
+                row.receipts=Receipts(actions>=5);
+                Require(view && ear && ear.isActiveAndEnabled && view.isActiveAndEnabled &&
+                    ear.transform==view.transform && Camera.main==view &&
+                    FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(x=>x.isActiveAndEnabled)==1 &&
+                    local.DriverCameraId==(!Hosting && row.driven?data.truck:0u),"Lost eye or ear");
+            }
+            if (!physics) return row;
+            row.speed=truck.SpeedMetresPerSecond;
+            row.ground=truck.IsGroundedForDriving;
+            row.inputAge=Time.time-guest.RescueLastInput;
+            row.gas=Control<float>("_throttle");
+            row.turn=Control<float>("_steer");
+            row.wheel=Control<float>("_wheel");
+            row.brake=Control<bool>("_brake");
+            Require(row.ground && row.speed<=5 && Mathf.Abs(row.truck.z-3.5f)<=3,"Clear drive lane or speed");
+            if (actions==3)
+            {
+                Require(row.driven && guest.ReturnDriver==data.truck && row.inputAge<.3f &&
+                    Time.time-Control<float>("_lastInputTime")<.5f && row.gas==guest.ReturnMove.y &&
+                    row.turn==guest.ReturnMove.x && row.brake==guest.ReturnBrake,"Stale clear controls");
+                stopTicks=row.brake && row.gas==0 && row.turn==0 && row.speed<.15f &&
+                    row.clear && ClearStop()?stopTicks+1:0;
+            }
+            if (actions>=4)
+            {
+                Require(!row.driven && guest.DriverId==0 && row.gas==0 && row.brake &&
+                    row.speed<.15f && ClearStop(),"Truck did not stay clear");
+                var delta=row.feet-data.clearExit;
+                row.support=guest.ExposedOnFoot && guest.GripGrounded &&
+                    Physics.Raycast(row.feet+Vector3.up*.2f,Vector3.down,out var h,.45f,~0,
+                        QueryTriggerInteraction.Ignore) && !h.rigidbody && h.normal.y>=.707107f &&
+                    !(h.collider is CharacterController);
+                landTicks=row.support && Flat(delta).magnitude<.25f && Mathf.Abs(delta.y)<.25f?landTicks+1:0;
+            }
+            return row;
+        }
+
+        private void FinishUse(Packet p)
+        {
+            Require(previous!=null && previous.use && previous.frame==p.frame && previous.axis==0 &&
+                previous.brake==(actions==3) && actions>=2 && actions<=5 &&
+                (!Hosting || guest.DriverActionReady) && (Hosting || keys[use].wasPressedThisFrame),
+                "Missing fresh delivery Use");
+            p.kind=actions==2?"reenter":actions==3?"leave":actions==4?"launch":"retry";
+            data.after.Add(p);
+            if (actions==3)
+            {
+                Require(Seat(true) && ClearStop() && (!Hosting ||
+                    (stopTicks>=15 && truck.TryDriverExit(out data.clearExit))),"Premature second exit");
+            }
+            else
+            {
+                p.eye=guest.ViewPosition;
+                p.direction=Hosting?guest.DeliveryDirection:Quaternion.Euler(previous.pitch,previous.yaw,0)*Vector3.forward;
+                bool found=guest.InteractionRay(p.eye,p.direction,out var hit,4,~0,QueryTriggerInteraction.Ignore);
+                p.hit=found?hit.collider.name:"none";
+                p.range=hit.distance;
+                p.point=hit.point;
+                Require(found && Seat(false) && SafeFeet() && (!Hosting || (guest.GripGrounded &&
+                    guest.ReturnMove.sqrMagnitude==0 && Vector3.Angle(p.direction,
+                    Quaternion.Euler(previous.pitch,previous.yaw,0)*Vector3.forward)<.1f)) &&
+                    (actions==2?hit.collider.GetComponentInParent<PrototypeTruck>()==truck:hit.collider==button),
+                    "First hit "+p.hit+" eye "+p.eye+" dir "+p.direction+" "+p.kind);
+                if (actions>=4)
+                    Require(ClearStop() && guest.DeliveryNotice=="" && (actions==4?
+                        Loose() && OnPad(cargo.transform.position):Credited() && NetworkTime.time-launch>=4.05),
+                        "Unsafe or premature switch");
+            }
+            Record("before-"+p.kind,false,true);
+            actions++;
+            previous=null;
+        }
+
+        private IEnumerator FinishWait(string label,Func<bool> ready,double seconds=12)
+        {
+            data.phase=label;
+            double end=Now+seconds;
+            while (!ready())
+            {
+                Record(label);
+                Require(Now<end,"Timeout "+label);
+                yield return null;
+            }
+        }
+
+        private void Look(Vector3 direction)
+        {
+            var angles=Quaternion.LookRotation(direction).eulerAngles;
+            var look=guest.ReturnLook;
+            Vector2 delta=new Vector2(Mathf.DeltaAngle(look.x,angles.y),-Mathf.DeltaAngle(look.y,angles.x));
+            Require(pointer==Mouse.current && guest.ReturnSensitivity>0,"Missing guest look input");
+            InputSystem.QueueStateEvent(pointer,new MouseState {
+                delta=Vector2.ClampMagnitude(delta,15)/guest.ReturnSensitivity });
+        }
+
+        private bool Aimed(bool chassis)
+        {
+            var dir=Hosting?guest.DeliveryDirection:view.transform.forward;
+            var eye=Hosting?guest.ViewPosition:view.transform.position;
+            var target=chassis?truck.transform.TransformPoint(new Vector3(0,1.3f,0)):button.bounds.center;
+            return Seat(false) && SafeFeet() && guest.DeliveryNotice=="" && previous!=null &&
+                !previous.use && !previous.brake && previous.axis==0 && previous.kind=="neutral" &&
+                (!Hosting || (guest.DriverActionReady && guest.GripGrounded && guest.ReturnMove==Vector2.zero)) &&
+                Vector3.Angle(target-eye,dir)<.3f &&
+                Vector3.Angle(Quaternion.Euler(previous.pitch,previous.yaw,0)*Vector3.forward,dir)<.3f &&
+                guest.InteractionRay(eye,dir,out var hit,4,~0,QueryTriggerInteraction.Ignore) &&
+                (chassis?hit.collider.GetComponentInParent<PrototypeTruck>()==truck:hit.collider==button);
+        }
+
+        private IEnumerator FaceUse(string label,bool chassis)
+        {
+            data.phase=label;
+            previous=null;
+            double end=Now+10;
+            while (!Aimed(chassis))
+            {
+                Record(label);
+                Require(Now<end,"Aim timeout "+label+" feet "+guest.transform.position+" dir "+
+                    (Hosting?guest.DeliveryDirection:view.transform.forward));
+                if (!Hosting) Look((chassis?truck.transform.TransformPoint(new Vector3(0,1.3f,0)):
+                    button.bounds.center)-guest.ViewPosition);
+                yield return null;
+                yield return rendered;
+            }
+            yield return Barrier(label);
+            yield return UseEdge(false);
+        }
+
+        private IEnumerator DriveClear()
+        {
+            yield return FaceUse("faceCab",true);
+            yield return FinishWait("cab replication",()=>actions==3 && Seat(true) &&
+                (Hosting || guest.DriverCameraId==data.truck));
+            Record("recab",false,true);
+            yield return Barrier("recab");
+            data.phase="depart";
+            history.Clear();
+            turn=pedal=0;
+            finalBrake=false;
+            double end=Now+18;
+            while (true)
+            {
+                yield return rendered;
+                var r=Record("depart");
+                Require(Seat(true) && Now<end,"Clear drive timeout");
+                if (Hosting)
+                {
+                    if (stopTicks>=15)
+                    {
+                        Require(truck.TryDriverExit(out _),"No clear exit");
+                        Mark("park2");
+                        break;
+                    }
+                }
+                else
+                {
+                    Vector3 p=Flat(r.truck);
+                    var target=new Vector3(Mathf.Min(21,p.x+3.3f),0,3.5f);
+                    var sample=new Row {time=r.time,pos=p,yaw=r.yaw,leg=End,
+                        aim=Vector3.SignedAngle(Flat(truck.transform.forward),target-p,Vector3.up)};
+                    Steer(sample,true);
+                    if (finalBrake && Seen("park2") && ClearStop()) break;
+                }
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(.35f);
+            Require(Seat(true) && ClearStop(),"Missed clear stop");
+            Record("parked",false,true);
+            yield return Barrier("parked");
+            yield return UseEdge(true);
+            yield return FinishWait("landing2",()=>actions==4 && Seat(false) &&
+                (Hosting?landTicks>=10:guest.DriverCameraId==0));
+            if (!Hosting) Queue();
+            yield return new WaitForSecondsRealtime(.25f);
+            Record("landed",false,true);
+            yield return Barrier("landed");
+        }
+
+        private IEnumerator WalkRound()
+        {
+            for (int i=0;i<WalkTo.Length;i++)
+            {
+                string label="walk"+i;
+                data.phase=label;
+                var goal=WalkTo[i];
+                double end=Now+18;
+                if (!Hosting)
+                {
+                    for (int pass=0;pass<3;pass++)
+                    {
+                        var dir=goal-Flat(guest.transform.position);
+                        if (dir.magnitude<=.45f) break;
+                        while (Vector3.Angle(view.transform.forward,dir)>.3f)
+                        {
+                            Require(Now<end,"Walk aim "+i);
+                            Look(dir);
+                            yield return null;
+                            yield return rendered;
+                        }
+                        Queue(forward);
+                        // Stop ahead of the waypoint for the queued input and the replicated pose delay.
+                        while (Vector3.Dot(goal-Flat(guest.transform.position),dir.normalized)>.40f)
+                        {
+                            Require(Now<end,"Walk stalled "+i+" "+guest.transform.position);
+                            Record(label);
+                            yield return null;
+                        }
+                        Queue();
+                        yield return new WaitForSecondsRealtime(.35f);
+                    }
+                }
+                yield return FinishWait(label,()=>Flat(guest.transform.position-goal).magnitude<=.45f &&
+                    (!Hosting || (guest.GripGrounded && guest.ReturnMove==Vector2.zero)),20);
+                Record(label+"End",false,true);
+                yield return Barrier(label+"End");
+            }
+        }
+
+        private IEnumerator Deliver()
+        {
+            button=GameObject.Find("OrbitalButton").GetComponent<Collider>();
+            data.value=cargo.Value;
+            Require(data.value>0 && button && button.GetComponentInParent<PrototypeDeliveryBay>()==
+                PrototypeDeliveryBay.Current && Run.SelectedOffer<0 && !Run.OfferPaid &&
+                OperatorReady() && Loose() && OnPad(cargo.transform.position),"Delivery setup");
+            finishing=true;
+            yield return Barrier("continue");
+            yield return DriveClear();
+            yield return WalkRound();
+            yield return FaceUse("faceButton",false);
+            yield return FinishWait("launch replication",()=>actions==5 && Credited() && !cargo &&
+                guest.DeliveryNotice==Accepted);
+            launch=Run.LaunchTime;
+            Record("success",false,true);
+            yield return Barrier("success");
+            yield return FinishWait("expiry",()=>guest.DeliveryNotice=="" && NetworkTime.time-launch>=4.05);
+            Record("expired",false,true);
+            yield return Barrier("expired");
+            yield return FaceUse("faceRetry",false);
+            yield return FinishWait("empty replication",()=>actions==6 && guest.DeliveryNotice==Empty);
+            Record("empty",false,true);
+            yield return Barrier("empty");
+            yield return FinishWait("empty expiry",()=>guest.DeliveryNotice=="");
+            Record("settled",false,true);
+            yield return Barrier("settled");
+        }
+
         private IEnumerator Drive()
         {
             testing=tracking=true;
@@ -743,8 +1109,9 @@ namespace ClawCanopy.Prototype
             Require(actions==2 && forwardPackets>=2 && brakePackets>=2 &&
                 (!Hosting || landed>=10),"Incomplete drive");
             if (data.dock) yield return Unload();
+            if (data.delivery) yield return Deliver();
             yield return Barrier("clear");
-            tracking=testing=watching=false;
+            tracking=testing=watching=finishing=false;
             yield return Barrier("clearConsumed");
         }
 
@@ -812,8 +1179,9 @@ namespace ClawCanopy.Prototype
             {
                 yield return Until("departures",()=>!guest && host.PodRoster.Count==1 &&
                     NetworkServer.connections.Count==1);
-                Require(NetworkClient.activeHost && Run.IsNightActive && (data.dock?Loose() && OnPad(cargo.transform.position):Retained()) && !truck.IsDriven &&
+                Require(NetworkClient.activeHost && Run.IsNightActive && (data.delivery?Credited() && ClearStop():data.dock?Loose() && OnPad(cargo.transform.position):Retained()) && !truck.IsDriven &&
                     Control<bool>("_brake") && Control<float>("_throttle")==0,"Lost load after departure");
+                if (data.delivery) Receipts(true);
                 data.retained=!data.dock;
             }
             else

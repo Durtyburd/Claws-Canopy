@@ -239,15 +239,142 @@ def compare(h,g):
                 matched=len(delta),unbracketed=len(gm)-len(delta),receipt=h["receipt"])
 
 
-def verify(root,dock=False):
+DELIVERY_BARRIERS=("continue","faceCab","recab","parked","landed","walk0End","walk1End",
+                   "walk2End","faceButton","success","expired","faceRetry","empty","settled")
+FINISH_EVENTS=("before-reenter","recab","parked","before-leave","landed","walk0End","walk1End",
+               "walk2End","before-launch","success","expired","before-retry","empty","settled")
+USE_EVENTS=("reenter","leave","launch","retry")
+SUCCESS="Launched 1 specimen"
+EMPTY="Place a loose carcass or fallen crewmate on the pad"
+
+
+def at_clear(row):
+    x,_,z=vec(row["truck"])
+    return row["clear"] and math.hypot(x-21,z-3.5)<=1 and abs((row["yaw"]+90)%360-180)<=15
+
+
+def finish_commands(peer):
+    packets=peer["after"]
+    edges=[i for i,p in enumerate(packets) if p["kind"] in USE_EVENTS]
+    check(tuple(packets[i]["kind"] for i in edges)==USE_EVENTS,"delivery action order")
+    for i,p in enumerate(packets):
+        check(p["player"]==peer["guest"] and p["generation"]==peer["generation"] and
+              p["component"]==peer["packets"][0]["component"] and p["axis"] in (-1,0,1) and
+              (peer["role"]=="host" or p["axis"]==p["keyAxis"]) and
+              finite(*(p[k] for k in ("yaw","pitch","time","scaled","frame","range"))) and
+              (not i or packets[i-1]["frame"]<=p["frame"]) and
+              p["kind"] in (*USE_EVENTS,"forward","walk","neutral","brake"),"delivery owner or input")
+        if i not in edges:
+            check(p["brake"] is (p["kind"]=="brake"),"wrong pedal")
+            continue
+        check(i>0 and packets[i-1]["use"] and packets[i-1]["frame"]==p["frame"] and
+              packets[i-1]["kind"]==("brake" if p["kind"]=="leave" else "neutral"),"fresh delivery Use")
+        if p["kind"]!="leave":
+            check(0<p["range"]<=4 and p["hit"] and p["hit"]!="none" and
+                  abs(math.dist(vec(p["point"]),vec(p["eye"]))-p["range"])<1e-4 and
+                  abs(math.hypot(*vec(p["direction"]))-1)<1e-4,"first hit")
+            if p["kind"] in ("launch","retry"):
+                check(p["hit"]=="OrbitalButton","wrong switch")
+    a,b,c,d=edges
+    unload=next(p for p in peer["packets"] if p["kind"]=="unload")
+    check(all(p["scaled"]-q["scaled"]>=.12 for p,q in zip([packets[i] for i in edges],
+          [unload]+[packets[i] for i in edges[:-1]])),"delivery cooldown")
+    check(sum(p["kind"]=="forward" for p in packets[a+1:b])>=2 and
+          all(p["kind"]=="brake" for p in packets[b-2:b]) and
+          any(p["kind"]=="walk" for p in packets[b+1:c]) and
+          all(p["kind"]!="walk" or b<i<c for i,p in enumerate(packets)) and
+          all(p["kind"]!="forward" or a<i<b for i,p in enumerate(packets)),"clear drive or walk")
+    for i in (a,c,d):
+        check(i>=2 and packets[i-2]["kind"]=="neutral" and not packets[i-2]["use"] and
+              abs(packets[i-2]["pitch"]-packets[i-1]["pitch"])<.31 and
+              abs((packets[i-2]["yaw"]-packets[i-1]["yaw"]+180)%360-180)<.31,"neutral re-aim")
+    return ([tuple(p[k] for k in ("kind","player","generation","component","yaw","pitch","axis","brake","use"))
+             for p in packets[a-1:d+1]],{packets[i]["kind"]:packets[i] for i in edges})
+
+
+def finish_peer(peer,cmd,stamp):
+    host=peer["role"]=="host"
+    rows=peer["finish"]
+    checkpoints=[r for r in rows if not r["tick"] and r["phase"] in FINISH_EVENTS]
+    check(tuple(r["phase"] for r in checkpoints)==FINISH_EVENTS,"delivery checkpoint sequence")
+    stage={r["phase"]:r for r in checkpoints}
+    check(peer["destroys"]==1 and peer["recipients"]==(2 if host else 1),"delivery despawn")
+    for k in USE_EVENTS:
+        r=stage["before-"+k]
+        check((r["time"],r["frame"])==(cmd[k]["time"],cmd[k]["frame"]) and
+              r["actions"]==2+USE_EVENTS.index(k),"predispatch sample")
+    cash,credit=peer["cash"],peer["credit"]
+    value=peer["value"]
+    for r in rows:
+        check(finite(r["time"],r["real"],r["yaw"],r["stamp"],r["expiry"]) and
+              r["hostNotice"]=="" and r["offPad"] is (not on_pad(r["feet"])) and
+              (r["actions"]==3 or r["offPad"] or (not host and r["driven"])),"crew safety")
+        if r["actions"]<5:
+            check(r["loose"] and on_pad(r["root"]) and not r["absent"] and r["stamp"]==0 and
+                  (r["cash"],r["credit"])==(cash,credit),"cargo lost or paid before activation")
+        elif host or r["time"]>=stage["success"]["time"] and r["phase"]!="launch replication":
+            check(r["absent"] and r["stamp"]==stamp and
+                  (r["cash"],r["credit"])==(cash+value,credit+value),"wrong payout or launch stamp")
+    for label,r in stage.items():
+        paid=r["actions"]>=5
+        check(r["receipts"]==([peer["receipt"]] if host and paid else []) and
+              r["notice"]=={"success":SUCCESS,"empty":EMPTY}.get(label,""),"receipt or notice")
+        if label in FINISH_EVENTS[2:]:
+            check(at_clear(r),"parked clearance")
+        check(r["driven"] is (label in ("recab","parked","before-leave")),"cab state")
+    for label,(x,z) in zip(("walk0End","walk1End","walk2End"),((4,7),(4,-6),(5.3,-6))):
+        p=stage[label]["feet"]
+        check(math.hypot(p["x"]-x,p["z"]-z)<=.45,"walking waypoint")
+    check(stage["expired"]["time"]-stamp>=4.05 and cmd["retry"]["time"]>=stage["expired"]["time"] and
+          stage["success"]["time"]<stamp+4,"fresh post-expiry retry")
+    if host:
+        check(stamp==cmd["launch"]["time"] and stage["success"]["expiry"]==stamp+4 and
+              stage["empty"]["expiry"]==cmd["retry"]["time"]+4 and
+              stage["settled"]["time"]>=stage["empty"]["expiry"],"server notice lifetime")
+        fixed=[r for r in rows if r["tick"]]
+        check(fixed and [r["tick"] for r in fixed]==list(range(fixed[0]["tick"],fixed[-1]["tick"]+1)) and
+              all(r["ground"] and 0<=r["speed"]<=5 and abs(r["truck"]["z"]-3.5)<=3 for r in fixed),
+              "clear road support")
+        moving=[r for r in fixed if r["actions"]==3]
+        check(len(moving)>15 and all(r["driven"] and r["inputAge"]<.3 for r in moving) and
+              any(r["gas"]==1 and not r["brake"] for r in moving) and
+              all(r["brake"] and r["gas"]==0 and r["speed"]<.15 and at_clear(r) for r in moving[-15:]),
+              "second drive or stop")
+        landed=[r for r in fixed if r["actions"]==4 and r["frame"]<=stage["landed"]["frame"]]
+        check(len(landed)>=10 and all(r["support"] and abs(r["feet"]["y"]-peer["clearExit"]["y"])<.25 and
+              math.hypot(r["feet"]["x"]-peer["clearExit"]["x"],r["feet"]["z"]-peer["clearExit"]["z"])<.25
+              for r in landed[-10:]),"second unsupported exit")
+        check(all(at_clear(r) and r["offPad"] and not r["driven"] and r["speed"]<.15
+                  for r in fixed if r["actions"]>=4),"pad incursion")
+    return dict(park=vec(stage["parked"]["truck"]),exit=vec(stage["landed"]["feet"]),
+                firstRange=cmd["launch"]["range"],retryRange=cmd["retry"]["range"],
+                retryAfter=cmd["retry"]["time"]-stamp,cash=cash+value,credit=credit+value,
+                convergenceSamples=sum(r["phase"]=="launch replication" for r in rows))
+
+
+def delivery_check(h,g):
+    check(h["value"]==g["value"] and type(h["value"]) is int and h["value"]>0,"base value")
+    hw,hc=finish_commands(h)
+    gw,gc=finish_commands(g)
+    check(hw==gw,"delivery packets diverged")
+    stamp=hc["launch"]["time"]
+    return dict(stamp=stamp,host=finish_peer(h,hc,stamp),guest=finish_peer(g,gc,stamp))
+
+
+def verify(root,dock=False,delivery=False):
+    check(not (dock and delivery),"exclusive route")
+    dock=dock or delivery
     meta=json.loads((root/"report.json").read_bytes())
     token=meta["run"]
     check(uuid.UUID(token).hex==token and uuid.UUID(token).version==4 and
-          root.name=="road-drive-pair-"+token and meta["mode"]==("dock" if dock else "road-drive"),"run identity")
+          root.name=="road-drive-pair-"+token and meta["mode"]==("delivery" if delivery else "dock" if dock else "road-drive"),"run identity")
     signals={"listening","loaded","park","run.txt"} | {r+"."+s for r in ROLES for s in BARRIERS}
     if dock:
         signals.add("observed")
         signals.update(r+"."+s for r in ROLES for s in ("releaseReady","loose"))
+    if delivery:
+        signals.add("park2")
+        signals.update(r+"."+s for r in ROLES for s in DELIVERY_BARRIERS)
     expected=signals | {"load.txt"} | {r+"."+s for r in ROLES for s in ("json","log")}
     check(set(meta["files"])==expected and meta["files"]==hashes(root),"missing or modified evidence")
     check(all((root/s).read_text()==token for s in signals),"stale barrier")
@@ -256,7 +383,8 @@ def verify(root,dock=False):
         log=(root/(role+".log")).read_text(encoding="utf-8",errors="replace")
         check(log.strip() and not ERROR.search(log),"unclean "+role)
         p=peers[role]=json.loads((root/(role+".json")).read_bytes())
-        check(p.get("dock",False) is dock and p["role"]==role and p["token"]==token and p["pid"]==meta["pids"][role]>0 and
+        check(p.get("dock",False) is dock and p.get("delivery",False) is delivery and
+              p["role"]==role and p["token"]==token and p["pid"]==meta["pids"][role]>0 and
               meta["exit"][role]==0 and p["error"]=="" and p["phase"]=="clean" and
               all(p[k] is True for k in ("complete","slotless","cleaned")),"role or cleanup")
         ep=re.fullmatch(r"127\.0\.0\.1:([1-9][0-9]{0,4})",p["endpoint"])
@@ -265,14 +393,17 @@ def verify(root,dock=False):
     host,guest=peers["host"],peers["guest"]
     check(host["pid"]!=guest["pid"] and host["scope"]!=guest["scope"] and
           (root/"load.txt").read_text()==f"{token}|{host['body']}|{host['receipt']}","process or load")
-    return "PASS "+json.dumps(compare(host,guest),allow_nan=False)
+    result=compare(host,guest)
+    if delivery:
+        result["delivery"]=delivery_check(host,guest)
+    return "PASS "+json.dumps(result,allow_nan=False)
 
 
 def process_summary(root,role,pid,status):
-    names=[role+"."+s for s in (*BARRIERS,"failure")]
+    names=[role+"."+s for s in (*BARRIERS,*DELIVERY_BARRIERS,"failure")]
     names.extend([role+".releaseReady",role+".loose"])
     if role=="host":
-        names.append("observed")
+        names.extend(("observed","park2"))
         names.extend(("listening","loaded","park"))
     last=max((root/n for n in names if (root/n).is_file()),default=None,key=lambda p:p.stat().st_mtime_ns)
     result=f"{role} pid={pid} exit={status} last={last.name if last else 'none'}"
@@ -296,7 +427,8 @@ def process_summary(root,role,pid,status):
     return result
 
 
-def launch(build,dock=False):
+def launch(build,dock=False,delivery=False):
+    check(not (dock and delivery),"exclusive route")
     check(sys.platform=="win32","Windows preview required")
     build=build.resolve()
     exe=build/"ClawCanopyPrototype.exe"
@@ -304,6 +436,8 @@ def launch(build,dock=False):
     binary=dll.read_bytes()
     check(exe.is_file() and all(s.encode("utf-16le") in binary for s in
           ("-cs-road-drive-pair","clearConsumed")),"missing road-drive teardown barrier")
+    if delivery:
+        check("-cs-road-delivery".encode("utf-16le") in binary,"missing delivery fixture")
     if dock:
         check("-cs-road-dock".encode("utf-16le") in binary,"missing dock fixture")
     token=uuid.uuid4().hex
@@ -328,15 +462,15 @@ def launch(build,dock=False):
     try:
         for role in ROLES:
             players[role]=subprocess.Popen([str(exe),"-csdev","-cs-road-drive-pair","-cs-road-role",role,
-                "-cs-road-drive-run",token,*(["-cs-road-dock"] if dock else []),"-logFile",str(root/(role+".log"))],cwd=build)
+                "-cs-road-drive-run",token,*(["-cs-road-delivery"] if delivery else ["-cs-road-dock"] if dock else []),"-logFile",str(root/(role+".log"))],cwd=build)
             if role=="host":
                 wait(lambda:(root/"listening").exists(),60)
                 check((root/"listening").read_text()==token and players[role].poll() is None,"host lost")
         wait(lambda:all(p.poll() is not None for p in players.values()),165)
         with (root/"report.json").open("x",encoding="ascii") as report:
-            json.dump(dict(run=token,mode="dock" if dock else "road-drive",files=hashes(root),pids={r:p.pid for r,p in players.items()},
+            json.dump(dict(run=token,mode="delivery" if delivery else "dock" if dock else "road-drive",files=hashes(root),pids={r:p.pid for r,p in players.items()},
                            exit={r:p.returncode for r,p in players.items()}),report)
-        return verify(root,dock)
+        return verify(root,dock,delivery)
     finally:
         failed = sys.exc_info()[0] is not None
         if any(c.poll() is None for c in players.values()):
@@ -361,9 +495,11 @@ if __name__=="__main__":
     source=parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--build",type=Path)
     source.add_argument("--verify",type=Path)
-    parser.add_argument("--dock",action="store_true",help="both bends, supported exit and unload without launching cargo")
+    route=parser.add_mutually_exclusive_group()
+    route.add_argument("--delivery",action="store_true",help="dock, drive clear, walk, launch once and retry empty")
+    route.add_argument("--dock",action="store_true",help="both bends, supported exit and unload without launching cargo")
     args=parser.parse_args()
     try:
-        print(verify(args.verify,args.dock) if args.verify else launch(args.build,args.dock))
+        print(verify(args.verify,args.dock,args.delivery) if args.verify else launch(args.build,args.dock,args.delivery))
     except Exception as exc:
         sys.exit("FAIL "+str(exc))

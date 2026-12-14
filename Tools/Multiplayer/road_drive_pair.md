@@ -106,3 +106,37 @@ The command callback runs before dispatch. The first fixed observation followed 
 On the guest, four and three initial samples respectively retained the secured state. The first loose frames (5002 and 4789) still showed the bed root. The next frames showed motion. All remaining loose samples stayed inside the pad bounds. Guest render counts include the final confirmation after the host window and do not correspond one-to-one to host ticks.
 
 The pad check concerns the loose cargo root within the delivery volume. The parked truck was never driven clear and the switch was never used. These runs establish no truck-clearance, payout, skin-clearance or full-hunt result.
+
+## Guest delivery mode
+
+`--delivery` includes the full dock gate and then continues through one launch and one empty retry. Use it separately from `--dock`. Only the first command starts players.
+
+```powershell
+python -B Tools/Multiplayer/road_drive_pair.py --build Builds/CrewPreview --delivery
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-1e2982aa451742e0b203968088cdd1b8" --delivery
+python -B Tools/Multiplayer/road_drive_pair.py --verify "$env:TEMP/road-drive-pair-9f67e387b1004367838222aec77aa45f" --delivery
+python -B Tools/Multiplayer/road_drive_pair_delivery_test.py
+```
+
+The first drive, supported exit, 100 immediate loose ticks and guest replication checks retain the dock gates. The same guest then uses virtual mapped keys and mouse deltas through normal Update. After re-aiming at the chassis with a fresh neutral input, the guest enters again and steers with a new pose history toward (21, 3.5) in XZ. The server requires ground, speed at most 5 m/s, lateral deviation at most 3 m, a clear pad overlap query, a stop within 1 m and 15° of east and a second supported exit. The walk goes via (4, 7), (4, −6) and (5.3, −6) with a 0.45 m arrival tolerance. No post-setup relocation or direct driving commands are used.
+
+In each role JSON, `after` contains the continuation's wire events and `finish` contains fixed observations, transition samples and checkpoints. The server checks the first eligible collider on each switch ray, command freshness, living crew outside the pad and truck clearance. The first success must clear on both peers before another mapped Use, at least 4.05 seconds after launch on each peer's timeline. The response must report an empty pad. Both peers acknowledge the cleared rejection before teardown.
+
+Only the host reads the detached ledger snapshot. The guest links the original receipt and network identity to replicated loose cargo, one destroy message and the resulting cash, quota and launch timestamp. The guest's empty ledger arrays carry no independent receipt evidence. Replication can converge across multiple samples. The server must preserve exactly one matching receipt after payment and after the empty attempt. No contract is selected. This is a staged loopback delivery with paused competing wildlife, outside the scope of autonomous hunts, guest acquisition, bonus payout, internet latency and visual HUD approval.
+
+### Closed delivery results
+
+Both manifests passed independent replay. Guest 4 used truck 1 and Raptor 20 in each isolated session. Network IDs repeated across sessions. The host receipt was `c18cd36d64134c148cec63617f152523` in 1e2982aa and `c9b65224d36744868cd05bafaf0eefa8` in 9f67e387.
+
+| Measure | 1e2982aa | 9f67e387 |
+| --- | ---: | ---: |
+| Immediate loose ticks on pad | 100 / 100 | 100 / 100 |
+| Server first Chassis hit for re-entry (m) | 2.19902 | 2.19928 |
+| Grounded second-drive ticks | 298 / 298 | 305 / 305 |
+| Peak second-drive speed (m/s) | 2.941 | 2.979 |
+| Maximum second-drive player input age (ms) | 57.48 | 55.88 |
+| Server first OrbitalButton hit on both presses (m) | 2.25028 | 2.23620 |
+| Launch stamp (s) | 59.819415 | 59.322895 |
+| Retry after stamp, server / guest playback (s) | 4.12636 / 4.07890 | 4.15269 / 4.10898 |
+
+Each run recorded one destroy broadcast to two observers and one remote receive. Both peers observed “Launched 1 specimen”, cash $100 → $190 and quota credit 0 → 90. The fresh retry produced “Place a loose carcass or fallen crewmate on the pad”. The original launch stamp, single host receipt and balances were unchanged through notice clearance. Both peers completed teardown. Three earlier straight and three dock-only manifests replayed successfully. Four delivery, five dock and six straight synthetic test groups passed.

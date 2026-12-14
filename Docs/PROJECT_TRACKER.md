@@ -2,6 +2,14 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 9:59 AM Eastern
+
+Guest delivery 1e2982aa and 9f67e387 passed on two local Windows processes each. Same guest drove the preloaded Raptor, unloaded, re-entered, drove clear, exited on support and walked to the switch. Host saw OrbitalButton at 2.250 and 2.236 m. Both players observed cash $100 to $190 and quota credit 0 to 90. Host ledger contained the original receipt once through expiry, empty retry and final clearance. Host retry intervals 4.126 and 4.153 s. Lead checked all 130 hashes and four zero exits. Dock control aba7d945 and 15 offline groups passed. No contract, wildlife paused, virtual mapped keys. Pickup and delivery in one guest trip, internet play and active pressure remain unverified. No production changes.
+
+## December 14, 9:50 AM Eastern
+
+ad57871 confirmed published with dock evidence. Online owns the separate guest delivery mode in RoadDrivePairCheck and road_drive_pair tools. Continue past unload through mapped re-entry, clearance, second supported exit, walk to switch, one payout and empty retry. Verify receipt on host, original body removal and replicated totals on both. Ecosystem and Controls review departure geometry and timing. HUD, Animator and Sound check visual, pose and listener evidence independently. Lead holds serial previews for readiness. No additional gameplay policies changed.
+
 ## December 14, 9:42 AM Eastern
 
 Road drive straight f7b1d8cd and two guest docking runs 5df04bf5 and 9341bd1d passed on local loopback. Docked within 9 and 25 cm, peak path deviations below 35 cm. Guest exited on support and requested one unload. In both runs the Rigidbody moved immediately while the first host transform sample still showed the bed position, a 3.4 m gap gone on the next tick. Host cargo root was within pad bounds and loose on 100/100 ticks in each run. Guests reached matching state after four and three samples. Distinct receipts, 72 hashes, four clean exits, six straight and five dock test groups. Preloaded Raptor, paused wildlife, truck still parked, no payout. Next multiplayer gate is re-entry, truck clearance, walk and switch.

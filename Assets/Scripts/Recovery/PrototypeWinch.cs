@@ -23,6 +23,7 @@ namespace ClawCanopy.Prototype
         [SyncVar] private string _status = "Hook ready";
         [SyncVar] private int _securedCount;
         [SyncVar] private bool _largeTow;
+        [SyncVar] private bool _motionBlocked;
 
         private PrototypeTruck _truck;
         private PrototypeCarcass _target;
@@ -45,6 +46,7 @@ namespace ClawCanopy.Prototype
         }
         public string Status => _status;
         public int SecuredCount => _securedCount;
+        public bool MotionBlocked => _motionBlocked;
         private bool CanSimulate => NetworkServer.active || !NetworkClient.active;
         private uint ClaimId => netId != 0 ? netId : unchecked((uint)GetInstanceID()) | 0x80000000u;
 
@@ -69,17 +71,18 @@ namespace ClawCanopy.Prototype
         }
 
         /// <summary>Claim a body within player reach, cable range and physical hook visibility.</summary>
-        public bool TryAttach(PrototypeCarcass body, Transform actor)
+        public bool TryAttach(PrototypeCarcass body, Transform actor, uint handClaim = 0)
         {
             if (!CanSimulate || body == null || actor == null || _target != null) return false;
             PruneCargo();
-            if (body.IsDelivered || body.IsAttached || body.IsSecured || body.Body == null) return false;
+            if (body.IsDelivered || body.IsSecured || body.Body == null) return false;
+            if (handClaim == 0 ? body.IsAttached : !body.IsClaimedBy(handClaim)) return false;
             if (_truck.Body.linearVelocity.sqrMagnitude > 1f) { _status = "Stop the truck to hook"; return false; }
             if (Vector3.Distance(actor.position, body.Body.worldCenterOfMass) > hookReach) { _status = "Move closer to the body"; return false; }
             if (Vector3.Distance(_truck.WinchPoint.position, body.Body.worldCenterOfMass) > cableRange) { _status = "Body beyond cable range"; return false; }
             if (!HasCargoRoom(body)) { _status = "Cargo full: small loads OR one large"; return false; }
-            if (PathBlocked(actor.position + Vector3.up, body.Body.worldCenterOfMass, body, actor)) { _status = "Hook path obstructed"; return false; }
-            if (!body.TryClaim(ClaimId)) return false;
+            if (!HasClearHookPath(body, actor)) { _status = "Hook path obstructed"; return false; }
+            if (handClaim == 0 ? !body.TryClaim(ClaimId) : !body.TryTransferClaim(handClaim, ClaimId)) return false;
             _target = body;
             _targetNetId = body.netId;
             _reeling = false;
@@ -166,16 +169,18 @@ namespace ClawCanopy.Prototype
         private void FixedUpdate()
         {
             if (!CanSimulate) return;
+            // Guests have kinematic truck proxies. Publish the server gate even before hooking.
+            _motionBlocked = _truck.Body.linearVelocity.sqrMagnitude > 1f;
             PruneCargo();
             if (_target != null)
             {
                 float distance = Vector3.Distance(_truck.WinchPoint.position, _target.Body.worldCenterOfMass);
                 if (_target.IsDelivered) ClearTarget();
                 else if (distance > cableRange * 1.15f) Release();
+                else if (_motionBlocked) _status = "Stop truck to operate winch";
                 else if (_reeling && Time.time - _lastReelRequest < 0.5f)
                 {
-                    if (_truck.Body.linearVelocity.sqrMagnitude > 1f) _status = "Stop truck before reeling";
-                    else if (PathBlocked(_target.Body.worldCenterOfMass, _truck.WinchPoint.position, _target, null)) _status = "Cable obstructed: reposition";
+                    if (PathBlocked(_target.Body.worldCenterOfMass, _truck.WinchPoint.position, _target, null)) _status = "Cable obstructed: reposition";
                     else { Pull(_target, _truck.WinchPoint.position); _status = distance <= secureRange ? "Ready to secure" : "Reeling"; }
                 }
                 else _status = distance <= secureRange ? "Ready to secure" : "Hooked";
@@ -228,6 +233,11 @@ namespace ClawCanopy.Prototype
             _largeTow = _securedCount != 0 && _cargo[0].IsLarge;
         }
 
+        internal bool HasClearHookPath(PrototypeCarcass body, Transform actor)
+        {
+            return !PathBlocked(actor.position + Vector3.up, body.Body.worldCenterOfMass, body, actor);
+        }
+
         private bool PathBlocked(Vector3 from, Vector3 to, PrototypeCarcass body, Transform actor)
         {
             Vector3 delta = to - from;
@@ -274,6 +284,7 @@ namespace ClawCanopy.Prototype
         public override void OnStartServer()
         {
             base.OnStartServer();
+            _motionBlocked = _truck.Body.linearVelocity.sqrMagnitude > 1f;
             // A scene truck can survive a host stop and restart.
             PruneCargo();
             if (_target == null) ClearTarget();

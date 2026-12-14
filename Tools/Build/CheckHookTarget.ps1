@@ -22,6 +22,7 @@ using System;
 using System.Collections.Generic;
 public class HookTargetProbe {
     class Node {
+        public static Node operator +(Node n,float offset)=>n;
         public static implicit operator bool(Node n)=>n!=null;
         public Node transform=>this;
         public Node position=>this;
@@ -51,7 +52,9 @@ public class HookTargetProbe {
         public static float Min(float a,float b)=>Math.Min(a,b);
         public static float Clamp01(float a)=>Math.Clamp(a,0f,1f);
     }
-    static class Vector3 {public static float Distance(Node a,Node b)=>2;}
+    static class Vector3 {public const float up=1; public static float Distance(Node a,Node b)=>2;}
+    const float EyeHeight=1.65f;
+    bool HasClearDragPath(Node from,Node to,PrototypeCarcass body)=>true;
     enum FieldAction { Use,Drag,Brake,Light,Service,Deploy,Sprint,Forward,Buy }
     string KeyName(FieldAction a)=>a==FieldAction.Use?"K":"["+a+"]";
     static class FieldKeys { public static FieldAction For(FieldAction a)=>a; }
@@ -77,6 +80,7 @@ public class HookTargetProbe {
     Dictionary<int,string> rows=new Dictionary<int,string>();
     void Prompt(int y,string text,bool warning=false)=>rows.Add(y,text);
     void Draw(Collider aimed,Collider dragHit) {
+        string switchHint=null;
         $route
     }
     public int Run() {

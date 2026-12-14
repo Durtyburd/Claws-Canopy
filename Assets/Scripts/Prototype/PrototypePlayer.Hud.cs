@@ -126,6 +126,7 @@ namespace ClawCanopy.Prototype
                 return;
             }
             // Check aim even when a drag or flight hint takes priority over the Use hint.
+            bool aimedSwitch=false;
             Collider aimed=null;
             Collider dragHit=null;
             if (truckId==0 && !InShip && _camera && InteractionRay(_camera.transform.position,
@@ -136,14 +137,29 @@ namespace ClawCanopy.Prototype
             }
             if (inField)
             {
+                aimedSwitch=aimed && aimed.name=="OrbitalButton" && aimed.GetComponentInParent<PrototypeDeliveryBay>();
                 if (OnCargoPad()) Prompt(503,"Leave the cargo pad now. Launch kills everyone on it.",true);
-                else if (aimed && aimed.name=="OrbitalButton" && aimed.GetComponentInParent<PrototypeDeliveryBay>())
+                else if (aimedSwitch)
                     Prompt(503,"Cargo launch kills everyone on the pad. Check it first.",true);
             }
-            // The truck interlock can also trigger with an empty bed.
-            if (!string.IsNullOrEmpty(_launchNotice))
-                Prompt(542,_launchNotice == "Unload with G and move the truck clear"
+            // Match Launch's server clock, including a guest whose clock trails the stamp.
+            // A retry refreshes the notice lifetime but never extends the actual lockout.
+            const string launching="Launch in progress";
+            bool launchLocked=inField && run.LaunchTime>0 && NetworkTime.time-run.LaunchTime<4;
+            bool cachedLaunch=_launchNotice==launching;
+            // A teammate can launch before this operator's previous rejection expires.
+            bool truckBlocked=_launchNotice=="Unload with G and move the truck clear";
+            bool padRejected=truckBlocked || _launchNotice=="Place a loose carcass or fallen crewmate on the pad";
+            if (!string.IsNullOrEmpty(_launchNotice) && (launchLocked ? !padRejected : !cachedLaunch))
+                Prompt(542,truckBlocked
                     ? "Move the truck completely clear of the cargo pad" : _launchNotice);
+            string switchHint=null;
+            // UseStation accepts any bay parent and sends the request to Current.
+            if (aimedSwitch && PrototypeDeliveryBay.Current)
+            {
+                if (!launchLocked) switchHint=$"{KeyName(FieldAction.Use)}  Launch cargo";
+                else if (!cachedLaunch) switchHint=launching;
+            }
             // Use drops a carried crewmate even over the launch switch. Keep pad
             // warnings above both rows and leave reach/occlusion to the input helper.
             if (inField && truckId==0)
@@ -183,7 +199,7 @@ namespace ClawCanopy.Prototype
             else if (debugFlight) Prompt(620,$"Space  Rise    Left Ctrl  Descend    {KeyName(FieldAction.Sprint)}  Fast");
             else
             {
-                string hint=AimedPrompt(aimed,dragHit,winch);
+                string hint=switchHint ?? AimedPrompt(aimed,dragHit,winch);
                 if (hint!=null) Prompt(620,hint);
                 else if (Mathf.Abs(transform.position.x-PrototypeDeliveryBay.Pod.x)<3.3f &&
                     Mathf.Abs(transform.position.z-PrototypeDeliveryBay.Pod.z)<3.1f)
@@ -227,9 +243,9 @@ namespace ClawCanopy.Prototype
             string unhook=$"{release} Release hook";
             if (!truck || !target.Body) return unhook;
             float gap=Vector3.Distance(truck.WinchPoint.position,target.Body.worldCenterOfMass);
-            if (isServer && truck.SpeedMetresPerSecond>1f)
+            if (isServer ? truck.Body.linearVelocity.sqrMagnitude>1f : winch.MotionBlocked)
                 return $"Stop truck to operate winch   {unhook}";
-            Prompt(581,"WINCH   /   "+winch.Status);
+            if (!isServer || !winch.MotionBlocked) Prompt(581,"WINCH   /   "+winch.Status);
             if (gap<=HudSecureRange)
                 return $"{KeyName(FieldAction.Secure)} Secure when stopped   {unhook}";
             if (truckId!=0) return $"Exit truck to reel   {unhook}";
@@ -263,11 +279,19 @@ namespace ClawCanopy.Prototype
             // Remote rigidbodies are kinematic proxies. Only the host knows the physical state.
             if (isServer && body.Body.isKinematic) return null;
             string blocked=HookBlockReason(body,useInReach,distance,winch);
-            string use=KeyName(FieldAction.Use);
-            if (blocked!=null)
-                return IsDragging ? null : $"Tap {use} Grip   Hold {KeyName(FieldAction.Drag)} Drag   {blocked}";
+            // The eye and lower hook ray can have different paths to the center.
+            // Skip the eye query when no new grip would be offered.
             float progress=HookHoldProgress;
-            if (!IsDragging && progress<=0)
+            bool offerGrip=!IsDragging && (blocked!=null || progress<=0) &&
+                HasClearDragPath(transform.position+Vector3.up*EyeHeight,center,body);
+            if (blocked!=null)
+            {
+                if (IsDragging) return null;
+                if (!offerGrip) return "Grip blocked   /   "+blocked;
+                return $"Tap {KeyName(FieldAction.Use)} Grip   Hold {KeyName(FieldAction.Drag)} Drag   {blocked}";
+            }
+            string use=KeyName(FieldAction.Use);
+            if (offerGrip)
                 return $"{use}  Tap grip / Hold {HookHoldSeconds:0.00}s hook   Hold {KeyName(FieldAction.Drag)} Drag";
             string hook=progress>0 ? $"Hold {use} to hook   {progress*100:0}%" :
                 $"Hold {use} {HookHoldSeconds:0.00}s to hook";
@@ -285,7 +309,8 @@ namespace ClawCanopy.Prototype
                 return "Beyond 30 m cable";
             if (!winch.CanFit(body.IsLarge))
                 return "Unload truck to hook";
-            if (isServer && truck.SpeedMetresPerSecond>1f) return "Stop truck to hook";
+            if (isServer ? truck.Body.linearVelocity.sqrMagnitude>1f : winch.MotionBlocked) return "Stop truck to hook";
+            if (!winch.HasClearHookPath(body,transform)) return "Hook path blocked";
             return null;
         }
 
@@ -312,7 +337,6 @@ namespace ClawCanopy.Prototype
         {
             if (!part) return BodyHint(dragHit,false,winch);
             if (part.name.StartsWith("OrbitalSeat",System.StringComparison.Ordinal)) return $"{KeyName(FieldAction.Use)}  Sit in pod";
-            if (part.name=="OrbitalButton") return $"{KeyName(FieldAction.Use)}  Launch cargo";
             var vehicle=part.GetComponentInParent<PrototypeTruck>();
             if (vehicle) return vehicle.IsDriven ? "Truck occupied" : $"{KeyName(FieldAction.Use)}  Drive truck";
             return BodyHint(part,true,winch);

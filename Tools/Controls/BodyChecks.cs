@@ -25,10 +25,11 @@ namespace ClawCanopy.Prototype
             public PrototypeCarcass Target;
             public int calls;
             public bool reject;
-            public bool TryAttach(PrototypeCarcass body, DragHost host)
+            public bool TryAttach(PrototypeCarcass body, DragHost host, uint handClaim=0)
             {
                 calls++;
-                if (reject || !body.TryClaim(netId)) return false;
+                if (reject || Target || !(handClaim==0 ? body.TryClaim(netId) :
+                                         body.TryTransferClaim(handClaim,netId))) return false;
                 Target = body;
                 return true;
             }
@@ -58,6 +59,7 @@ namespace ClawCanopy.Prototype
                                aim.target.IsClaimedBy(DragClaimId) && _draggedCarcassNetId == aim.target.netId;
         public bool Clear => GripReleased && !other.target.IsAttached && !_gripLatched;
         public int HookCalls => nearby.calls;
+        public int HandClaims => aim.target.claims;
         public bool Hooked => _winch == nearby && winchId == nearby.netId && nearby.Target == aim.target &&
                               aim.target.IsClaimedBy(winchId) && !IsDragging && !_gripLatched;
 
@@ -230,6 +232,7 @@ namespace ClawCanopy.Prototype
                     Sample(1.1f,up);
                     Check(bodyUse.HookCalls == (mode == "lost" ? 0 : 1),"wrong transfer count");
                     Check(mode == "transfer" ? bodyUse.Hooked : bodyUse.Latched,"transfer state " + mode);
+                    Check(bodyUse.HandClaims==1,"transfer released and reacquired the original claim");
                     return;
                 default: throw new ArgumentException(mode);
             }

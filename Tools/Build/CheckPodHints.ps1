@@ -13,7 +13,14 @@ function Get-PodSnippet($source, $pattern) {
 $methods = foreach ($name in 'DrawFieldPrompts','AimedPrompt') {
     Get-PodSnippet $hud "(?s)private \w+ $name\(.*?\n        \}"
 }
-$pod = Get-PodSnippet (Get-Content (Join-Path $root 'PrototypeDeliveryBay.cs') -Raw) 'public static readonly Vector3 Pod\s*=[^;]+;'
+$bay = Get-Content (Join-Path $root 'PrototypeDeliveryBay.cs') -Raw
+$pod = Get-PodSnippet $bay 'public static readonly Vector3 Pod\s*=[^;]+;'
+$emptyPad = Get-PodSnippet $bay '"Place a loose carcass or fallen crewmate on the pad"'
+$truckOnPad = Get-PodSnippet $bay '"Unload with G and move the truck clear"'
+if ($bay -notmatch 'if\s*\(run\.LaunchTime\s*>\s*0\s*&&\s*NetworkTime\.time\s*-\s*run\.LaunchTime\s*<\s*4\)\s*return "Launch in progress";' -or
+    (Get-Content (Join-Path $root '../Economy/PrototypeRun.cs') -Raw) -notmatch '\[SyncVar\]\s+internal double LaunchTime;') {
+    throw 'Review replicated launch timestamp and server lockout.'
+}
 $atBase = Get-PodSnippet (Get-Content (Join-Path $root 'PrototypePlayer.cs') -Raw) 'public bool IsAtBase\s*=>[^;]+;'
 $reach = Get-PodSnippet (Get-Content (Join-Path $root 'PrototypePlayer.Drag.cs') -Raw) 'private const float DragAcquireRange\s*=[^;]+;'
 
@@ -30,13 +37,18 @@ public class PodHints {
         public Vector3 position, forward=default;
         public static implicit operator bool(Node n) => n!=null;
     }
-    class PrototypeRun : Node { public bool IsNightActive=true; public int DepartureTime, Cash=100; }
-    class PrototypeDeliveryBay : Node { $pod }
+    class PrototypeRun : Node { public bool IsNightActive=true; public int DepartureTime, Cash=100; public double LaunchTime; }
+    static class NetworkTime { public static double time; }
+    class PrototypeDeliveryBay : Node {
+        $pod
+        public static PrototypeDeliveryBay Current=new PrototypeDeliveryBay();
+    }
     class PrototypeTruck : Node { public bool IsDriven=false; }
     class PrototypeWinch {}
     class Collider : Node {
         public string name;
-        public T GetComponentInParent<T>() where T:class => new PrototypeDeliveryBay() as T;
+        public PrototypeDeliveryBay parent;
+        public T GetComponentInParent<T>() where T:class => parent as T;
     }
     enum QueryTriggerInteraction { Ignore }
     Collider first;
@@ -49,7 +61,7 @@ public class PodHints {
     bool onPad, Seated, CarryingCrew;
     bool OnCargoPad()=>onPad;
     bool AimedCrewBody()=>false;
-    bool InShip=>false; bool isServer=>false; bool debugFlight=>false;
+    bool InShip=>false; bool isServer; bool debugFlight=>false;
     bool IsDragging=>false; bool _dragHeld=>false;
     int truckId=>0; float charge=100, health=100, _boarding=.5f, _focus=.5f, _lightHintUntil=0;
     string _launchNotice, DragStatus="";
@@ -88,9 +100,10 @@ public class PodHints {
     void Prompt(int y,string text,bool warning=false)=>rows.Add(y,(warning?"!":"")+text);
     PrototypeRun run=new PrototypeRun();
     int checks;
+    PrototypeDeliveryBay parent=PrototypeDeliveryBay.Current;
     void Frame(string target=null,float metres=2) {
         rows.Clear();
-        first=target==null?null:new Collider{name=target};
+        first=target==null?null:new Collider{name=target,parent=parent};
         distance=metres;
         DrawFieldPrompts(run);
     }
@@ -111,6 +124,100 @@ public class PodHints {
         Frame("OrbitalSeat0",4.01f); Check(rows.Count==0,"distant chair");
         Frame("OrbitalButton",4); Check(Has(620,"[Use]") && Has(620,"Launch cargo") &&
             Has(503,"!") && Has(503,"kills"),"switch and hazard");
+        foreach (bool host in new[]{true,false}) {
+            isServer=host;
+            string peer=host?"host":"guest";
+            NetworkTime.time=0;
+            run.LaunchTime=0;
+            Frame("OrbitalButton");
+            Check(Has(620,"[Use]") && Has(503,"kills"),peer+" initial zero timestamp");
+            run.LaunchTime=12345.25;
+            foreach (double elapsed in new[]{-.01,0,3.999999,4,4.000001}) {
+                NetworkTime.time=run.LaunchTime+elapsed;
+                Frame("OrbitalButton");
+                bool locked=elapsed<4;
+                Check(Has(503,"kills") && Has(620,"[Use]")!=locked &&
+                    Has(620,"Launch cargo")!=locked && Has(620,"Launch in progress")==locked,
+                    peer+" elapsed="+elapsed);
+            }
+        }
+        NetworkTime.time=run.LaunchTime+1;
+        var current=PrototypeDeliveryBay.Current;
+        parent=new PrototypeDeliveryBay();
+        Frame("OrbitalButton");
+        Check(Has(503,"kills") && Has(620,"Launch in progress"),"other bay uses current lockout");
+        NetworkTime.time=run.LaunchTime+4;
+        Frame("OrbitalButton");
+        Check(Has(503,"kills") && Has(620,"[Use]"),"other valid bay routes to current");
+        foreach(double elapsed in new[]{1d,4d}) {
+            NetworkTime.time=run.LaunchTime+elapsed;
+            parent=null;
+            Frame("OrbitalButton");
+            Check(rows.Count==0,"no bay parent");
+            parent=current;
+            PrototypeDeliveryBay.Current=null;
+            Frame("OrbitalButton");
+            Check(Has(503,"kills") && rows.Count==1,"missing current preserves warning only");
+            PrototypeDeliveryBay.Current=current;
+        }
+        NetworkTime.time=run.LaunchTime+1;
+        _launchNotice="Launched 1 specimens";
+        Frame("OrbitalButton");
+        Check(Has(542,_launchNotice) && Has(620,"Launch in progress"),"success remains during launch");
+        foreach (var rejection in new[] { $emptyPad, $truckOnPad }) {
+            isServer=false;
+            _launchNotice=rejection;
+            string expected=rejection==$truckOnPad ? "Move the truck completely clear of the cargo pad" : rejection;
+            run.LaunchTime=0;
+            NetworkTime.time=1;
+            Frame("OrbitalButton");
+            Check(Has(542,expected) && Has(620,"[Use]"),"prelaunch rejection "+expected);
+            // A teammate launches while this guest still has the earlier rejection.
+            run.LaunchTime=2;
+            foreach (double elapsed in new[]{-.01,0,3.999999}) {
+                NetworkTime.time=run.LaunchTime+elapsed;
+                Frame("OrbitalButton");
+                Check(!rows.ContainsKey(542) && Has(503,"kills") && Has(620,"Launch in progress"),
+                    "superseded rejection "+expected);
+            }
+            onPad=true;
+            Frame();
+            Check(rows.Count==1 && Has(503,"!Leave"),"occupant sees hazard without stale rejection");
+            onPad=false;
+            NetworkTime.time=run.LaunchTime+4;
+            Frame("OrbitalButton");
+            Check(Has(542,expected) && Has(620,"[Use]"),"fresh rejection at exact boundary "+expected);
+        }
+        _launchNotice="Crew revived at pod (1)";
+        NetworkTime.time=run.LaunchTime+1;
+        Frame("OrbitalButton");
+        Check(Has(542,_launchNotice) && Has(620,"Launch in progress"),"rescue success remains during launch");
+        _launchNotice="Launch in progress";
+        foreach(double elapsed in new[]{1d,3.999999}) {
+            NetworkTime.time=run.LaunchTime+elapsed;
+            Frame("OrbitalButton");
+            Check(Has(503,"kills") && Has(542,_launchNotice) && rows.Count==2,"retry status exactly once");
+            Frame("OrbitalSeat2");
+            Check(Has(542,_launchNotice) && Has(620,"Sit in pod"),"retry notice after looking away");
+        }
+        NetworkTime.time=run.LaunchTime+4;
+        Frame("OrbitalButton");
+        Check(Has(503,"kills") && Has(620,"[Use]") && !rows.ContainsKey(542),"retry cannot extend lockout");
+        Frame(); Check(rows.Count==0,"stale retry after looking away");
+        _launchNotice=null;
+        NetworkTime.time=run.LaunchTime+1;
+        Frame("OrbitalSeat2"); Check(Has(620,"Sit in pod") && rows.Count==1,"seat during launch");
+        Frame("Plating"); Check(rows.Count==0,"no generic launch status");
+        Frame("OrbitalButton",4.01f); Check(rows.Count==0,"distant switch during launch");
+        onPad=true; Frame("OrbitalButton");
+        Check(Has(503,"!Leave") && !Has(620,"[Use]"),"occupant warning during launch");
+        CarryingCrew=true; Frame("OrbitalButton");
+        Check(Has(503,"!Leave") && Has(620,"put down") && Has(659,"Clear pad"),"crew drop during launch");
+        CarryingCrew=onPad=false;
+        run.IsNightActive=false;
+        Frame("OrbitalButton"); Check(rows.Count==0,"no active hunt");
+        run.IsNightActive=true;
+        run.LaunchTime=0;
         Frame("Plating"); Check(rows.Count==0,"switch behind obstruction");
         Frame("OrbitalButton",4.01f); Check(rows.Count==0,"distant switch");
         onPad=true; Frame(); Check(Has(503,"!Leave") && !rows.ContainsKey(620),"occupant facing away");

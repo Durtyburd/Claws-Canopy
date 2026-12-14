@@ -105,14 +105,13 @@ namespace ClawCanopy.Prototype
             }
             var winch=NearestWinch(30);
             if (!winch || winch.Target) return;
-            // A failed transfer must leave a valid hand claim intact.
+            // The server supplies the current hand owner. Failure leaves both grip modes intact.
+            if (dropping && body != _draggedCarcass) return;
+            if (!winch.TryAttach(body, transform, dropping ? DragClaimId : 0u)) return;
+            // Ownership has moved, so StopDragging only clears the player's local state.
             if (dropping) StopDragging();
-            if (winch.TryAttach(body, transform))
-            {
-                _winch=winch; winchId=winch.netId;
-                _dragHeld=false; _dragSuppressedUntilRelease=true;
-            }
-            else if (dropping && TryBeginDragging(body,hit.collider)) _gripLatched=true;
+            _winch=winch; winchId=winch.netId;
+            _dragHeld=false; _dragSuppressedUntilRelease=true;
         }
 
         private bool _dragHeld;

@@ -2,6 +2,122 @@
 
 Updated 2026-12-14. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 14, 3:57 AM Eastern
+
+RecoveryPrototype A4089262 passed packaging, environment, clipping and build label checks. Reviewed the trail HUD. Blocked transfers retain the original E or V grip. Aim prompts use the grip and hook visibility checks independently. Controls passed 51 groups, and all seven previously mismatched obstruction cases now agree. The separate stale teammate winch command issue remains open in this build. An offline revision check passed 22 simulated schedules.
+
+The 18 cm riverbank rock test remains isolated in the preview. Require actual thirst relief, continued approach progress and seam review before changing the map.
+
+## December 14, 3:53 AM Eastern
+
+CrewPreview grip test and 15-phase motion pair a69902a392a5458f902c8279abbbc548 passed. Failed hooks retain hand ownership and original V or E mode. Shared visibility checks removed seven prompt differences in mocked paths. Controls passed 51 groups. Separate stale co-op secure/release/unload inputs can affect replacement cargo in simulated orderings. Online is testing revision checks offline. RecoveryPrototype remains D2B56B34.
+
+Rock trial 084922-525 verified 60 cases after recognizing the extra setup frame between cases. Lowering 16 cm freed eight trapped starts but did not establish sustained approach success. No scene edits. Solo Iguanodon tree approach cut a matched footstep at 85.33 ms of PCM and remained quiet through hiding. CompySide 085213-010 reached opposite-side sleep for 189 ticks after test-only pose synchronization. No animation adoption.
+
+## December 14, 3:44 AM Eastern
+
+RecoveryPrototype D2B56B34 built at 03:43:01 Eastern. Both shortcuts verified, environment and lighting passed, trail frame visually reviewed. Use matching builds for the new winch motion field. Includes moving truck guest readiness and cargo launch lockout messaging. Preview verification covered 15 staged co-op checkpoints and 50 control groups. No experimental navigation or skin changes promoted.
+
+The extended Raptor trace matched 3015 shared samples and captured the #20 escape during Hunt. Ecosystem owns a local rock-height trial. Animator owns opposite-side Compy falls, Sound owns a natural cover transition check, HUD and Controls independently cover obstructed prompts and transfer behavior, and Online is checking stale competing winch commands. Lead runs previews serially.
+
+## December 14, 3:37 AM Eastern
+
+Seed 647226642 showed separate thirst loops. Raptor 20 alternated between water goals at X −9 and +10 over 680–800 s, with six complete attempts of 14–18 seconds plus another 15-second attempt. This exceeds the 12-second failed-site exclusion. Raptor 19 cycled among multiple south ridge goals. Neither case establishes that changing cooldowns will fix path access. Next passive observation is targeted at Raptor 20's earlier entry and exit around the river outcrop. Mesh and collider adjustment is offline only.
+
+## December 14, 3:35 AM Eastern
+
+Preview 289f3b56f1ac4e4d9be9963f0da4e8f2 passed 15 paired capacity and speed checkpoints using actual host velocity and manual FixedUpdate under paused driving physics. All 50 Controls groups passed after bringing the crew priority harness up to date with the new launch hint. Pod, hook and recovery prompts passed 63, 13 and 52 checks.
+
+Seed 647226642 observation 083146-576 completed 800 simulated seconds and 3015 sampled rows. No matching archived Raptor starts, so all five planned comparisons remain unscored. Current Raptor 20 stalled in the same river pocket as the prior seed. This is recurrence evidence at one location. No new gameplay tuning. Main remains 8D2CB6A6.
+
+## December 14, 3:25 AM Eastern
+
+Preview winch now publishes motion blocking even without an active hook. Server actions still use instantaneous velocity. The ten-phase capacity pair passed after schema change. Latest host HUD squared-speed boundary correction passed 52 recovery hints and extracted motion tests. A separate two-peer motion test is pending. Guest hints can lag speed changes until the next update. HUD is addressing stale guest pad errors during a later launch.
+
+Raptor holdout work uses two archives with motion data. Missing decision frames prevent a reliable false intervention rate. Main package remains 8D2CB6A6.
+
+## December 14, 3:20 AM Eastern
+
+Pushed recovery and campaign test checkpoint 2c23ca8 to working_dinosaurs. RecoveryPrototype remains 8D2CB6A6. CrewPreview signal trace 081950-544 recorded 21 cases and 4410 ticks. Base goal gain was 2.785 m with repeated side checks, 0.739 m normally and 0.746 m with only the first diversion. Ecosystem owns full comparison before any adoption.
+
+HUD owns the launch cooldown hint, Controls the pad server regression, Online the moving-truck secure status review and Sound the natural concealment transition review. Animator identified late-attack acceleration spikes in the offline Compy guide. No experimental weights or steering promoted.
+
+## December 14, 3:15 AM Eastern
+
+RecoveryPrototype 8D2CB6A6 built 03:14:04 Eastern. Both Play Prototype shortcuts point to the same updated executable, with -csdev only on Dev. Packaged environment and six calibrated lighting checks passed. Includes held Reel entry, pinned hook prompts and synchronized large-tow capacity. Use matching builds on all peers.
+
+CrewPreview loopback capacity pair 42b39b7ce7234de9a721a07536271587 passed ten checkpoints and offline replay including late join, swaps with unchanged load count, full bed and unload. Scaled host physics paused for this capacity check. Separate haul checks cover motion. CompyDenseChecks 081324-192 captured three pairs. Idle initially rolled in the opposite direction but returned to the same side by tick 25. No candidate skin or steering changes promoted.
+
+## December 14, 3:11 AM Eastern
+
+RaptorForkChecks 081055-963 recorded all six cases. Over 3.6 s the two staged early western routes gained 2.065 and 1.440 m toward the goal versus 0.523 and 0.307 m for controls. Forced late refresh stopped at tick 43 for an unsafe turn. These are staged route options. Autonomous selection is unresolved. Animator owns the separate frozen Compy guide comparison across fresh attack phases and a different idle fall.
+
+## December 14, 3:08 AM Eastern
+
+CrewPreview 08:06:53 UTC passed six-species traction and joint checks. Held Reel reacquires on approach. HUD progress follows the pinned body. PrototypeWinch now synchronizes large tow state and shares CanFit with the HUD. Controls passed 49 groups including 26 disconnect and capacity scenarios. Hook, recovery and pod checks passed 13, 39 and 19 cases respectively. Online owns real paired capacity verification before main packaging. Ecosystem owns isolated Raptor fork comparisons at 9964 and 9973. No change to the main build.
+
+## December 14, 3:05 AM Eastern
+
+Lead changed held Reel acquisition to follow the nearest in-range spawned winch on every input sample, including entry to the 5 m radius. Controls owns range and disconnect regressions. HUD owns the pinned hook progress fix, Online is reviewing large-load capacity synchronization, and Sound is auditing stereo levels. Pending QA in preview. No main package update.
+
+Animator is testing a fall-only guide offline after tracing distal vertices to hip weighting. Ecosystem is verifying earlier Raptor forks near 199 s. No experimental mesh or steering changes enabled.
+
+## December 14, 3:02 AM Eastern
+
+Detailed 080051-512 comparison verified 72 snapshots and 40 paired images. Both Raptor versions fully stopped by 10 s, with attack left arm depth 205 mm original and 198 mm revised. Compy attack at 5 s went from no left arm penetration to 105 vertices below ground, deepest 31.4 mm. Side and front images confirm continued clipping. Revised weights remain isolated. Next steps are tracing the cause of local deformation and finding an earlier safe Raptor route.
+
+## December 14, 2:57 AM Eastern
+
+Hold both forelimb changes. LeftHandoffChecks 075454-535 passed immediate continuity and cleanup in four pairs after correcting test state names. During attack falls, Compy left severe faces relative to the live mesh rose from 0 to 4 at 0.5 s, and Raptor from 2 to 6 at 1.8 s. The Compy candidate also introduced 31 mm of local floor penetration. Whole-body depth hid these differences.
+
+Raptor 075611-411 matched both observed choices. At tick 10027 rock_3a blocked +32°, rock_2a blocked +64° and the accepted −128° route had a lower-body overlap with rock_4a. Ecosystem is comparing stationary turning offline. No steering or art changes promoted.
+
+## December 14, 2:52 AM Eastern
+
+CrewPreview 075026-290 reproduced Raptor 19 within 0.6 mm of the archived 198–209 s samples. All 601 frames were logged. At 200.54 s the intended direction reversed while the actual step continued east. The left turn probe was clear for two ticks. Actual candidate rejection still needs investigation. No steering change.
+
+Rex listener recordings 075137-538 and 075152-183 matched all six walking contacts at 8–11.4 m. The fitted step signal favored the correct channel by 31–37 dB. Swapped and mono controls failed as intended. Disconnect grip offline tests passed 14 cases. Online identified peer-local carcass baking as a validation risk, with no measured divergence yet.
+
+## December 14, 2:48 AM Eastern
+
+Lead reran picker image and Compy listener negative controls. The seeded Raptor trace remains in progress with Ecosystem and is first in the serial preview queue. Animator owns a separate per-instance left forelimb death comparison. Online is reviewing co-op and late-join carcass handoff. Controls is testing grip and winch cleanup after disconnect. HUD is auditing recovery prompts against server conditions. Sound owns the optional stereo direction test. No changes to playable assets or the RecoveryPrototype package.
+
+## December 14, 2:41 AM Eastern
+
+Raptor 19 offline checks found no safe second leg in 24,120 tested retreat combinations under the conservative terrain model. A potential entry warning appeared for 40 ms in one replay and could not be verified from the archived once-per-second observations. No steering changes. Ecosystem owns an isolated seed 180158199 observation with per-frame movement and contact evidence from 198 to 210 seconds. Lead owns the next serial preview run.
+
+## December 14, 2:37 AM Eastern
+
+Campaign evidence now rejects stale final artifacts before host loss, non-integer exit codes and substitutions of logged output or purchase checkpoints against SHA-256 hashes. All 24 offline tests passed. Fresh loopback CrewPreview da1ad49087b94cfe8c89b5f52f112254 passed launch and separate verification with $20, 125 host HP, 100 guest HP and two receipts. Older reports lack these hashes. This detects accidental changes, not coordinated forgery.
+
+RaptorPocketChecks 073630-565 passed trace validation for 9 cases, 1360 ticks and 6143 contacts. At the archived pocket all three drinking goals requested 2.232 m each, moved at most 0.00008 m and encountered opposing rock_4a contacts. The open control moved 1.032 m. Ecosystem is checking alternative exits offline. No production navigation changes.
+
+Slot image regression passed 14 frames and 20 negative controls. Independent membership stress passed 174526 operations. Compy audio rejected seven negative controls. Animator documented left-only import and reversal. Live death handoff remains unverified.
+
+## December 14, 2:32 AM Eastern
+
+Lead reverified the archived campaign recovery, 32 lobby readiness cases and Compy membership checks. The last CrewPreview build passed at 07:25 UTC. RecoveryPrototype remains 797EA45A.
+
+Ecosystem owns the isolated Raptor 19 contact replay next in the serial preview queue. Animator is checking left forelimb import and death handoff before adoption. Sound is checking Compy listener attribution. HUD owns two-size picker image regression, Online owns campaign isolation negatives and Controls owns independent membership stress tests. Carry conflicts and counterplay remain open before gameplay integration.
+
+## December 14, 2:27 AM Eastern
+
+CrewPreview 072548-997 passed all six gait cases and the independent attachment validator. All 862 paired Raptor and Compy poses passed left forelimb geometry checks. Raptor attack frame 582 shows the stretched claw tips corrected, though the digits still look stiff. Earlier 072337-838 missed Raptor grounding under capture load. The unchanged retry passed. Wall-clock timeout remains a hypothesis. These are isolated comparisons, with no changes to shipping weights or hind feet.
+
+CompyMixChecks 072517-063 matched three actual running steps to the listener recording at 4.03–5.06 m, from 0.28 dB below to 1.39 dB above the canopy. No walking contacts measured. Prior run recorded zero sends. Its position log was last contact, insufficient to establish immobility. The second run used a clear starting position outside tall grass. No gain or AI changes.
+
+## December 14, 2:22 AM Eastern
+
+CrewPreview CB741C7F compiled. Both 960×540 and 1280×720 save picker checks passed seven screens each, including intentionally corrupt temporary slot 3, error and Back. No live host or player. Lead reviewed the 540p error frame and reran the Compy group membership tests successfully. Membership remains isolated from gameplay.
+
+Compy listener test 072125-059 recorded no movement or step events. Sound is investigating staging before another run. Animator is preparing a separate Raptor attachment comparison. RecoveryPrototype remains 797EA45A.
+
+## December 14, 2:18 AM Eastern
+
+RecoveryPrototype remains 797EA45A. Lead will run the next CrewPreview checks serially. Sound's Compy listener test is ready for a natural walk or run. HUD is preparing used, empty and unreadable slot captures against temporary data. Neither check has packaged results yet.
+
+Online owns isolated CompyCarryGroup membership and tests. Losing lift releases remaining carriers in this model. Controls completed [interaction review](../Tools/Controls/CompyCarryReview.md). Contest timing, grip protection, size mapping and player counterplay remain open before gameplay integration. Ecosystem is comparing Raptor 19's shoreline turn and terrain clearance near 202 seconds. Animator is investigating the Raptor attack crease at edge 4010–4011 offline. No experimental skin or carry behavior enabled.
+
 ## December 14, 2:12 AM Eastern
 
 RecoveryPrototype 797EA45A passed the packaged environment and calibrated lighting checks. A deliberate replacement failure on a temporary purchase recovered after 4.93 s with one receipt, $60 cash, 125 HP and an intact backup. The manager retries a failed disk write after five seconds, then every 30 seconds while the slot stays open. Newer transactions supersede queued writes. Close discards pending data. Controls passed 47 groups. Corrupt primary recovery remains manual.

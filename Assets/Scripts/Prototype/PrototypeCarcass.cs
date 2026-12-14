@@ -133,6 +133,15 @@ namespace ClawCanopy.Prototype
             return true;
         }
 
+        // Change owners without exposing the held body as loose cargo.
+        internal bool TryTransferClaim(uint expectedOwner, uint newOwner)
+        {
+            if (!CanMutate || delivered || secured || expectedOwner == 0 || newOwner == 0 ||
+                expectedOwner == newOwner || !IsClaimedBy(expectedOwner)) return false;
+            ownerId = newOwner;
+            return true;
+        }
+
         public void SetSecured(bool state)
         {
             if (!CanMutate || delivered || (state && !attached)) return;

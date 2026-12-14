@@ -110,7 +110,13 @@ namespace ClawCanopy.Prototype
                 pulls++;
             }
             public bool IsAttached => owner != 0;
-            public bool IsClaimedBy(uint id) => owner == id;
+            public bool IsClaimedBy(uint id) => IsAttached && owner == id;
+            public bool TryTransferClaim(uint expectedOwner,uint newOwner)
+            {
+                if (!IsClaimedBy(expectedOwner) || newOwner==0 || newOwner==expectedOwner) return false;
+                owner=newOwner;
+                return true;
+            }
             public bool TryClaim(uint id)
             {
                 if (IsAttached) return false;

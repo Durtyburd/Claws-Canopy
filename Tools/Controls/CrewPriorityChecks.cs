@@ -54,8 +54,9 @@ namespace ClawCanopy.Prototype.CrewFixture
             public uint netId=42;
             public PrototypeCarcass Target;
             public static implicit operator bool(PrototypeWinch w) => w!=null;
-            public bool TryAttach(PrototypeCarcass body,PrototypePlayer actor)
+            public bool TryAttach(PrototypeCarcass body,PrototypePlayer actor,uint handClaim=0)
             {
+                if (handClaim!=(actor.IsDragging ? actor.DragClaimId : 0u)) return false;
                 Target=body;
                 return true;
             }
@@ -78,15 +79,27 @@ namespace ClawCanopy.Prototype.CrewFixture
         PrototypeWinch _winch;
         PrototypeWinch NearestWinch(float range) => nearby;
         uint _draggedCarcassNetId=0, winchId;
+        uint DragClaimId => netId;
         float _actionTime, _pitch=0, _yaw=0;
         double _noticeUntil;
         int _chair;
         string _launchNotice, hint;
         bool _gripLatched, _dragHeld, _dragSuppressedUntilRelease;
         bool InShip => false;
-        PrototypeCarcass DraggedCarcass => null;
-        bool TryBeginDragging(PrototypeCarcass body,Collider collider) => IsDragging=true;
-        void StopDragging() => IsDragging=false;
+        PrototypeCarcass _draggedCarcass;
+        PrototypeCarcass DraggedCarcass => _draggedCarcass;
+        bool TryBeginDragging(PrototypeCarcass body,Collider collider)
+        {
+            _draggedCarcass=body;
+            _draggedCarcassNetId=body.netId;
+            return IsDragging=true;
+        }
+        void StopDragging()
+        {
+            _draggedCarcass=null;
+            _draggedCarcassNetId=0;
+            IsDragging=_gripLatched=false;
+        }
         void StandUp() => throw new Exception("unexpected stand");
         void MoveCrew(Vector3 point) => position=point;
         void FaceConsole() {}

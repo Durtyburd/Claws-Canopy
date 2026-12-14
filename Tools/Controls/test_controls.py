@@ -257,8 +257,14 @@ def crew_priority(player, drag):
         block(player, "private bool UseStation("),
         "void Preview() { bool inField=true; Collider aimed=null,dragHit=null;",
         section(prompts, "if (truckId==0 && !InShip && _camera", "if (inField)"),
+        # Crew priority runs against a ready pad. CheckPodHints covers the lockout clock.
+        "bool aimedSwitch, launchLocked=false, cachedLaunch=false;",
+        section(prompts, "aimedSwitch=aimed", "if (OnCargoPad())"),
+        section(prompts, "const string launching=", "bool launchLocked="),
+        section(prompts, "string switchHint=null;", "// Use drops"),
         section(prompts, "if (inField && truckId==0)", "var winch="),
-        "Prompt(620,AimedPrompt(aimed,dragHit,nearby)); }",
+        section(prompts, "string hint=switchHint", "else if (Mathf.Abs").replace(",winch)", ",nearby)"),
+        "}",
         block(hud, "private string AimedPrompt("),
     ])
 

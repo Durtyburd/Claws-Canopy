@@ -71,6 +71,9 @@ public class RecoveryHintRegression {
     class PrototypeTruck : Node {
         public Node WinchPoint = new Node();
         public float SpeedMetresPerSecond;
+        public PrototypeTruck Body => this;
+        public PrototypeTruck linearVelocity => this;
+        public float sqrMagnitude => SpeedMetresPerSecond*SpeedMetresPerSecond;
         public bool IsDriven = false;
     }
     class PrototypeWinch : Node {
@@ -78,6 +81,8 @@ public class RecoveryHintRegression {
         public int _securedCount;
         public int SecuredCount { get=>_securedCount; set=>_securedCount=value; }
         public bool _largeTow;
+        public bool MotionBlocked;
+        public bool HasClearHookPath(PrototypeCarcass body,Node actor)=>true;
         $capacity
         $canFit
         public string Status = "Hooked";
@@ -89,7 +94,9 @@ public class RecoveryHintRegression {
     }
     class PrototypeHuntTarget : Node { public bool IsDead; }
     class Collider : Node {}
-    static class Vector3 { public static float Distance(float a,float b) => Math.Abs(a-b); }
+    static class Vector3 { public const float up=1; public static float Distance(float a,float b) => Math.Abs(a-b); }
+    const float EyeHeight=1.65f;
+    bool HasClearDragPath(float from,float to,PrototypeCarcass body)=>true;
     static class NetworkClient { public static Dictionary<uint,Node> spawned = new Dictionary<uint,Node>(); }
     enum QueryTriggerInteraction { Ignore }
     // Supply the nearest non-self hit. Scene physics and hit filtering are outside this HUD test.
@@ -102,7 +109,8 @@ public class RecoveryHintRegression {
     }
     enum FieldAction { Drag, Use, Reel, Secure, Release }
     static string KeyName(FieldAction action) => "[" + action + "]";
-    void Prompt(int y,string text) {}
+    string winchStatus;
+    void Prompt(int y,string text) { if (y==581) winchStatus=text; }
     Node transform = new Node(), _camera = new Node();
     bool isServer = true, IsDragging, InShip;
     bool GripLatched;
@@ -134,7 +142,10 @@ public class RecoveryHintRegression {
         var animal = new PrototypeHuntTarget();
         first = new Collider { component = body, animal = animal };
         NetworkClient.spawned.Add(1,new Node { component = winch });
-        string Hint() => RecoveryHint(NearestHudWinch(),IsDragging);
+        string Hint() {
+            winchStatus=null;
+            return RecoveryHint(NearestHudWinch(),IsDragging);
+        }
 
         Check(Hint()==null,"empty winch");
         Check(Aim()==null,"living animal");
@@ -199,6 +210,44 @@ public class RecoveryHintRegression {
         Check(NearestHudWinch()==closer && Hint()==null,"nearest truck wins without cached winch");
         NetworkClient.spawned.Remove(2);
 
+        // Deliberately disagree with the local velocity. A guest's kinematic
+        // proxy cannot establish motion, while a host can use the live truck.
+        body.IsLarge=false;
+        isServer=false;
+        winch.MotionBlocked=true;
+        Check(ManualOnly(Aim()) && Aim().Contains("Stop truck to hook"),"moving guest keeps hand grip only");
+        Check(Hint().Contains("[Release] Unload one"),"moving guest can still unload");
+        isServer=true;
+        Check(Aim().Contains("s hook"),"stationary host ignores stale blocked flag");
+        truck.SpeedMetresPerSecond=1.01f;
+        winch.MotionBlocked=false;
+        Check(ManualOnly(Aim()) && Aim().Contains("Stop truck to hook"),"host hook uses live speed");
+        isServer=false;
+        Check(Aim().Contains("s hook"),"stationary guest ignores proxy speed");
+        truck.SpeedMetresPerSecond=0;
+        winch.Target=new PrototypeCarcass();
+        foreach (float gap in new[]{3.51f,3.5f}) {
+            winch.Target.worldCenterOfMass=gap;
+            winch.Status=gap>3.5f ? "Reeling" : "Ready to secure";
+            string action=gap>3.5f ? "[Reel]" : "[Secure]";
+            winch.MotionBlocked=true;
+            string blocked=Hint();
+            Check(blocked.Contains("Stop truck") && !blocked.Contains("[Reel]") &&
+                !blocked.Contains("[Secure]") && winchStatus==null,"guest suppresses stale "+winch.Status);
+            Check(blocked.Contains("[Release] Release hook") && !blocked.Contains("Unload"),
+                "moving guest keeps hook release before bed "+action);
+            isServer=true;
+            Check(Hint().Contains(action),"stationary host ignores flag for "+action);
+            isServer=false;
+            winch.MotionBlocked=false;
+            truck.SpeedMetresPerSecond=1.01f;
+            Check(Hint().Contains(action) && winchStatus!=null && winchStatus.Contains(winch.Status),
+                "guest restores status and action after stop "+action);
+            truck.SpeedMetresPerSecond=0;
+        }
+        isServer=true;
+        body.IsLarge=true;
+        winch.Status="Hooked";
         winch.Target = new PrototypeCarcass { worldCenterOfMass = 3.51f };
         Check(Aim().Contains("Hook in use"),"hook already claimed");
         Check(Hint().Contains("[Release] Release hook") && !Hint().Contains("Unload"),"hook before bed");

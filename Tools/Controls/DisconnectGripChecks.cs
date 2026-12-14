@@ -404,6 +404,9 @@ partial class PrototypePlayer : NetworkBehaviour
             body.ReleaseClaim();
             host.CmdBodyUse(body.netId,false,false,0,0);
             Expect(body.IsClaimedBy(9),"replacement claim missing");
+            guest.CmdBodyUse(body.netId,true,true,0,0);
+            Expect(!hook.Target && body.IsClaimedBy(9) && host.IsDragging,
+                   "late transfer stole replacement claim");
         }
         bool secured=scenario is "driver-tow" or "driver-bed";
         bool driving=scenario.StartsWith("driver-");
@@ -494,6 +497,8 @@ partial class PrototypePlayer : NetworkBehaviour
         }
         if (secured)
         {
+            Expect(!body.TryTransferClaim(hook.netId,host.netId) && body.IsClaimedBy(hook.netId) &&
+                   body.IsSecured,"transferred secured cargo");
             hook.Tick();
             Expect(body.Body.isKinematic==!body.IsLarge && hook.pulls==(body.IsLarge ? 1 : 0),"tow vs bed");
         }

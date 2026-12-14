@@ -136,6 +136,9 @@ namespace ClawCanopy.Prototype
             Physics.HiddenFrom=null;
             Physics.Trees.Clear();
             Physics.treeQueries=0;
+            ForestFog.sample=null;
+            ForestFog.shelter=null;
+            ForestFog.searches=0;
             Physics.occupiedX=float.NaN;
             PrototypeGrass.Patch=null;
             person=new PrototypePlayer();

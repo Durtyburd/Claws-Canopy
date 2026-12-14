@@ -223,6 +223,27 @@ def crew_code():
                         block(player, "public void ReceiveImpact(")]) + "\n} }\n")
 
 
+def settlement_code():
+    """Real ledger publication, callback subscriptions, reset iterator and session invalidation."""
+    manager = read("PrototypeSessionManager.cs")
+    run = read("../Economy/PrototypeRun.cs")
+    rescue = read("PrototypePlayer.Rescue.cs")
+    hp, = re.findall(r"private const float RecoveryHealth\s*=[^;]+;", rescue)
+    reset = block(read("PrototypePlayer.cs"), "public void PrepareForNight(")
+    health, = re.findall(r"if \(!deploy\) (health = returning [^;]+;)", reset)
+    callbacks = ("public override void OnStopServer(", "private void SubscribeToRun(",
+                 "private void UnsubscribeFromRun(", "private void OnNightExpired(",
+                 "private IEnumerator ResetCrewAfterSettlement(")
+    return ("\nnamespace ClawCanopy.Prototype.SlotFixture {\nusing System.Collections;\n" +
+            "partial class PrototypePlayer { " + hp +
+            " public void ResetShopHealth(bool returning) { " + health + " } }\n" +
+            "partial class PrototypeSessionManager {\n" +
+            "\n".join(block(manager, m) for m in callbacks) + "\n}\npartial class Shop {\n" +
+            run[run.index("public event Action NightExpired;"):run.index("private void Start()")] +
+            run[run.index("public void EndNightEarly()"):run.index("private void Publish()")] +
+            block(run, "private void Publish()") + "\n}\n}\n")
+
+
 def production():
     development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
@@ -261,7 +282,7 @@ class ControlsTests(unittest.TestCase):
         # Keep all live slot methods intact. Isolate the Unity and Mirror stand-ins.
         slots = read("PrototypeSessionManager.Saves.cs").replace("using Mirror;", "").replace(
             "namespace ClawCanopy.Prototype", "namespace ClawCanopy.Prototype.SlotFixture")
-        (cwd / "Slots.cs").write_text(slots, encoding="utf-8")
+        (cwd / "Slots.cs").write_text(slots + settlement_code(), encoding="utf-8")
         shutil.copy(roslyn / "csc.runtimeconfig.json", cwd / "Controls.runtimeconfig.json")
         refs = ("System.Private.CoreLib", "System.Runtime", "System.Console", "System.Text.Json", "System.Memory",
                 "System.Security.Cryptography.Algorithms", "System.Security.Cryptography.Primitives",
@@ -287,6 +308,12 @@ class ControlsTests(unittest.TestCase):
         for case in ("roundtrip", "corrupt", "duplicates", "failed-read", "failed-write", "gates"):
             with self.subTest(case=case):
                 self.run_case("slots/" + case)
+
+    def test_slot_settlement(self):
+        for case in ("wipe", "expiry", "extract", "lost", "failure", "expiry-failure",
+                     "extract-failure", "switch", "retry"):
+            with self.subTest(case=case):
+                self.run_case("slots/settle-" + case)
 
     def test_overlapping_slot_writers(self):
         directory = Path(tempfile.mkdtemp(dir=self.cwd, prefix="overlap"))

@@ -7,8 +7,8 @@ namespace ClawCanopy.Prototype
 {
     /// <summary>
     /// LAN/localhost session and expedition coordinator for the recovery test scene.
-    /// Configure player/target prefabs and transport in the Editor builder. This is not Steam
-    /// matchmaking, persistent progression, host migration or proximity voice integration.
+    /// Configure player/target prefabs and transport in the Editor builder. The Saves
+    /// partial owns host checkpoints. Session changes invalidate delayed crew resets.
     /// </summary>
     public sealed partial class PrototypeSessionManager : NetworkManager
     {
@@ -28,6 +28,7 @@ namespace ClawCanopy.Prototype
         private PrototypeRun _subscribedRun;
         private readonly List<GameObject> _spawnedTargets = new List<GameObject>();
         private bool _transitioning;
+        private uint _sessionGeneration;
         private readonly FieldMenu.Lobby _lobby = new FieldMenu.Lobby();
 
         /// <summary>Scene run state; inactive lookup supports Mirror's initial scene-object setup.</summary>
@@ -93,8 +94,9 @@ namespace ClawCanopy.Prototype
 
         public override void OnStopServer()
         {
-            if (_subscribedRun != null) _subscribedRun.NightExpired -= OnNightExpired;
-            _subscribedRun = null;
+            // This manager survives a return to the lobby, including outstanding coroutines.
+            _sessionGeneration++;
+            UnsubscribeFromRun();
             _spawnedTargets.Clear();
             _transitioning = false;
             CloseSlot();
@@ -134,9 +136,18 @@ namespace ClawCanopy.Prototype
         private void SubscribeToRun()
         {
             if (Run == null || _subscribedRun == Run) return;
-            if (_subscribedRun != null) _subscribedRun.NightExpired -= OnNightExpired;
+            UnsubscribeFromRun();
             _subscribedRun = Run;
             _subscribedRun.NightExpired += OnNightExpired;
+            _subscribedRun.NightSettled += SaveSettledShop;
+        }
+
+        private void UnsubscribeFromRun()
+        {
+            if (_subscribedRun == null) return;
+            _subscribedRun.NightExpired -= OnNightExpired;
+            _subscribedRun.NightSettled -= SaveSettledShop;
+            _subscribedRun = null;
         }
 
         /// <summary>
@@ -196,7 +207,7 @@ namespace ClawCanopy.Prototype
                 if (player && player.IsAlive && !player.Seated) player.LostOnExpedition();
             ClearExpeditionCargo();
             Run.EndNightEarly();
-            StartCoroutine(ResetCrewAfterSettlement(returning:true));
+            StartCoroutine(ResetCrewAfterSettlement(_sessionGeneration,returning:true));
             return true;
         }
 
@@ -300,7 +311,7 @@ namespace ClawCanopy.Prototype
             foreach (PrototypePlayer player in PrototypePlayer.Active)
                 if (player != null && player.IsAlive) player.LostOnExpedition();
             ClearExpeditionCargo();
-            StartCoroutine(ResetCrewAfterSettlement());
+            StartCoroutine(ResetCrewAfterSettlement(_sessionGeneration));
         }
 
         private void ClearExpeditionCargo()
@@ -331,15 +342,16 @@ namespace ClawCanopy.Prototype
             _transitioning = true;
             ClearExpeditionCargo();
             Run.CrewWipe();
-            StartCoroutine(ResetCrewAfterSettlement(true));
+            StartCoroutine(ResetCrewAfterSettlement(_sessionGeneration,true));
         }
 
-        private IEnumerator ResetCrewAfterSettlement(bool showFall=false,bool returning=false)
+        private IEnumerator ResetCrewAfterSettlement(uint generation,bool showFall=false,bool returning=false)
         {
             // Deadline handlers run inside ledger settlement. Wait until it has published the next
             // day before preparing active crew. Spectators wait for deployment.
             if (showFall) yield return new WaitForSeconds(3f);
             else yield return null;
+            if (generation != _sessionGeneration) yield break;
             if (NetworkServer.active)
             {
                 if (Run.RunFailed)
@@ -348,7 +360,8 @@ namespace ClawCanopy.Prototype
                     returning=false;
                 }
                 ResetActorsAtBase(returning);
-                SaveShop();
+                // A second successful write would rotate the same checkpoint into the backup.
+                if (!string.IsNullOrEmpty(SaveError)) SaveShop();
             }
             _transitioning = false;
         }

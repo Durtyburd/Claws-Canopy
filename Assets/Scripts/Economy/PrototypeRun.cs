@@ -89,6 +89,9 @@ namespace ClawCanopy.Prototype
         /// </summary>
         public event Action NightExpired;
 
+        /// <summary>Fires after publishing the settled ledger. True for a crew extraction.</summary>
+        internal event Action<bool> NightSettled;
+
         private void Start()
         {
             if (CanMutate) EnsureLedger();
@@ -159,7 +162,7 @@ namespace ClawCanopy.Prototype
         /// <summary>Consumes a day. Caller must first validate crew/base presence and resolve abandoned cargo.</summary>
         public void EndNightEarly()
         {
-            if (CanMutate && isNightActive && !_settling) SettleNight(false);
+            if (CanMutate && isNightActive && !_settling) SettleNight(false, returning:true);
         }
 
         /// <summary>Consumes one day after the caller resolves the wiped crew and lost haul.</summary>
@@ -180,7 +183,7 @@ namespace ClawCanopy.Prototype
             EnsureLedger();
         }
 
-        private void SettleNight(bool expired)
+        private void SettleNight(bool expired, bool returning = false)
         {
             // Set inactive first so event handlers cannot race delivery or settle the same day twice.
             DepartureTime = 0;
@@ -202,6 +205,17 @@ namespace ClawCanopy.Prototype
                 Publish();
             }
             finally { _settling = false; }
+            // Expiry handlers run before AdvanceDay. Only now can the host checkpoint
+            // the new day, even when the crew's fall animation is still playing.
+            NightSettled?.Invoke(returning);
+        }
+
+        /// <summary>Project the next shop without erasing the live quota-failure signal.</summary>
+        internal QuotaSnapshot CaptureSettledShop()
+        {
+            if (!NetworkServer.active || _settling || isNightActive) throw new InvalidOperationException();
+            EnsureLedger();
+            return (_ledger.RunFailed ? NewLedger() : _ledger).Capture();
         }
 
         internal QuotaSnapshot CaptureShop()
@@ -228,10 +242,13 @@ namespace ClawCanopy.Prototype
         private void EnsureLedger()
         {
             if (_ledger != null) return;
-            _ledger = new QuotaLedger(Mathf.Max(1, initialQuota), Mathf.Max(1, daysPerQuota),
-                Mathf.Max(0, starterCash), Mathf.Max(0, quotaIncrease));
+            _ledger = NewLedger();
             Publish();
         }
+
+        private QuotaLedger NewLedger() =>
+            new QuotaLedger(Mathf.Max(1, initialQuota), Mathf.Max(1, daysPerQuota),
+                Mathf.Max(0, starterCash), Mathf.Max(0, quotaIncrease));
 
         private void Publish()
         {

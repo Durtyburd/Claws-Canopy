@@ -2,6 +2,8 @@
 // Use the real slot files, checksum, lock, replacement and ledger validation, with
 // public-field JSON and synchronous stand-ins for host startup and player creation.
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -21,6 +23,7 @@ namespace ClawCanopy.Prototype.SlotFixture
     {
         public static void LogWarning(string message) {}
         public static void LogError(string message) {}
+        public static void LogException(Exception error, object sender) => throw error;
     }
     enum NetworkManagerMode { Offline }
     static class NetworkClient { public static bool active; }
@@ -37,21 +40,55 @@ namespace ClawCanopy.Prototype.SlotFixture
         public float health = 100;
         public bool IsAlive => health > 0;
         public bool InShip = true;
+        public static IEnumerable<PrototypePlayer> Active => new[]{NetworkServer.localConnection.identity};
+        public void LostOnExpedition() => health = 0;
         public T GetComponent<T>() where T : class => this as T;
         public static implicit operator bool(PrototypePlayer player) => player != null;
     }
-    class Shop
+    partial class Shop
     {
-        public bool IsNightActive;
-        public QuotaLedger ledger;
-        public QuotaSnapshot CaptureShop() => ledger.Capture();
+        static class Mathf { public static int Max(int a,int b) => Math.Max(a,b); }
+        const int initialQuota=100, daysPerQuota=3, starterCash=25, quotaIncrease=50;
+        bool _settling, isNightActive, runFailed, OfferPaid;
+        float secondsRemaining;
+        double DepartureTime, LaunchTime;
+        int cash, quotaCredit, quotaTarget, day, cycle, SelectedOffer;
+        readonly List<int> Offers = new();
+        QuotaLedger _ledger;
+        public QuotaLedger ledger => _ledger;
+        public bool IsNightActive { get => isNightActive; set => isNightActive=value; }
+        public bool RunFailed => runFailed;
+        public bool ShopCleared => !IsNightActive && secondsRemaining == 0 && LaunchTime == 0 &&
+                                   DepartureTime == 0 && !OfferPaid && SelectedOffer == -1 && Offers.Count == 0;
+        public bool CanMutate => NetworkServer.active;
+        public void Expire() => SettleNight(true);
         public static implicit operator bool(Shop shop) => shop != null;
     }
 
-    public sealed partial class PrototypeSessionManager
+    public class ManagerBase { public virtual void OnStopServer() {} }
+    record WaitForSeconds(float seconds);
+    public sealed partial class PrototypeSessionManager : ManagerBase
     {
         NetworkManagerMode mode => NetworkManagerMode.Offline;
         readonly Shop Run = new();
+        Shop _subscribedRun;
+        readonly List<int> _spawnedTargets = new();
+        bool _transitioning;
+        uint _sessionGeneration;
+        IEnumerator pending;
+        int resets;
+        void ClearExpeditionCargo() {}
+        void ResetActorsAtBase(bool returning)
+        {
+            resets++;
+            Player.ResetShopHealth(returning);
+            Player.InShip = true;
+        }
+        void StartCoroutine(IEnumerator routine)
+        {
+            pending = routine;
+            Require(pending.MoveNext(),"reset should yield before moving crew");
+        }
         PrototypePlayer Player => NetworkServer.localConnection.identity;
         int starts;
 
@@ -60,16 +97,17 @@ namespace ClawCanopy.Prototype.SlotFixture
             starts++;
             NetworkServer.active = true;
             NetworkServer.localConnection.identity = new PrototypePlayer();
-            Run.ledger = _loaded == null ? new QuotaLedger(100,3,25,50) : QuotaLedger.Restore(_loaded.economy);
+            SubscribeToRun();
+            Run.LoadShop(_loaded?.economy);
             if (_loaded != null) Player.LoadHostHealth(_loaded.hostHealth);
             else SaveShop();
             _loaded = null;
         }
         void StopHost()
         {
-            CloseSlot();
-            NetworkServer.active = false;
             NetworkServer.localConnection.identity = null;
+            OnStopServer();
+            NetworkServer.active = false;
         }
         static void Require(bool ok,string reason)
         {
@@ -77,7 +115,7 @@ namespace ClawCanopy.Prototype.SlotFixture
         }
         void Open(int number)
         {
-            Require(TryHostSlot(number) && _slotLock != null && SaveError == null,
+            Require(TryHostSlot(number) && _slotLock != null && SaveError == null && Run.ShopCleared,
                     $"cannot open slot {number}: {SaveError}");
         }
         void Refused(int number)
@@ -113,8 +151,87 @@ namespace ClawCanopy.Prototype.SlotFixture
             finally { fixture.StopHost(); }
         }
 
+        void Settlement(string scenario)
+        {
+            Open(1);
+            bool failure = scenario.EndsWith("failure");
+            bool returning = scenario.StartsWith("extract") || scenario == "lost";
+            bool expiry = scenario.StartsWith("expiry");
+            Require(Run.ledger.TryPurchase("prior",5),"initial purchase");
+            if (failure)
+            {
+                Run.ledger.AdvanceDay();
+                Run.ledger.AdvanceDay();
+            }
+            Player.health = 125;
+            SaveShop();
+            string first = _campPath;
+            string before = File.ReadAllText(first);
+            Player.InShip = false;
+            Run.IsNightActive = true;
+            if ((!returning && !expiry) || scenario == "lost") Player.LostOnExpedition();
+            if (expiry)
+            {
+                Run.NightExpired += () => Require(File.ReadAllText(first) == before,
+                    "expiry event wrote before ledger settlement");
+                Run.Expire();
+            }
+            else
+            {
+                _transitioning = true;
+                using (scenario == "retry" ? File.Open(first+".tmp",FileMode.Create,FileAccess.Write,FileShare.None) : null)
+                {
+                    if (returning) Run.EndNightEarly(); else Run.CrewWipe();
+                }
+                StartCoroutine(ResetCrewAfterSettlement(_sessionGeneration,!returning,returning));
+            }
+            Require(Run.RunFailed == failure && Run.ledger.Day == (failure ? 3 : 2) && !Player.InShip &&
+                    _transitioning && resets == 0,"live state changed before delay");
+            Require((pending.Current is WaitForSeconds {seconds:3}) == (!returning && !expiry),"wrong delay");
+            Run.CrewWipe(); // A second cause on the same frame must not advance twice.
+            if (scenario == "retry")
+            {
+                Require(SaveError != null && File.ReadAllText(first) == before,"failed save damaged prior slot");
+            }
+            else
+            {
+                var early = ReadCamp(first,1);
+                Require(!early.economy.RunFailed && early.economy.Day == (failure ? 1 : 2) &&
+                        early.economy.Cash == (failure ? 25 : 20) &&
+                        early.economy.PurchaseReceipts.Length == (failure ? 0 : 1) &&
+                        early.hostHealth == (scenario == "lost" ? 1 : 100),"wrong checkpoint during delay");
+            }
+            if (scenario == "switch")
+            {
+                StopHost();
+                Open(2);
+                Player.health = 123;
+                SaveShop();
+                string second = File.ReadAllText(_campPath);
+                _transitioning = true;
+                Require(!pending.MoveNext() && resets == 0 && _transitioning && Player.health == 123 &&
+                        File.ReadAllText(_campPath) == second,"slot 1 reset leaked into slot 2");
+                StopHost();
+                Open(1);
+                Require(Run.ledger.Day == 2 && Player.health == 100,"slot 1 lost settlement on immediate exit");
+                return;
+            }
+            Require(!pending.MoveNext() && resets == 1 && !_transitioning && !Run.RunFailed &&
+                    SaveError == null,"deferred reset or retry failed");
+            var saved = ReadCamp(first,1);
+            Require(saved.hostHealth == Player.ShopHealth &&
+                    JsonUtility.ToJson(saved.economy) == JsonUtility.ToJson(Run.CaptureShop()),
+                    "projected state differs from settled shop");
+            Require(File.ReadAllText(first+".bak") == before,"duplicate checkpoint replaced backup");
+        }
+
         void Exercise(string scenario)
         {
+            if (scenario.StartsWith("settle-"))
+            {
+                Settlement(scenario.Substring(7));
+                return;
+            }
             string path = SlotPath(1);
             if (scenario == "contender")
             {

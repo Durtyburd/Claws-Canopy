@@ -57,7 +57,7 @@ namespace ClawCanopy.Prototype
         {
             Vector3 offset = to - from;
             float distance = offset.magnitude;
-            if (distance > range) return false;
+            if (distance > range || ForestFog.Transmission(from,to)<=.35f) return false;
             return distance <= 0.0001f || Vector3.Dot(forward, offset / distance) >= coneCosine - 0.00001f;
         }
 

@@ -224,6 +224,7 @@ namespace ClawCanopy.Prototype
             _light.range = 32; _light.spotAngle = 58; _light.innerSpotAngle = 24;
             _yaw = transform.eulerAngles.y;
             foreach (var renderer in GetComponentsInChildren<Renderer>(true)) renderer.enabled = false;
+            ForestFogView.Attach(_camera);
             _weather = new RiverNightView(_camera);
             _torch = new FieldTorch(view.transform);
             _menu = new FieldMenu();

@@ -185,7 +185,7 @@ namespace ClawCanopy.Prototype
             CheckShop(1, 1, 125, true);
         }
 
-        private IEnumerator Wipe(int day)
+        private IEnumerator Wipe(int day, bool switchDuringFall = false)
         {
             phase = "wipe day " + day;
             Require(RunState.Day == day && RunState.QuotaCredit == 0, "Wrong day before deployment");
@@ -198,8 +198,26 @@ namespace ClawCanopy.Prototype
             yield return Until("crew wipe settlement", () => !RunState.IsNightActive);
             Require(!player.IsAlive && RunState.Day == Math.Min(3, day+1) && RunState.RunFailed == (day == 3),
                 "Expected exactly one day advance or third-day quota failure");
-            Require(File.ReadAllText(PathFor(1)) == previous, "Unsettled wipe published a checkpoint");
-            Note($"wipe={day} observed day={RunState.Day} failed={RunState.RunFailed} before crew reset");
+            var saved = manager.SaveCheckRead(root,1);
+            Require(saved.hostHealth == 100 && saved.economy.Day == (day == 3 ? 1 : day+1) &&
+                    !saved.economy.RunFailed && saved.economy.Cash == (day == 3 ? 100 : 60) &&
+                    saved.economy.PurchaseReceipts.Length == (day == 3 ? 0 : 1),
+                    "Settled checkpoint missing during fall");
+            Note($"wipe={day} observed day={RunState.Day} failed={RunState.RunFailed} saved day={saved.economy.Day} before reset");
+            if (switchDuringFall)
+            {
+                float started = Time.time;
+                yield return Close();
+                yield return Open(2,false);
+                Require(Time.time-started < 3f,"Host switch missed fall window");
+                player.ReceiveImpact(1,Vector3.zero);
+                Require(player.ShopHealth == 99,"Could not stage slot 2 health sentinel");
+                yield return new WaitForSeconds(3.1f);
+                Require(player.ShopHealth == 99 && RunState.Day == 1 && manager.SaveCheckRead(root,2).hostHealth == 100,
+                        "Old fall reset leaked into slot 2");
+                Note("Switched slots during fall. Slot 2 player and save remained unchanged.");
+                yield break;
+            }
             yield return Until("shop reset", () => player.IsAlive && player.InShip && !RunState.RunFailed);
             CheckShop(1, day == 3 ? 1 : day+1, 100, day != 3);
         }
@@ -231,7 +249,7 @@ namespace ClawCanopy.Prototype
             Require(File.ReadAllText(PathFor(1)) == first, "Slot 2 changed slot 1");
             yield return Open(1, false);
             CheckShop(1, 1, 125, true);
-            yield return Wipe(1);
+            yield return Wipe(1, switchDuringFall:true);
             yield return Close();
             yield return Open(1, false);
             CheckShop(1, 2, 100, true);

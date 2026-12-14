@@ -46,6 +46,7 @@ namespace ClawCanopy.Prototype
             Vector3 ray = transform.position + Vector3.up * 1.2f - eye;
             float length = ray.magnitude;
             if (!(length > .0001f) || !float.IsFinite(length)) return false;
+            if (ForestFog.Transmission(eye, eye + ray) <= .35f) return false;
             Vector3 direction = ray / length;
             if (Vector3.Dot(look.normalized, direction) < NoticeCosine) return false;
 
@@ -78,6 +79,10 @@ namespace ClawCanopy.Prototype
                 EndRaptorResponse();
                 return;
             }
+            bool noticed = RaptorNoticed(seen, look);
+            // A new look can interrupt an approach, but an off-axis sight
+            // sample should not restart stalking every perception tick.
+            if (!noticed && TreeGoal.HasValue && _raptorAction == RaptorAction.None) return;
             if (_raptorAction == RaptorAction.None)
             {
                 Animal.Interrupt();
@@ -86,7 +91,7 @@ namespace ClawCanopy.Prototype
                 _stalkDeadline = Time.time + RaptorCommitment;
             }
             _raptorPoint = seen.transform.position;
-            if (!RaptorNoticed(seen, look))
+            if (!noticed)
             {
                 // Repeated glances cannot extend the original stalking window.
                 _raptorAction = RaptorAction.Stalk;

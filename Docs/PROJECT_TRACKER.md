@@ -2,6 +2,12 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
+## December 13 evening checkpoint
+
+Three fog banks occupy the northwest, southwest and southeast clearings. All six species can seek a reachable screen against a last-seen player. Tree cover takes priority. Fog limits sight along individual rays, including wildlife sight, independently of the HUD exposure meter. The development fog check measured stronger distant contrast loss in both views at the northwest bank. Its elevated camera avoids the ferns. All six shelter approaches passed on simulated ground. A natural hunt through the three clearings remains to be observed.
+
+The host now checkpoints the settled day before the wipe animation finishes. The Windows save check switched slots during the fall and confirmed the second slot was unchanged. A failed quota saved a fresh first day.
+
 ## Current roadmap - December 13 evening, Eastern
 
 1. **One shared truck.** Improve steering, braking, forward lighting and reversing. Remove both abandoned copies and their colliders.

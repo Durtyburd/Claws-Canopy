@@ -123,7 +123,7 @@ namespace ClawCanopy.Prototype
 
         // Publish state transitions only. Tree cover has its own shared peek clock.
         [SyncVar] private bool _lowCover;
-        internal bool Concealing => !dead && (TreeHiding || _lowCover);
+        internal bool Concealing => !dead && (TreeHiding || FogHiding || _lowCover);
         private void LateUpdate()
         {
             if (!isServer) return;
@@ -155,7 +155,7 @@ namespace ClawCanopy.Prototype
                 if (seen) AlertGroup(seen,nearest);
                 ObserveEncounter(seen,nearest);
                 ObserveTreeCover(seen,nearest);
-                if(!CoverTrunk && !AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
+                if(!TreeGoal.HasValue && !AmbushActive && !HerdFleeing && defensive && seen && !_provoked && Animal?.State!=Wildlife.Activity.Flee)
                 {
                     if(nearest<=2.5f)
                     {

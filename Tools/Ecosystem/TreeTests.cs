@@ -203,6 +203,116 @@ namespace ClawCanopy.Prototype
             Check(herd.HerdFleeing && !herd.CoverTrunk && Physics.treeQueries==0,"herd flight lost priority");
         }
 
+        static PrototypeHuntTarget SmallTree(string species,float viewerZ=21)
+        {
+            var a=TreeStage(2.85f,1,species);
+            bool compy=species==Compy, raptor=species=="Raptor";
+            var size=compy ? new Vector3(.29156017f,.43246284f,1) :
+                raptor ? new Vector3(1.050879f,1.4970057f,3) : new Vector3(1.9197755f,1.7084844f,3);
+            a.cargo.FittedDimensionsMetres=size;
+            a.cargo.BodyLengthMetres=size.z;
+            a.motor.height=size.y;
+            a.motor.radius=compy ? .11f : raptor ? .4203516f : .45f;
+            a.motor.skinWidth=compy ? .015f : raptor ? .08f : .045f;
+            a.transform.position=new Vector3(4.6f,a.motor.skinWidth,33.9f);
+            person.transform.position=new Vector3(0,0,viewerZ);
+            a.transform.rotation=Quaternion.LookRotation(new Vector3(-4.6f,0,viewerZ-33.9f));
+            person.LookDirection=a.transform.forward; // looking away
+            return a;
+        }
+
+        static void SmallCover()
+        {
+            foreach (var species in new[]{Compy,"Pachycephalosaurus","Raptor"})
+            {
+                var a=SmallTree(species);
+                ForestFog.shelter=a.transform.position+Vector3.forward;
+                Arrive(a);
+                Advance(a,2);
+                Check(a.TreeHiding && !a.FogHiding && a.TreePeek==0 && ForestFog.searches==0,
+                    species+" tree must win over fog");
+                Check(a.animal.SampleInterrupts==2,species+" cover restarted"); // initial needs + one approach
+                a=SmallTree(species);
+                a.animal.ProbeNeeds(.95f,.1f);
+                a.Tick();
+                Check(!a.TreeGoal.HasValue && Physics.treeQueries==0,species+" ignored urgent needs");
+                a=SmallTree(species);
+                a.cargo.FittedDimensionsMetres=new Vector3(10,2,3);
+                a.Tick();
+                Check(!a.TreeGoal.HasValue,species+" exposed edge accepted");
+            }
+            var r=SmallTree("Raptor",23.35f);
+            r.Tick();
+            Check(r.Mode=="TreeApproach","initial off-axis stalk did not choose tree");
+            person.LookDirection=r.transform.forward*(-1);
+            Advance(r,.35f);
+            Check(!r.TreeGoal.HasValue && r.Mode=="RaptorFreeze","spotted approach failed to freeze");
+            r=SmallTree("Raptor",23.35f);
+            person.LookDirection=r.transform.forward*(-1);
+            r.Tick();
+            Check(r.Mode=="RaptorFreeze" && Physics.treeQueries==0,"tree interrupted freeze");
+            var c=Leader(Compy,8);
+            var peer=Member(Compy,1);
+            ForestFog.shelter=c.transform.position+Vector3.forward;
+            PrototypeHuntTarget.TickTogether(c,peer);
+            Check(c.Pursuing && peer.Pursuing && Physics.treeQueries==0 && ForestFog.searches==0,
+                "cover interrupted group recruitment");
+        }
+
+        static void FogCover()
+        {
+            foreach(var species in new[]{Compy,"Raptor","Pachycephalosaurus","Iguanodon",Para,"TRex"})
+            {
+                var a=Leader(species,15);
+                ForestFog.shelter=new Vector3(species=="Raptor" ? 7.5f : 3.5f,0,30);
+                ForestFog.sample=(p,q)=>MathF.Max(p.x,q.x)>3 ? .35f : 1;
+                a.Tick();
+                Check(a.Mode=="FogApproach" && !a.CoverTrunk && a.TreeGoal.HasValue,species+" missing fallback");
+                var goal=a.TreeGoal.Value;
+                if (species=="Raptor") Check(goal.x==4.5f,"stalking distance budget");
+                while(!a.FogHiding && Time.time<9.1f) a.Tick();
+                Check(a.FogHiding && a.Concealing && !a.TreeHiding && a.TreePeek==0 &&
+                    Vector3.Distance(a.transform.position,goal)<.101f,species+" missing fog hold");
+                person.transform.position+=new Vector3(1,0,0);
+                Advance(a,.35f);
+                Check(a.FogHiding && a.TreeGoal==goal && ForestFog.searches==1,"tracked hidden observer");
+                ForestFog.sample=null;
+                a.Tick();
+                Check(!a.FogHiding && !a.TreeGoal.HasValue,"cleared fog left stale cover");
+            }
+            var b=Leader("Pachycephalosaurus",10);
+            ForestFog.shelter=new Vector3(4,0,30);
+            ForestFog.sample=(p,q)=>.351f;
+            b.Tick();
+            Check(!b.TreeGoal.HasValue,"clear air treated as shelter");
+            b=Leader("Raptor",15);
+            ForestFog.shelter=new Vector3(7.5f,0,30);
+            ForestFog.sample=(p,q)=>q.x>5 ? .2f : 1;
+            b.Tick();
+            Check(!b.TreeGoal.HasValue,"clipped point lost fog");
+            foreach(bool grounded in new[]{true,false})
+            {
+                b=Leader("Pachycephalosaurus",10);
+                b.motor.isGrounded=grounded;
+                ForestFog.shelter=b.transform.position;
+                // Eye reaches the head but the observer's reverse ray is screened.
+                ForestFog.sample=(p,q)=>p.z>35 ? .25f : 1;
+                b.Tick();
+                Check(b.FogHiding==grounded,"in-place support gate");
+            }
+            var r=Stalker(2);
+            ForestFog.sample=(p,q)=>p.z>31 ? .35f : 1;
+            r.Tick();
+            Check(r.Mode=="RaptorStalk" && !r.Pursuing,"noticed through reverse fog");
+            r=Stalker(2);
+            r.Provoke();
+            r.Tick();
+            Check(r.attacks==1 && person.impacts==0,"missing wind-up");
+            ForestFog.sample=(p,q)=>.35f;
+            Advance(r,.4f);
+            Check(person.impacts==0,"strike landed through dense fog");
+        }
+
         public static void RunTrees()
         {
             int before=checks;
@@ -213,6 +323,8 @@ namespace ClawCanopy.Prototype
                 Hide(3.83f,-1);
                 TreeControls();
                 LargerCover();
+                SmallCover();
+                FogCover();
             }
             Console.WriteLine($"PASS {checks-before} tree assertions");
         }

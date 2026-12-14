@@ -97,15 +97,26 @@ namespace ClawCanopy.Prototype
         }
 
         // Call only after both the ledger and the purchased effect have committed.
-        internal void SaveShop()
+        internal void SaveShop() => WriteShop(false, false);
+
+        // Settlement runs synchronously after the ledger publishes. The host may
+        // still be dead or in the field until the presentation coroutine completes.
+        private void SaveSettledShop(bool returning) => WriteShop(true, returning);
+
+        private void WriteShop(bool settled, bool returning)
         {
             if (_slotLock==null || !NetworkServer.active || !Run || Run.IsNightActive ||
                 NetworkServer.localConnection?.identity==null) return;
             var host=NetworkServer.localConnection.identity.GetComponent<PrototypePlayer>();
-            if (!host || !host.IsAlive || !host.InShip) return;
+            if (!host || (!settled && (!host.IsAlive || !host.InShip))) return;
             try
             {
-                var state=new Camp { version=1,slot=_slot,hostHealth=host.ShopHealth,economy=Run.CaptureShop() };
+                var state=new Camp
+                {
+                    version=1, slot=_slot,
+                    hostHealth=settled ? host.SettledShopHealth(returning && !Run.RunFailed) : host.ShopHealth,
+                    economy=settled ? Run.CaptureSettledShop() : Run.CaptureShop()
+                };
                 var json=JsonUtility.ToJson(state);
                 var bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Envelope { json=json,digest=Digest(json) }));
                 var temp=_campPath+".tmp";
@@ -130,6 +141,8 @@ namespace ClawCanopy.Prototype
     public sealed partial class PrototypePlayer
     {
         internal float ShopHealth => health;
+        // Match PrepareForNight(false, returning) without moving or reviving the actor early.
+        internal float SettledShopHealth(bool returning) => returning && health <= 0 ? RecoveryHealth : 100;
         internal void LoadHostHealth(float value)
         {
             if (isServer && InShip && connectionToClient==NetworkServer.localConnection)

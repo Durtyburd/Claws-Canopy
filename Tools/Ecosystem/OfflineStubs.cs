@@ -200,6 +200,22 @@ namespace UnityEngine
 
 namespace ClawCanopy.Prototype
 {
+    // Clear air by default for the historical night benchmark. Host fixtures
+    // inject finite-segment transmission and a candidate destination separately.
+    internal static class ForestFog
+    {
+        internal static Func<Vector3,Vector3,float> sample=null;
+        internal static Vector3? shelter=null;
+        internal static int searches;
+        internal static float Transmission(Vector3 from,Vector3 to)=>sample?.Invoke(from,to) ?? 1f;
+        internal static bool TryShelter(Vector3 feet,Vector3 observerEye,CharacterController motor,out Vector3 goal)
+        {
+            searches++;
+            goal=shelter ?? feet;
+            return shelter.HasValue;
+        }
+    }
+
     class PrototypePlayer
     {
         public static bool DevelopmentCheatsEnabled = true;

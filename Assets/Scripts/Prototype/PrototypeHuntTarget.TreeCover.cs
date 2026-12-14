@@ -12,6 +12,7 @@ namespace ClawCanopy.Prototype
         private static readonly RaycastHit[] TerrainScreens = new RaycastHit[16];
         private static readonly CapsuleCollider[] ClosestTrees = new CapsuleCollider[3];
         [SyncVar] private int _peekSide;
+        [SyncVar] private bool _fogShelter;
         [SyncVar] private double _hideStart;
         private CapsuleCollider _tree;
         private PrototypePlayer _treeObserver;
@@ -19,7 +20,9 @@ namespace ClawCanopy.Prototype
         private float _treeRetry, _approachDeadline;
         private bool _lostObserver;
 
-        internal bool TreeHiding => !dead && _hideStart > 0 && NetworkTime.time - _hideStart < HideSeconds;
+        private bool CoverActive => !dead && _hideStart > 0 && NetworkTime.time - _hideStart < HideSeconds;
+        internal bool TreeHiding => !_fogShelter && CoverActive;
+        internal bool FogHiding => _fogShelter && CoverActive;
         internal float TreePeek
         {
             get
@@ -36,16 +39,26 @@ namespace ClawCanopy.Prototype
         internal float CoverLean => !TreeHiding ? 0 :
             _peekSide * Mathf.Clamp(Mathf.Abs(TreePeek)*2.5f-1f,-1f,1f);
 
-        internal Vector3? TreeGoal => _tree ? _treeGoal : (Vector3?)null;
+        internal Vector3? TreeGoal => _fogShelter || _tree ? _treeGoal : (Vector3?)null;
         internal Collider CoverTrunk => _tree;
 
-        private bool TreeUnavailable => dead || _provoked || AmbushActive || _strikeVictim ||
-            HerdFleeing || Stampeding ||
+        // Only the first off-axis stalk decision can turn into a covered approach.
+        private bool StartingStalk => _raptorAction == RaptorAction.Stalk &&
+            _stalkDeadline == Time.time + RaptorCommitment;
+        private bool TreeUnavailable => dead || _provoked || AmbushActive || _strikeVictim || Leaping ||
+            (_raptorAction != RaptorAction.None && !StartingStalk) || HerdFleeing || Stampeding ||
             Animal == null || Animal.NeedsAttention || Animal.State is Wildlife.Activity.Hunt or Wildlife.Activity.Feed;
+
+        private float CoverSpeed => _cargo.SpeciesKey == "Raptor" ? StalkSpeed :
+            _cargo.SpeciesKey == "Compsognathus" ? 1.65f : 1.2f;
+
+        private static bool FogScreens(Vector3 eye, Vector3 feet) =>
+            ForestFog.Transmission(eye, feet + Vector3.up * 1.2f) <= .35f;
 
         private void LeaveTree()
         {
             _tree = null;
+            _fogShelter = false;
             _treeObserver = null;
             _hideStart = 0;
             _treeRetry = Time.time + 6f;
@@ -54,14 +67,17 @@ namespace ClawCanopy.Prototype
         // Called after rear ambush acquisition, including when sight was missed.
         private void ObserveTreeCover(PrototypePlayer seen, float range)
         {
-            if (!isServer || !(_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "TRex")) return;
-            if (_treeObserver || _tree)
+            if (!isServer || !(_cargo.SpeciesKey is "Iguanodon" or "Parasaurolophus" or "TRex" or
+                "Compsognathus" or "Pachycephalosaurus" or "Raptor")) return;
+            if (_treeObserver || TreeGoal.HasValue)
             {
                 if (!seen) _lostObserver = true;
-                if (TreeUnavailable || !_tree || !_tree.enabled || !_treeObserver || !_treeObserver.IsAlive ||
-                    (seen && (seen != _treeObserver || _lostObserver || TreeHiding ||
-                        !Screened(_tree, _treeGoal, seen.ViewPosition,
-                            seen.transform.position + Vector3.up * (seen.EyeHeight * .55f)))))
+                if (TreeUnavailable || !_treeObserver || !_treeObserver.IsAlive ||
+                    (!_fogShelter && (!_tree || !_tree.enabled)) ||
+                    (seen && (seen != _treeObserver || _lostObserver || CoverActive ||
+                        (_fogShelter ? !FogScreens(seen.ViewPosition, _treeGoal) :
+                            !Screened(_tree, _treeGoal, seen.ViewPosition,
+                                seen.transform.position + Vector3.up * (seen.EyeHeight * .55f))))))
                     LeaveTree();
                 return;
             }
@@ -70,15 +86,45 @@ namespace ClawCanopy.Prototype
             _treeRetry = Time.time + 1.2f;
             _treeEye = seen.ViewPosition;
             _treeChest = seen.transform.position + Vector3.up * (seen.EyeHeight * .55f);
-            if (!FindTree()) return;
+            if (!FindTree())
+            {
+                Vector3 feet = transform.position;
+                if (!ForestFog.TryShelter(feet, _treeEye, _controller, out var fog)) return;
+                Vector3 delta = Horizontal(fog - feet);
+                bool standing = delta.sqrMagnitude <= .0001f;
+                if (standing) fog = feet;
+                else if (_cargo.SpeciesKey == "Raptor" && delta.sqrMagnitude > 4.5f * 4.5f)
+                    fog = feet + delta.normalized * 4.5f;
+                if (!FogScreens(_treeEye, fog) || (standing ? !SupportedHere(feet) : !Reachable(feet, fog))) return;
+                _treeGoal = fog;
+                _fogShelter = true;
+                _peekSide = 0;
+            }
             _treeObserver = seen;
             _lostObserver = false;
             _approachDeadline = Time.time + ApproachSeconds;
-            Animal.Interrupt();
+            if (StartingStalk)
+            {
+                _raptorAction = RaptorAction.None;
+                _raptorObserver = null;
+            }
+            else Animal.Interrupt();
             _meal = Wildlife.Activity.Rest;
         }
 
         private static Vector3 Horizontal(Vector3 v) => new Vector3(v.x, 0, v.z);
+
+        // CanStep rejects zero-length paths. End a short support probe at
+        // the actual feet, without sending a displacement to the motor.
+        private bool SupportedHere(Vector3 feet) => _controller.isGrounded &&
+            ForestHabitat.CanStep(feet - transform.forward * .01f, feet, _controller);
+
+        private bool Reachable(Vector3 feet, Vector3 goal)
+        {
+            float length = Horizontal(goal-feet).magnitude;
+            return length > .01f && length <= Mathf.Min(MaxApproach, CoverSpeed * ApproachSeconds) &&
+                ForestHabitat.CanStep(feet, goal, _controller);
+        }
 
         private static bool UprightRedwood(CapsuleCollider trunk)
         {
@@ -197,9 +243,7 @@ namespace ClawCanopy.Prototype
                 else high = mid;
             }
             Vector3 goal = back + side * (sign * Mathf.Max(0, low-.35f));
-            float length = (goal-feet).magnitude;
-            if (length > MaxApproach || length <= .01f || !BodyFits(trunk, goal, Horizontal(_treeEye-goal).normalized) ||
-                !ForestHabitat.CanStep(feet, goal, _controller))
+            if (!Reachable(feet, goal) || !BodyFits(trunk, goal, Horizontal(_treeEye-goal).normalized))
                 return false;
             _tree = trunk;
             _treeGoal = goal;
@@ -209,9 +253,9 @@ namespace ClawCanopy.Prototype
 
         private bool TickTreeCover(float dt)
         {
-            if (!isServer || (!_tree && !_treeObserver && _hideStart == 0)) return false;
-            if (TreeUnavailable || !_tree || !_tree.enabled || !_treeObserver || !_treeObserver.IsAlive ||
-                (_hideStart > 0 ? !TreeHiding : Time.time >= _approachDeadline))
+            if (!isServer || (!TreeGoal.HasValue && !_treeObserver && _hideStart == 0)) return false;
+            if (TreeUnavailable || (!_fogShelter && (!_tree || !_tree.enabled)) || !_treeObserver || !_treeObserver.IsAlive ||
+                (_hideStart > 0 ? !CoverActive : Time.time >= _approachDeadline))
             {
                 LeaveTree();
                 return false;
@@ -219,8 +263,9 @@ namespace ClawCanopy.Prototype
             _watching = WaitingInCover = false;
             _watchUntil = 0;
             _stalkPoint = null;
-            if (TreeHiding)
+            if (CoverActive)
             {
+                if (_fogShelter && !FogScreens(_treeEye, transform.position)) { LeaveTree(); return false; }
                 // The head starts tucked behind the narrower bark silhouette.
                 // Share a small turn with the torso as it leans out to see.
                 if (_peekSide!=0)
@@ -229,10 +274,10 @@ namespace ClawCanopy.Prototype
                     float yaw=_peekSide*(10f+14f*Mathf.Abs(TreePeek));
                     transform.rotation=Quaternion.AngleAxis(yaw,Vector3.up)*Quaternion.LookRotation(aim);
                 }
-                RecordMovementMode("TreeHide");
+                RecordMovementMode(_fogShelter ? "FogHide" : "TreeHide");
                 return true;
             }
-            RecordMovementMode("TreeApproach");
+            RecordMovementMode(_fogShelter ? "FogApproach" : "TreeApproach");
             Vector3 feet = transform.position;
             Vector3 delta = Horizontal(_treeGoal - feet);
             bool planted = delta.sqrMagnitude < .01f;
@@ -242,18 +287,19 @@ namespace ClawCanopy.Prototype
             if (planted && _peekSide != 0) facing = Quaternion.AngleAxis(10f * _peekSide, Vector3.up) * facing;
             if (facing.sqrMagnitude < .0001f) { LeaveTree(); return false; }
             transform.rotation = Quaternion.RotateTowards(transform.rotation,
-                Quaternion.LookRotation(facing), 80f * dt);
+                Quaternion.LookRotation(facing), (_cargo.IsLarge ? 80f : 145f) * dt);
             if (Vector3.Dot(transform.forward, facing.normalized) < (planted ? .999999f : .9999f)) return true;
             if (planted)
             {
                 transform.rotation = Quaternion.LookRotation(facing);
-                if (!Screened(_tree, feet, _treeEye, _treeChest) || !BodyFits(_tree, feet, transform.forward))
+                if (_fogShelter ? !FogScreens(_treeEye, feet) || !SupportedHere(feet) :
+                    !Screened(_tree, feet, _treeEye, _treeChest) || !BodyFits(_tree, feet, transform.forward))
                 { LeaveTree(); return false; }
                 _hideStart = System.Math.Max(.000001, NetworkTime.time);
-                RecordMovementMode("TreeHide");
+                RecordMovementMode(_fogShelter ? "FogHide" : "TreeHide");
                 return true;
             }
-            Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, 1.2f * dt);
+            Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, CoverSpeed * dt);
             if (!ForestHabitat.CanStep(feet, feet+step, _controller)) { LeaveTree(); return false; }
             _controller.Move(step + Vector3.down * (7f * dt));
             return true;

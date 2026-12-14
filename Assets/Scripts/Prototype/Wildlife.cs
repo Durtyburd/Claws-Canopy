@@ -262,6 +262,7 @@ namespace ClawCanopy.Prototype
         {
             Vector3 start=Feet+Vector3.up*Mathf.Min(_motor.height*.64f,2);
             Vector3 end=other.Feet+Vector3.up*(other.Alive ? Mathf.Min(other._motor.height*.55f,2) : .36f);
+            if (ForestFog.Transmission(start,end)<=.35f) return false;
             return !Physics.Linecast(start,end,out var hit,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
                 hit.transform.IsChildOf(other._root);
         }

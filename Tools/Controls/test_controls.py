@@ -105,6 +105,31 @@ def light_code(player):
             block(player, "private void ApplyBeam(") + "\n}")
 
 
+def departure_code(player):
+    """Use the real countdown and wipe decisions. Replace only aiming and scene work."""
+    manager = read("PrototypeSessionManager.cs")
+    chair = block(player, "private void TickChair(")
+    fixed = block(player, "private void FixedUpdate()")
+    cmd = block(player, "private void CmdInput(")
+    hold, = re.findall(r"_holdingScreen = [^;]+;", cmd)
+    freshness, = re.findall(r"bool fresh = (.*?);", fixed)
+    step, = re.findall(r"Fixed Timestep: ([\d.]+)",
+                       (ROOT / "ProjectSettings/TimeManager.asset").read_text())
+    update = block(manager, "public override void Update()")
+    return ("\npartial class PrototypePlayer {\n" +
+            "void SampleHold(bool interact) { " + hold + " }\n" +
+            "bool InputFresh => " + freshness + ";\n" +
+            "private void TickChair(bool fresh) {\n" +
+            chair[chair.index("if (Session.Run.DepartureTime"):chair.index("!Physics.Raycast")] +
+            "!aimedAtScreen)" + chair[chair.index('\n            {', chair.index("hit.collider.name")):] +
+            "\n}\npartial class PrototypeSessionManager {\n" +
+            block(manager, "internal void RequestDeparture(") + "\n" +
+            block(manager, "private bool TickDeparture()") + "\n" +
+            "public void Poll() {\n" + update[update.index("if (!NetworkServer.active"):] +
+            "\n}\n}\nnamespace UnityEngine { static partial class Time {" +
+            f" public const float fixedDeltaTime = {step}f; " + "}")
+
+
 def production():
     development = read("PrototypePlayer.Development.cs")
     keyboard, = (ROOT / "Library/PackageCache").glob(
@@ -122,7 +147,8 @@ def production():
             block(development, "private void SetDebugMenu(") + "\n" +
             block(read("PrototypePlayer.Spectator.cs"), "private void SpectatorInput(") +
             "\n}" + label_code() + seat_gates(development) +
-            light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) + "\n}")
+            light_code(read("PrototypePlayer.cs")) + recovery_code(read("PrototypePlayer.cs")) +
+            departure_code(read("PrototypePlayer.cs")) + "\n}")
 
 
 class ControlsTests(unittest.TestCase):
@@ -144,7 +170,8 @@ class ControlsTests(unittest.TestCase):
         subprocess.run([cls.dotnet, roslyn / "csc.dll", "/nologo", "/out:Controls.dll",
                         *(f"/r:{libs / (r + '.dll')}" for r in refs),
                         "Production.cs", HERE / "ControlsHarness.cs", HERE / "LabelChecks.cs",
-                        HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs"],
+                        HERE / "SeatChecks.cs", HERE / "LightChecks.cs", HERE / "RecoveryChecks.cs",
+                        HERE / "DepartureChecks.cs"],
                        cwd=cwd, check=True)
 
     def run_case(self, *steps):
@@ -200,6 +227,14 @@ class ControlsTests(unittest.TestCase):
                      "drag-reel", "field-menu", "debug-menu", "driver", "release-edge"):
             with self.subTest(case=case):
                 self.run_case("recovery/" + case)
+
+    def test_departure_boundaries(self):
+        for case in ("hold", "aim", "release", "unsampled", "stale", "missing-keyboard",
+                     "Escape", "F5", "late-neutral", "stand-first", "poll-first",
+                     "second-pilot", "last-seat", "last-board", "spectator", "wipe",
+                     "two-holds", "cancel-restart", "accepted-boards"):
+            with self.subTest(case=case):
+                self.run_case("pod/" + case)
 
 
 if __name__ == "__main__":

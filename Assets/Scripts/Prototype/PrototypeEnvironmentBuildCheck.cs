@@ -34,7 +34,9 @@ namespace ClawCanopy.Prototype
             bool observer=wildlife && Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-observe");
             if (wildlife) HideInspectionHud=true;
             check._output = Path.Combine(Directory.GetParent(Application.dataPath).FullName, observer ? "ObserverChecks" : wildlife && WildlifeCheck.StrideOnly ? "StrideChecks" : wildlife ? "WildlifeChecks" : "EnvironmentChecks");
-            if (wildlife) check._output = WildlifePairEvidence.Route(check._output);
+            if (wildlife && WildlifeCheck.MealCase!=null)
+                check._output=Path.Combine(Directory.GetParent(Application.dataPath).FullName,"MealChecks",WildlifeCheck.MealCase);
+            else if (wildlife) check._output = WildlifePairEvidence.Route(check._output);
             Directory.CreateDirectory(check._output);
             File.WriteAllText(Path.Combine(check._output, "result.txt"), "RUNNING " + DateTime.UtcNow.ToString("O"));
             Application.runInBackground = true;
@@ -50,6 +52,11 @@ namespace ClawCanopy.Prototype
                 try { if (!work.MoveNext()) break; next = work.Current; }
                 catch (Exception error) { Finish(false, error.ToString()); yield break; }
                 yield return next;
+            }
+            if (_wildlife && WildlifeCheck.MealCase!=null)
+            {
+                Finish(true,"Meal check " + WildlifeCheck.MealCase);
+                yield break;
             }
             Finish(true, _output.EndsWith("ObserverChecks") ? "Remote death, feeding, release and salvage 90 -> 68 -> 54" : _wildlife && WildlifeCheck.StrideOnly ? "Compy controller cleared both riverbanks and redwood 032 test poses" : _wildlife ? "Host wildlife movement, flyer, water, feeding, six death rigs, crew fall and reset" : "Real Windows host/night; persistent hero/border meshes; night trail/ferns/river captures and separately labelled neutral-light art inspection. Visual quality and FPS require review.");
         }

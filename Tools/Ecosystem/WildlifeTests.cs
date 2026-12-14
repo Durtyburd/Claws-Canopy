@@ -466,6 +466,40 @@ namespace ClawCanopy.Prototype
                     Expect(Search(start),"recorded slope has no recovery");
                     Expect(!ForestHabitat.CanStep(start,start+Vector3.forward*.82f,motor),"ordinary slope relaxed");
                 }
+                // NightAfterOutcrop #25. SouthTerrain triangles share a seam
+                // at z=17.35. Mirror X to exercise the opposite fallback too.
+                var stranded=new Vector3(-37.105f,2.976f,17.217f);
+                foreach(int sign in new[]{1,-1})
+                {
+                    const float seam=17.349998f;
+                    float Slope(float z)=>z<seam ? .7363294f : .0879167f;
+                    Physics.groundPoint=p=>new Vector3(p.x,2.9239144f+
+                        sign*.49343284f*(p.x-stranded.x)+.7363294f*(seam-stranded.z)+
+                        Slope(p.z)*(p.z-seam),p.z);
+                    Physics.normalAt=p=>new Vector3(-sign*.49343284f,1,-Slope(p.z)).normalized;
+                    var downhill=new Vector3(-sign*.49343284f,0,-.7363294f).normalized;
+                    foreach(int angle in new[]{0,32,-32,64,-64,90,-90})
+                    {
+                        var old=Quaternion.Euler(0,angle,0)*downhill;
+                        Expect(!ForestHabitat.TryDescent(stranded,motor,.82f,ref old,out _),"unexpected old #25 exit");
+                    }
+                    var direction=Vector3.zero;
+                    Expect(ForestHabitat.TryDescent(stranded,motor,.82f,ref direction,out _),"missing #25 exit");
+                    Expect(Vector3.Dot(direction,Quaternion.Euler(0,77*sign,0)*downhill)>.99999f,"wrong diagonal");
+                    var pos=stranded;
+                    for(int j=0;j<8;j++)
+                    {
+                        long before=Physics.rays;
+                        Expect(ForestHabitat.TryDescent(pos,motor,.82f-j*.05f,ref direction,out float drop)
+                            && drop>0,"#25 revalidation failed");
+                        Expect(Physics.rays-before<=18,"revalidation repeated fan");
+                        pos=Physics.groundPoint(pos+direction*.05f)+Vector3.up*motor.skinWidth;
+                    }
+                    Expect(Physics.normalAt(pos).y>=.788f && !Search(pos),"continued past legal #25 landing");
+                    Physics.overhead=(p,r)=>p.z>seam;
+                    Expect(!Search(stranded),"blocked #25 landing accepted");
+                    Physics.overhead=null;
+                }
                 var origin=new Vector3(0,0,20);
                 Physics.groundPoint=p=>new Vector3(p.x,0,p.z);
                 Physics.normalAt=p=>Vector3.up;
@@ -474,7 +508,7 @@ namespace ClawCanopy.Prototype
                 Physics.groundPoint=p=>new Vector3(p.x,3.7574f-1.05f*(p.z-20),p.z);
                 long rays=Physics.rays;
                 Expect(!Search(new Vector3(0,3.812f,20)),"long #26 path");
-                Expect(Physics.rays-rays<=1+7*17,"unbounded search");
+                Expect(Physics.rays-rays<=1+9*17,"unbounded search");
                 Physics.normalAt=p=>p.z<20.75f ? new Vector3(0,1,.8f).normalized : Vector3.up;
                 Physics.groundPoint=p=>new Vector3(p.x,-.8f*Mathf.Min(.75f,p.z-20),p.z);
                 Expect(!Search(origin),"landing without radius");

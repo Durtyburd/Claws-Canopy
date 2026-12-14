@@ -35,7 +35,7 @@ namespace UnityEngine
         public Vector2 ReadValue() => this;
         public static Vector2 operator *(Vector2 v, float f) => new(v.x*f, v.y*f);
     }
-    static class Time
+    static partial class Time
     {
         public static float deltaTime = .06f, unscaledTime = 1;
         public static float time => unscaledTime;
@@ -89,8 +89,8 @@ namespace UnityEngine.InputSystem
 
 namespace ClawCanopy.Prototype
 {
-    static class NetworkServer { public static bool active => false; }
-    class PrototypeSessionManager
+    static class NetworkServer { public static bool active; }
+    partial class PrototypeSessionManager
     {
         public PrototypeSessionManager Run => this;
         public bool IsNightActive = true;
@@ -113,10 +113,11 @@ namespace ClawCanopy.Prototype
     partial class PrototypePlayer
     {
         readonly FieldMenu _menu = new();
-        readonly PrototypeSessionManager Session = new();
-        bool _cursorLocked = true, isLocalPlayer = true, IsSpectator, dead;
-        bool _debugMenu = false, debugFlight = false, Seated = false;
-        bool IsAlive => !IsSpectator && !dead;
+        PrototypeSessionManager Session = new();
+        bool _cursorLocked = true, isLocalPlayer = true, dead;
+        bool _debugMenu = false, debugFlight = false;
+        internal bool Seated, IsSpectator;
+        internal bool IsAlive => !IsSpectator && !dead;
         bool DevelopmentCheatsEnabled, _debugPreviousCursor, inspecting;
         int truckId = 0;
         float _lastSpaceTap = -10;
@@ -139,6 +140,7 @@ namespace ClawCanopy.Prototype
                       bool reel, bool drag, bool brake, bool interact)
         {
             recovery?.Receive(reel,drag);
+            if (podTest) pendingHold = interact;
             if (move == Vector2.zero && !sprint && !low && !reel && !drag && brake && !interact)
                 events.Add("neutral");
             else events.Add(move.y > 0 ? "forward" : "input");
@@ -192,6 +194,11 @@ namespace ClawCanopy.Prototype
 
         void Run(string test)
         {
+            if (test.StartsWith("pod/"))
+            {
+                CheckDeparture(test.Substring(4));
+                return;
+            }
             if (test.StartsWith("recovery/"))
             {
                 CheckRecovery(test.Substring(9));

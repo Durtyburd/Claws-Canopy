@@ -2,16 +2,34 @@
 
 Updated 2026-12-13. This is the single authoritative taskboard for current owners, dependencies, priorities, evidence and blockers. See [PROJECT_AGENTS.md](../PROJECT_AGENTS.md) for reusable roles and ownership rules and [REVAMP_PLAN.md](../REVAMP_PLAN.md) for roadmap intent. The Project Coordinator updates this tracker at work intake and milestone boundaries; this is not an unattended or permanent background process.
 
-## December 14, 00:36 UTC coordination
+## December 14, 01:02 UTC verified recovery
 
-- Both night logs advancing. The queued comparison also emits 24 Rock steering rows from two species, three starts, two avoidance preferences and two placements. These replay recorded goal changes with estimated entry facing. Check all three sets of logs before any placement work.
-- HUD audits delivery pad prompts and Controls tests hauling command routing. Online reconciles movement callbacks. Ecosystem reviews recovery and predation. Animation status requested for frame 24. No parallel Unity launches assigned.
+- CrewPreview 01:00:53 UTC passed all four meal cases after correcting the relocation setup. The same frozen carcass became eligible at its new site before cooldown expiry, then lost one serving, 68 to 54. The predator's hunger fell to 0.12. Held expiry verifies timing under controlled conditions. The active forest observation predates this test build.
+- All previous outcrop and Compy tests passed. The additional descent bearings recovered the new 25 start after 0.400 m with 0.086 m descent. This change is in CrewPreview. The main executable still has the previous seven bearings.
+- Run python -B Tools/Ecosystem/check_meals.py after a crew-preview build. Each case uses its own isolated host and result directory. No launch port required.
+
+## December 14, 00:59 UTC controlled feeding checks
+
+- CrewPreview integrated cargo warnings. All four 1080p states passed. The sated, reachable and submerged meal cases passed. Submerged prey stayed unpaid and unconsumed during the timed deferral and retry. Predator updates paused only during the expiry interval.
+- Relocated case failed the geometry precondition, with the dead root still sampled at the old site. Online owns the fixture investigation. No gameplay failure established. Lead owns the next CrewPreview build and four-arm rerun.
+- WildlifePreview 647226642 is still running. Ecosystem tests two extra narrow downhill directions on a new slope. Lead added its replay start. HUD reviews body fit in foliage and Controls covers boarding interruption. Animation thread remains active with no recent new evidence.
+
+## December 14, 00:51 UTC release and follow-up
+
+- Published ec0689f. RecoveryPrototype 00:48:46 UTC passed environment-package. HUD captures passed at 960x540 and 1920x1080. Pod warning text verified at both sizes. Live pad warning still needs an on-pad test.
+- Archived CrewPreview 1843264534 with contact and move files. All 3,384,557 callbacks reconciled. Raptor 18 repeatedly targeted submerged 24 before the new cooldown. This was a different seed from the current test.
+- WildlifePreview 647226642 is collecting the first night after the outcrop and meal changes. Archive queued with --moves. Ecosystem reviews failed meals and target switches. CrewPreview is free for isolated tests.
 
 ## December 14, 00:47 UTC outcrop correction
 
 - Archived seed 180158199. Ten survivors, seven hungry and eight thirsty. Raptor 19 logged 595 Feed flags targeting submerged 23. The new failed-meal cooldown has offline coverage. CrewPreview 1843264534 is recording step vectors on the prior build and has an archive job queued with --moves.
 - A pure 0.15 m north shift left both original raptor starts trapped. The saved scene and generator move only the inner north stone by +0.04 m X and +0.14 m Z. RockSaved.log in WildlifePreview passed 12 recorded-goal replays, including both original trapped starts, and the earlier Compy checks. Use -csdev -cs-wildlife-check -cs-stride-check -cs-outcrop-check -cs-rock-verify -cs-overhang-check -cs-slope-check. Entry facing is estimated. This does not validate all possible approaches.
 - Keep placement comparisons separate from acceptance. The optional -cs-rock-trials diagnostic restores the saved transform after its sweep. The -cs-rock-verify check evaluates the saved scene with normal steering and no temporary rock movement.
+
+## December 14, 00:36 UTC coordination
+
+- Both night logs advancing. The queued comparison also emits 24 Rock steering rows from two species, three starts, two avoidance preferences and two placements. These replay recorded goal changes with estimated entry facing. Check all three sets of logs before any placement work.
+- HUD audits delivery pad prompts and Controls tests hauling command routing. Online reconciles movement callbacks. Ecosystem reviews recovery and predation. Animation status requested for frame 24. No parallel Unity launches assigned.
 
 ## December 14, 00:34 UTC queued comparison
 

@@ -18,6 +18,7 @@ STEEP = (-26.171, 3.812, 22.195)
 # WildlifePreview -1539486963. IDs are specific to this run.
 SLOPES = {24: (-34.454, 4.955, 20.973), 25: (-24.274, 1.524, 24.290)}
 FLATS = {26: (-56.576, -.035, 48.471), 27: (-68.951, -.050, 42.651)}
+OUTCROP_25 = (-37.105, 2.976, 17.217)  # NightAfterOutcrop seed 647226642
 MIN_UP = .788
 LIMIT = -.92
 RADIUS, HEIGHT = .11, .43246284
@@ -36,7 +37,7 @@ def terrain():
     # Include a margin around both ends of every tested inland stride.
     return [tuple(vertices[i] for i in tri) for tri in triangles
             if any(abs(vertices[i][0]-pose[0]) < 7 and abs(vertices[i][2]-pose[2]) < 7
-                   for i in tri for pose in (INLAND, STEEP, *SLOPES.values(), *FLATS.values()))]
+                   for i in tri for pose in (INLAND, STEEP, OUTCROP_25, *SLOPES.values(), *FLATS.values()))]
 
 
 @lru_cache
@@ -152,6 +153,25 @@ def downhill(start, direction, *, ground=surface, blocked=lambda x, z: False):
 
 
 class EscapeTests(unittest.TestCase):
+    def test_outcrop_25_diagonal_landing(self):
+        x, _, z = OUTCROP_25
+        h, up = surface(x, z)
+        self.assertAlmostEqual(h, 2.9239144, places=6)
+        self.assertAlmostEqual(math.degrees(math.acos(up)), 41.553, places=3)
+        yaw = math.atan2(h-surface(x+.001, z)[0], h-surface(x, z+.001)[0])
+        def sample(offset, distance):
+            theta = yaw + math.radians(offset)
+            return surface(x+distance*math.sin(theta), z+distance*math.cos(theta))
+        for offset in (0, 32, -32, 64, -64, -77):
+            self.assertTrue(all(sample(offset, min(.05*i, .82))[1] < MIN_UP for i in range(1, 18)))
+        for offset in (90, -90):
+            self.assertAlmostEqual(sample(offset, .05)[0], h, places=7)
+        path = [sample(77, i*.05) for i in range(12)]
+        self.assertTrue(all(a[0] > b[0] for a,b in zip(path, path[1:])))
+        self.assertTrue(all(n < MIN_UP for _, n in path[:8]))
+        self.assertTrue(all(n >= MIN_UP for _, n in path[8:]))
+        self.assertAlmostEqual(path[8][0], 2.838179, places=5)
+
     def test_after_stride_slopes_and_flat_controls(self):
         for i, pose in {**SLOPES, **FLATS}.items():
             x, _, z = pose

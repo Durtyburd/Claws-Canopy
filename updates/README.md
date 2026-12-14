@@ -57,3 +57,5 @@ Stationary truck view after cab clearance changes, [720p](2026-12-13_23-19-00-81
 2026-12-13 23:40 UTC | Native 1080p remapped controls in the [pod](2026-12-13_23-40-05_UTC_controls-pod.png) and [shop](2026-12-13_23-40-05_UTC_controls-shop.png). Test bindings were temporary.
 
 2026-12-13 23:51 UTC | [Host inspection](2026-12-13_23-51-51-069_UTC_inspector.png) shows raptor 4 starting a trip to water. Activity represents intent.
+
+2026-12-14 UTC | [Cargo occupant warning](2026-12-14_00-57-25-556_UTC_02-occupant.png) and [unpaid cargo reminder](2026-12-14_00-50-20-927_UTC_hud-pod.png) at 1080p.

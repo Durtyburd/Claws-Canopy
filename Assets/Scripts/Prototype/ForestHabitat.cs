@@ -201,6 +201,8 @@ namespace ClawCanopy.Prototype
         }
 
         internal const float DescentRange=.82f, DescentStep=.05f;
+        // Preserve the original search order before trying shallow diagonals.
+        private static readonly float[] DescentAngles={0,32,-32,64,-64,90,-90,77,-77};
 
         // A high support ray can land on the top of a log or rock over a
         // stranded Compy. Never treat the overhang itself as walkable ground.
@@ -214,7 +216,7 @@ namespace ClawCanopy.Prototype
         }
 
         // Only the stranded-animal fallback may inspect unwalkable support.
-        // A new search tests seven bearings. Subsequent moves check just the
+        // A new search tests nine bearings. Subsequent moves check just the
         // selected corridor against the current terrain and other actors.
         internal static bool TryDescent(Vector3 feet,CharacterController motor,
             float remaining,ref Vector3 direction,out float firstDrop)
@@ -229,10 +231,9 @@ namespace ClawCanopy.Prototype
             if (direction!=Vector3.zero)
                 return ClearDescent(start,motor,remaining,direction,out firstDrop);
             var downhill=new Vector3(start.normal.x,0,start.normal.z).normalized;
-            for(int i=0;i<7;i++)
+            foreach(float angle in DescentAngles)
             {
-                float angle=i>=5 ? 90 : ((i+1)/2)*32;
-                var d=Quaternion.Euler(0,i%2==0 ? -angle : angle,0)*downhill;
+                var d=Quaternion.Euler(0,angle,0)*downhill;
                 if (!ClearDescent(start,motor,remaining,d,out firstDrop)) continue;
                 direction=d;
                 return true;

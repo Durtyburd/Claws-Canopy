@@ -109,6 +109,11 @@ namespace ClawCanopy.Prototype
             internal float Best, Effort;
         }
 
+        // Share the decision predicate with the host replay so it can distinguish
+        // a real cooldown from simply losing sight of the carcass.
+        internal bool IsMealDeferred(Wildlife candidate) =>
+            _latestMealFailure.Matches(candidate) || _previousMealFailure.Matches(candidate);
+
         private bool MealStalled(float distance,float dt)
         {
             uint id=_food._owner.netId;
@@ -294,7 +299,7 @@ namespace ClawCanopy.Prototype
                     if (!other.Alive)
                     {
                         if (_hungry && _diet!=Diet.Herbivore && other._body.Edible && distance<feed &&
-                            !_latestMealFailure.Matches(other) && !_previousMealFailure.Matches(other) &&
+                            !IsMealDeferred(other) &&
                             Detect(other,distance))
                         { meat=other; feed=distance; }
                         continue;

@@ -1,5 +1,48 @@
 # Multiplayer handoff to Lead and Controls
 
+## CrewPreview same-Move review · seed 1843264534 · 2026-12-14 UTC
+
+`NightMoves.log` recorded expiry at 1,200.0 s. The host fixture passed at 00:50:33.5738428Z. The final movement sample records predation deaths for #17 and #24. The run validates host instrumentation only.
+
+**Reconciliation.** All 13 actors matched individually. The 3,384,557 callbacks in 14,094 contact groups equal the sum of scoped hits in every actor/window and both observed and written totals in `night-contacts-summary.csv`. Zero group drops, byte drops, Move errors or overflow. Contact rows account for 2,807,984 bytes plus the 153-byte header. Four #22 windows on #17's Spine1_M (-10574) show two groups with one printed Y normal of 0.7000 and one above. Four-decimal rounding prevents reconstructing the first group's exact band. Both counts are retained.
+
+- `night-moves.csv` has 1,197 windows × 13 actors. Of 2,138,640 completed calls, 1,816,617 requested horizontal motion, 144,072 had qualifying lateral hits and 49,481 had opposition. There were 3,165 actor-windows with no calls.
+- All 1,427 lateral representatives match a contact group by actor, collider, other ID and time range. In 95 the group's last frame and normal also match. Recorded position differences agree with deltas within 0.0001 m per axis and recomputed normalized XZ dots within 0.001. Scoped callbacks and group totals support same-call capture. The group retains only the last callback, so it cannot independently reconstruct every call.
+- `night.csv` has 1,197 snapshots × 13 actors including time zero. Pair each following snapshot to the preceding completed window. The final flush from 1,199.071 to 1,200.021 s has 1,645 calls and 1,645 hits in nine groups. It has no endpoint snapshot and contributes only to reconciliation.
+
+### Flagged windows by actor
+
+Values are **summed window seconds**, using each row's toSeconds minus fromSeconds, rounded independently. Each category counts a window at most once. A flag requires walkingStuckSeconds ≥ 5 at the endpoint. This permits movement inside the 0.5 m anchor radius. Times describe sampled windows across separate episodes, with no claim of continuous obstruction or time spent in a representative Move.
+
+- **Zero** means an explicit (0, 0) intended XZ at the endpoint. No flagged heading was missing.
+- **Flip** counts the later of adjacent flagged samples with nonzero intended headings whose normalized XZ dot is below zero. Both windows must have zero lateral calls. Neither member of any qualifying pair had a printed contact normal Y below 0.7. **Repeat** counts flips immediately following another flip. **No request** counts flips where at least one of the two windows lacked horizontal requests. Both are subsets of Flip and can overlap. Gaps break the sequence.
+- **Progress** and **Still** classify the single most opposing Move in each flagged window with opposition. A lateral hit requires a horizontal request, normal Y below 0.7 and horizontal normal length above 0.01. Opposition requires normalized request/normal XZ dot below −0.5. Progress means positive projected XZ displacement along that request. Still means exactly zero recorded XZ displacement. These labels describe the selected call only. No negative or sideways-only projections remained.
+
+| Actor | Flagged | Zero | Flip | Repeat | No request | Progress | Still |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| #17 Raptor | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| #18 Raptor | 718.809 | 0.000 | 539.388 | 369.949 | 30.062 | 0.000 | 1.001 |
+| #19 Raptor | 22.052 | 0.000 | 11.028 | 4.011 | 1.004 | 0.000 | 0.000 |
+| #20 Iguanodon | 151.370 | 77.178 | 7.013 | 1.000 | 4.012 | 17.059 | 32.076 |
+| #21 Parasaurolophus | 43.135 | 12.032 | 8.024 | 1.004 | 5.014 | 1.001 | 1.002 |
+| #22 TRex | 86.207 | 3.007 | 21.054 | 5.010 | 0.000 | 12.029 | 14.028 |
+| #23 Compsognathus | 101.254 | 20.051 | 43.103 | 25.059 | 5.011 | 0.000 | 0.000 |
+| #24 Compsognathus | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| #25 Compsognathus | 32.087 | 0.000 | 16.043 | 10.027 | 1.005 | 0.000 | 0.000 |
+| #26 Compsognathus | 21.059 | 2.010 | 8.019 | 3.006 | 1.005 | 1.002 | 0.000 |
+| #27 Compsognathus | 2.008 | 1.003 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 |
+| #28 Pachycephalosaurus | 75.185 | 0.000 | 31.084 | 14.044 | 0.000 | 6.020 | 1.003 |
+| #29 Pachycephalosaurus | 394.940 | 115.260 | 103.253 | 55.138 | 15.046 | 2.003 | 3.005 |
+| All actors | 1648.104 | 230.541 | 788.009 | 488.247 | 62.158 | 39.115 | 52.115 |
+
+Of 1,644 flagged actor-windows, 230 had zero heading, 786 had flips (487 repeats and 62 with a missing horizontal request), and 91 had opposition (39 progress and 52 still). Only #20 had overlap between zero heading and opposition, with 15 windows totaling 15.040 s (nine progress and six still). A zero endpoint does not describe earlier requests. Flip excludes both other categories. The remaining 552 windows (553.362 s) meet none of those three criteria.
+
+### Observations for follow-up
+
+- **#18** had 699 flagged Feed windows (700.771 s) targeting dead #24, including 529 flips, 27 windows without calls and no qualifying lateral calls. At 649.67 s #18 was at XZ (−14.144, 75.110) while #24 was at (−13.484, 70.172). The final uninterrupted sequence of flagged samples runs from 967.46 to 1,199.07 s. Check target approach and steering around the bank. Missing lateral evidence cannot establish clearance.
+- **#20** had 36 opposing representatives on rock_3a (53688) and 13 on redwood 062 (55034). **#22** had 20 on Pocket north log west (53140), two on Gate north end rock (53138), three on #17's Spine1_M and one on Pocket west upper log (53354). In frame 9461 #22 requested XZ (0.00099821, 0.00042229) with heading (0.536747, −0.843743). The rock normal opposed the request (−0.984678), flags were 5 and XZ displacement was zero.
+- **#29** had 115 zero-heading and 103 flip windows. Its five opposing representatives include two with progress. Across actors the opposition metric can include a vertical subcontact. In unflagged frame 8557 #17 had a downward callback, dot −0.617824 and flags 4 while achieving nearly all requested XZ motion. A normal alone cannot establish the cause of a stall.
+
 ## CrewPreview host night · seed 726492957 · 2026-12-14 UTC
 
 `NightContacts.log` recorded expiry at 1,200.0 s and three predation deaths (#25, #28 and #24 in the final sample). `WildlifeChecks/result.txt` reported PASS at 00:24:35.1787944Z. This local host run measured controller contacts. It did not test observer replication.

@@ -40,6 +40,27 @@ namespace ClawCanopy.Prototype
         // collision geometry. Test local clearance separately from goal selection.
         internal static bool StrideOnly => Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-cs-stride-check");
 
+        // Only allow fixed output names and isolated Windows development hosts.
+        internal static string MealCase
+        {
+            get
+            {
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                var args=Environment.GetCommandLineArgs();
+                if(Array.IndexOf(args,"-cs-meal-check")<0) return null;
+                int i=Array.IndexOf(args,"-cs-meal-case");
+                if(i<0 || i+1>=args.Length || Array.LastIndexOf(args,"-cs-meal-case")!=i) return "invalid";
+                switch(args[i+1])
+                {
+                    case "submerged": case "reachable": case "sated": case "relocated": return args[i+1];
+                    default: return "invalid";
+                }
+#else
+                return null;
+#endif
+            }
+        }
+
         private static void CheckStrides(PrototypeHuntTarget compy)
         {
             var motor=compy.GetComponent<CharacterController>();
@@ -429,6 +450,14 @@ namespace ClawCanopy.Prototype
         internal static IEnumerator Run(string folder)
         {
             var launchArgs=Environment.GetCommandLineArgs();
+            string mealCase=MealCase;
+            if(mealCase!=null)
+            {
+                Check(mealCase!="invalid" && !Array.Exists(launchArgs,a=>a.StartsWith("-cs-",
+                    StringComparison.Ordinal) && a!="-cs-wildlife-check" && a!="-cs-meal-check" &&
+                    a!="-cs-meal-case"),"Expected a single isolated meal check and valid case");
+                NetworkServer.listen=false;
+            }
             var evidence=WildlifePairEvidence.Current;
             var manager=UnityEngine.Object.FindAnyObjectByType<PrototypeSessionManager>();
             if (manager.transport is PortTransport transport) transport.Port=17984;
@@ -488,6 +517,18 @@ namespace ClawCanopy.Prototype
             manager.BeginOrEndNight(viewer);
             yield return new WaitForSeconds(.65f);
             var animals=UnityEngine.Object.FindObjectsByType<PrototypeHuntTarget>(FindObjectsSortMode.None);
+#if UNITY_STANDALONE_WIN && DEVELOPMENT_BUILD && !UNITY_EDITOR
+            if(mealCase!=null)
+            {
+                Check(!NetworkServer.listen && PrototypePlayer.Active.Count==1 &&
+                    viewer.ApplyDevelopmentAction(0) && viewer.SetDevelopmentFlashlight(false,false) &&
+                    viewer.StageDevelopmentView(new Vector3(90,120,-60),Vector3.zero),
+                    "Meal fixture requires an isolated local viewer");
+                using var meal=WildlifeMealCheck.Run(animals,mealCase);
+                while(meal.MoveNext()) yield return meal.Current;
+                yield break;
+            }
+#endif
             var starts=new Dictionary<PrototypeHuntTarget,Vector3>();
             var roster=new Dictionary<string,PrototypeHuntTarget>();
             foreach (var a in animals)
@@ -544,6 +585,9 @@ namespace ClawCanopy.Prototype
                     while(first.MoveNext()) yield return first.Current;
                     var second=CheckSlopeExit(strideActor,25,new Vector3(-24.274f,1.524f,24.290f));
                     while(second.MoveNext()) yield return second.Current;
+                    // A different night exposed a narrow descent between the original bearings.
+                    var narrow=CheckSlopeExit(strideActor,25,new Vector3(-37.105f,2.976f,17.217f));
+                    while(narrow.MoveNext()) yield return narrow.Current;
                 }
                 yield break;
             }

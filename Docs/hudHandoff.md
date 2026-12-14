@@ -174,3 +174,37 @@ Read-only comparison of Docs/DesignDecisions.md (orbital extraction), PROTOTYPE_
 **Boundary evidence.** PrototypeDeliveryBay uses root coordinates within ±5 m in X and Z around (11, 0.16, 0), with Y relative to center in [−0.5, 5). Truck clearance instead tests non-trigger collider overlap using half-extents (5, 2.6, 5) at center + 2.5 m up. Attached, secured, living or previously delivered bodies cannot pay. The server can launch loose eligible bodies while a truck outside the box retains other cargo. Lead confirmed that only the specimens being launched must be unloaded onto the pad. There is no empty-truck requirement after clearance. Retained cargo remains unpaid and is lost at expedition end unless separately unloaded and launched.
 
 RecoveryPlayValidation directly exercises truck blocking, delivery credit, repeat rejection and a pad casualty. Those calls bypass the actual red-switch input and HUD. This audit did not run those tests.
+
+## CrewPreview cargo HUD review · 2026-12-14 00:57:25 UTC
+
+**PASS at 1920×1080.** Reviewed the four original PNG prompt areas and result.txt in `Builds/CrewPreview/CargoHudChecks`. All filenames start with `2026-12-14_00-57-25-556_UTC_`. The isolated local host reported listen=false and restored its deployed pose.
+
+| PNG suffix | Observed warning and action |
+|---|---|
+| 01-operator.png | Off pad, aimed at switch. “Cargo launch kills everyone on the pad. Check it first.” appears above “E Launch cargo”. |
+| 02-occupant.png | On pad, looking away. “Leave the cargo pad now. Launch kills everyone on it.” appears above the amber base hint. |
+| 03-clear.png | Off pad, looking away. Warning disappears and the ordinary hint stays visible. |
+| 04-reentry.png | Back on pad, looking away. Occupant warning returns. |
+
+All warning text fits without clipping or overlap. The general “G Unload / Clear pad / E Red switch” hint remains in frames 02–04. These images establish the local warning transitions only. No switch activation, seated forfeiture reminder, remote latency or 720p coverage in this run.
+
+## Grass fit audit · six dinosaur profiles and player comparison
+
+Checked the serialized LoggingForestBlockout scene, target prefabs, linked scale profiles and PrototypeGrass.Fits. Counted 49 active 3 × 1.48 × 3 m pockets and 38 active 6 × 2.48 × 6 m beds. A separate active “Grass concealment test” box at (−10, 0.6, 16) measures 6 × 1.2 × 5 m. Ten inactive fern volumes were excluded. These are trigger volumes, not measurements of blade coverage.
+
+Offline arithmetic used unrounded prefab dimensions, upright forward along +Z, root centered horizontally and feet at the trigger floor. Results indicate geometric eligibility to wait in cover. They do not establish a hidden mesh or an actual AI decision.
+
+| Profile | Width × height × length (m) | Pocket | Bed | Test box |
+|---|---|---|---|---|
+| Compsognathus | 0.292 × 0.432 × 1 | Fits | Fits | Fits |
+| Raptor | 1.051 × 1.497 × 3 | Too tall by 0.017 m | Fits | Too tall |
+| Pachycephalosaurus | 1.920 × 1.708 × 3 | Too tall | Fits | Too tall |
+| Iguanodon | 2.955 × 4.364 × 10 | Exception | Exception | Exception |
+| Parasaurolophus | 2.272 × 3.575 × 9 | No | No | No |
+| TRex | 5.002 × 5.659 × 12 | No | No | No |
+
+- **Exception scope.** At 0.1 m inside the X edge, only Iguanodon qualified in each volume. At 0.1 m outside, all six failed. The feet must remain inside X/Z and between 0.3 m below the floor and the top. Iguanodon then skips both height and footprint checks in every patch. No other linked profile bypassed fit. PrototypeHuntTarget.StalkInCover uses the same patch for turning, planned stride and collision-adjusted position. This code leaves exposed anatomy visible.
+- **Player mismatch.** PrototypeGrass counts server trigger overlaps without requiring the whole capsule inside. A 0.3 m radius player can overlap an edge with their root outside. The 0.8 m crouched controller fits a centered pocket, while a standing 1.8 m controller protrudes. PrototypeCrewVisual drives MoveSpeed only, so the lowered controller and eye do not establish a crouched remote mesh. Check a second client's view at center and edge before accepting actual concealment.
+- **Animal fit limits.** FittedDimensionsMetres is an authored standing box, independent of animated limbs and foliage density. WaitingInCover cannot certify visual occlusion. The inspector's “In cover” status describes behavior. Check protruding Iguanodon anatomy and a turning Raptor at a bed edge visually. All six prefab profiles resolve. A future missing large profile would fall back to “Iguanodon” in PrototypeCarcass.SpeciesKey and inherit the exception. Validate profile links when adding species.
+
+Source and scene review only. No launches or gameplay changes.
